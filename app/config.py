@@ -8,8 +8,11 @@ class Settings:
     database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "sqlite:///./claimlens.db"))
     files_dir: str = field(default_factory=lambda: os.getenv("FILES_DIR", "./data/files"))
     jwt_secret: str = field(default_factory=lambda: os.getenv("JWT_SECRET", "dev-only-secret-change-me-before-deploying"))
-    # "mock" makes no model calls (free, deterministic). "claude" calls the Claude API.
+    # "mock" makes no model calls (free, deterministic). "claude" calls the Claude API, "openai" calls OpenAI
+    # (or any OpenAI-compatible gateway named by OPENAI_BASE_URL).
     ai_mode: str = field(default_factory=lambda: os.getenv("AI_MODE", "mock"))
+    openai_model: str = field(default_factory=lambda: os.getenv("OPENAI_MODEL", "gpt-4.1-mini"))
+    openai_base_url: str = field(default_factory=lambda: os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"))
     extract_model: str = field(default_factory=lambda: os.getenv("EXTRACT_MODEL", "claude-haiku-5-5"))
     reasoning_model: str = field(default_factory=lambda: os.getenv("REASONING_MODEL", "claude-opus-5-5"))
     prompt_version: str = "extract-v2"

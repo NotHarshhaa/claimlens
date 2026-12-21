@@ -5,6 +5,7 @@ by (file hash, prompt version, model), so re-running the demo makes no new calls
 (the default) makes no calls at all and uses a small regex extractor instead.
 """
 import hashlib
+import os
 import re
 
 from pydantic import BaseModel
@@ -102,9 +103,41 @@ def _claude_extract(text: str) -> tuple[list[dict], int, int]:
             resp.usage.input_tokens, resp.usage.output_tokens)
 
 
+def _openai_client():
+    import httpx
+
+    key = os.environ.get("OPENAI_API_KEY", "")
+    if not key:
+        raise RuntimeError("OPENAI_API_KEY is not set")
+    return httpx.Client(base_url=settings.openai_base_url.rstrip("/"), timeout=60,
+                        headers={"Authorization": f"Bearer {key}"})
+
+
+OPENAI_SHAPE = (' Reply with one JSON object of the form {"facts": [{"field": "...", "value": "...", "quote": "..."}]} '
+                'and nothing else. Use {"facts": []} if there are none.')
+
+
+def _openai_extract(text: str) -> tuple[list[dict], int, int]:
+    r = _openai_client().post("/chat/completions", json={
+        "model": settings.openai_model,
+        "messages": [{"role": "system", "content": SYSTEM_PROMPT + OPENAI_SHAPE},
+                     {"role": "user", "content": f"<document>\n{text}\n</document>"}],
+        "response_format": {"type": "json_object"},
+    })
+    if r.status_code >= 400:
+        raise RuntimeError(f"OpenAI request failed ({r.status_code}): {r.text[:300]}")
+    data = r.json()
+    usage = data.get("usage", {})
+    msg = data["choices"][0]["message"]
+    if msg.get("refusal") or not msg.get("content"):
+        return [], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+    parsed = Extraction.model_validate_json(msg["content"])
+    return [f.model_dump() for f in parsed.facts], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+
+
 def extract_text_facts(s: Session, text: str, sha256: str) -> tuple[list[dict], dict]:
     """Return verified facts and a provenance dict. Facts whose quote is not in the text are dropped."""
-    model = settings.extract_model if settings.ai_mode == "claude" else "mock-regex"
+    model = {"claude": settings.extract_model, "openai": settings.openai_model}.get(settings.ai_mode, "mock-regex")
     key = _cache_key(sha256, model)
     cached = s.get(AiCache, key)
     if cached:
@@ -112,6 +145,8 @@ def extract_text_facts(s: Session, text: str, sha256: str) -> tuple[list[dict], 
     else:
         if settings.ai_mode == "claude":
             raw, tin, tout = _claude_extract(text)
+        elif settings.ai_mode == "openai":
+            raw, tin, tout = _openai_extract(text)
         else:
             raw, tin, tout = _mock_extract(text), 0, 0
         s.add(AiCache(key=key, model=model, result={"facts": raw}, input_tokens=tin, output_tokens=tout))

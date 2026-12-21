@@ -186,6 +186,14 @@ Evidence kinds: `photo`, `video` (mp4), `video_metadata`, `estimate`, `invoice`,
 ## AI cost controls
 
 `AI_MODE=mock` (the default) makes no model calls, so tests and dry runs are free.
+Not sure which provider a key belongs to? Run `python scripts/check_key.py`: it asks for the key (hidden), tries OpenAI and Anthropic,
+and prints the settings to use. The key is never printed or saved.
+
+**OpenAI instead of Claude:** set `AI_MODE=openai` and `OPENAI_API_KEY` (model `OPENAI_MODEL`, default `gpt-4.1-mini`).
+`OPENAI_BASE_URL` points it at an OpenAI-compatible gateway. The same quote check applies: a fact whose quote is not in the document is dropped.
+
+On a company network that inspects HTTPS, Python now uses the operating system's certificate store (`USE_SYSTEM_CERTS=0` turns that off).
+
 To use Claude, set `AI_MODE=claude` and `ANTHROPIC_API_KEY` (or sign in with `ant auth login`). Then:
 
 - Free-text extraction uses **Claude Haiku 5.5** (`EXTRACT_MODEL=claude-haiku-5-5`), the cheapest and fastest model, at low effort with structured output.
