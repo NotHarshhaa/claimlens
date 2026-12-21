@@ -11,6 +11,9 @@ class Settings:
     # "mock" makes no model calls (free, deterministic). "claude" calls the Claude API, "openai" calls OpenAI
     # (or any OpenAI-compatible gateway named by OPENAI_BASE_URL).
     ai_mode: str = field(default_factory=lambda: os.getenv("AI_MODE", "mock"))
+    # "local" = built-in hashing embeddings (no key, no download). "openai" = a hosted embedding model.
+    embeddings: str = field(default_factory=lambda: os.getenv("EMBEDDINGS", "local"))
+    openai_embed_model: str = field(default_factory=lambda: os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small"))
     openai_model: str = field(default_factory=lambda: os.getenv("OPENAI_MODEL", "gpt-4.1-mini"))
     openai_base_url: str = field(default_factory=lambda: os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"))
     extract_model: str = field(default_factory=lambda: os.getenv("EXTRACT_MODEL", "claude-haiku-5-5"))

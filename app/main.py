@@ -161,6 +161,40 @@ def agent_run(case_id: str, user=Depends(require_role(*READ_ROLES)), s: Session 
             "ran_at": ag.get("recorded_at")}
 
 
+@app.get("/cases/{case_id}/index")
+def index_status(case_id: str, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    """What has been chunked and embedded for this case: per file, how many chunks are stored."""
+    st = services.state(s, case_id)
+    counts = rag.index_counts(case_id)
+    files = [{"evidence_id": e["evidence_id"], "filename": e["filename"], "kind": e["kind"], "status": e["status"],
+              "chunks": counts.get(e["evidence_id"], 0),
+              "expected": e["status"] != "duplicate"} for e in st["evidence"].values()]  # duplicates are never extracted
+    return {**rag.describe(), "files": files, "total_chunks": sum(counts.values())}
+
+
+@app.get("/cases/{case_id}/index/{evidence_id}")
+def index_chunks(case_id: str, evidence_id: str, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    """The stored chunks of one file, with a preview of each vector."""
+    if evidence_id not in services.state(s, case_id)["evidence"]:
+        raise HTTPException(404, "unknown evidence")
+    return rag.chunks_of(evidence_id)
+
+
+@app.post("/cases/{case_id}/reindex")
+def reindex(case_id: str, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    """Rebuild this case's index from its stored files. Unlike background indexing, errors are returned."""
+    st = services.state(s, case_id)
+    results = []
+    for e in st["evidence"].values():
+        ev = s.get(EvidenceVersion, e["evidence_id"])
+        facts = [f for f in st["facts"] if f["evidence_id"] == ev.id]
+        try:
+            results.append({"filename": ev.filename, "chunks": worker.index_one(ev, facts), "error": None})
+        except Exception as ex:  # report, do not hide
+            results.append({"filename": ev.filename, "chunks": 0, "error": f"{type(ex).__name__}: {ex}"[:300]})
+    return {"files": results, "errors": sum(r["error"] is not None for r in results)}
+
+
 class SearchIn(BaseModel):
     query: str = Field(min_length=2, max_length=300)
     scope: str = Field("case", pattern="^(case|policy|history)$")

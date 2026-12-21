@@ -28,6 +28,7 @@ def test_every_screen_renders(client):
     assert "Clause 2.1" in page and "pre-existing damage" in page.lower()          # policy tab
     assert "H2 · Pre-existing damage" in page and "Strong support" in page          # hypotheses tab
     assert "Police report gives a different accident date" in page                  # investigation tab
+    assert "Knowledge index (RAG)" in page and "chunks stored" in page and "local hashing model" in page
     assert "Hash chain intact" in page                                              # audit tab
     at.sidebar.radio[0].set_value("All claims").run()
     assert not at.exception, [e.value for e in at.exception]

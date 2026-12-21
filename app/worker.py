@@ -31,6 +31,14 @@ def idempotency_key(case_id: str, action_type: str, params: dict, action_id: str
 
 # ---------- handlers ----------
 
+def index_one(ev, facts: list[dict]) -> int:
+    """Chunk, embed and store one file. Photos and videos contribute what was read from them."""
+    text = extractors.document_text(ev.kind, ev.path)
+    if not text:
+        text = "\n".join(f"{f['field']}: {f['value']}" for f in facts)
+    return rag.index_evidence(ev.case_id, ev.id, ev.kind, ev.filename, text)
+
+
 def handle_extract(s, job: Job) -> None:
     ev = s.get(EvidenceVersion, job.payload["evidence_id"])
     facts, prov = extractors.extract(s, ev.kind, ev.path, ev.sha256)
@@ -39,11 +47,8 @@ def handle_extract(s, job: Job) -> None:
                      {"evidence_id": ev.id, "field": f["field"], "value": f["value"],
                       "locator": f.get("locator"), "quote": f.get("quote"), "derivation": prov}, actor=ACTOR)
     try:
-        text = extractors.document_text(ev.kind, ev.path)
-        if not text:  # photos and videos: index what was read from them, so search can cite them too
-            text = "\n".join(f"{f['field']}: {f['value']}" for f in facts)
-        rag.index_evidence(ev.case_id, ev.id, ev.kind, ev.filename, text)
-    except Exception:  # search is an aid: a failed index never blocks extraction
+        index_one(ev, facts)
+    except Exception:  # search is an aid: a failed index never blocks extraction (Reindex on the case shows the error)
         log.exception("indexing failed for %s", ev.id)
     if ev.kind == "photo":
         mine = next((f["value"] for f in facts if f["field"] == "phash"), None)

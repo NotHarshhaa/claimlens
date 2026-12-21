@@ -134,7 +134,12 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
   and a case's search never returns another case's text. `GET /cases/{id}/similar-claims` returns past synthetic claims as context only.
 - **Agents are advisers.** They write findings as `AI_INFERENCE` events (`agents.ran`). They cannot send, approve or decide;
   actions still go through the gateway. With PostgreSQL, LangGraph checkpoints each run to the same database.
-- **Embeddings** are a local hashing model, so everything runs offline with no key. Replace `embed()` in `app/rag.py` with a hosted model to improve recall on paraphrases.
+- **Embeddings.** The default is a local hashing model: it runs offline with no key, and it finds shared wording rather than paraphrases.
+  Set `EMBEDDINGS=openai` (with `OPENAI_API_KEY`; model `OPENAI_EMBED_MODEL`, default `text-embedding-3-small`) for real semantic vectors.
+  Each embedding kind has its own ChromaDB collection, so switching never mixes vectors. After switching, press **Rebuild index**.
+- **See the index.** Dashboard, **Policy and search** tab, **Knowledge index (RAG)**: files indexed, chunks stored, vector size, where the
+  store lives, and every chunk of a file with its strongest vector numbers. **Rebuild index** re-chunks and re-embeds the case and shows
+  the exact error if a file cannot be indexed. The same data is at `GET /cases/{id}/index`, `GET /cases/{id}/index/{evidence_id}` and `POST /cases/{id}/reindex`.
 
 The Streamlit dashboard has the eight screens: claims dashboard, evidence workspace, event timeline, contradictions and gaps,
 hypotheses, next best action, policy and search, and approvals and audit.
@@ -217,7 +222,7 @@ quote verification, value mapping, caching and refusals, using a fake HTTP trans
 - Claude-drafted hypotheses and case summaries (hypotheses today come from per-claim-type templates and rules).
 - Claude vision damage tagging. For now, `photo_damage_tags` is supplied as JSON by an assessor.
 - Scanned PDFs and OCR (the PDFs here have a text layer), and speech-to-text for video audio.
-- A hosted embedding model and a cross-encoder reranker. The local hashing embeddings find shared wording, not paraphrases.
+- A cross-encoder reranker. The default local embeddings find shared wording, not paraphrases; `EMBEDDINGS=openai` gives semantic vectors but has only been tested against a fake server.
 - LangGraph checkpoints are written on every run and never pruned. Add a retention job before a real deployment.
 - Message Batches pre-processing for the synthetic dataset.
 - The Claude extraction path is tested offline against a fake transport, but hasn't yet been run against the live API.

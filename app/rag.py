@@ -30,6 +30,25 @@ def _tokens(text: str) -> list[str]:
 
 
 def embed(texts: list[str]) -> list[list[float]]:
+    """Vectors for texts: a hosted model when EMBEDDINGS=openai, else the local hashing model."""
+    if settings.embeddings == "openai":
+        return _openai_embed(texts)
+    return _hash_embed(texts)
+
+
+def _openai_embed(texts: list[str]) -> list[list[float]]:
+    from . import ai
+
+    http, out = ai._openai_client(), []
+    for i in range(0, len(texts), 64):
+        r = http.post("/embeddings", json={"model": settings.openai_embed_model, "input": texts[i:i + 64]})
+        if r.status_code >= 400:
+            raise RuntimeError(f"embedding request failed ({r.status_code}): {r.text[:300]}")
+        out += [d["embedding"] for d in sorted(r.json()["data"], key=lambda d: d["index"])]
+    return out
+
+
+def _hash_embed(texts: list[str]) -> list[list[float]]:
     """Hashing embedding over unigrams and bigrams: similar wording gives a similar vector."""
     out = []
     for text in texts:
@@ -94,7 +113,8 @@ def client():
 
 
 def _col(name: str):
-    return client().get_or_create_collection(name, metadata={"hnsw:space": "cosine"})
+    # One collection per embedding kind: vectors from different models cannot be compared (or even have the same length).
+    return client().get_or_create_collection(f"{name}-{settings.embeddings}", metadata={"hnsw:space": "cosine"})
 
 
 def index_evidence(case_id: str, evidence_id: str, kind: str, filename: str, text: str) -> int:
@@ -116,6 +136,8 @@ def index_history(path: Path | None = None) -> int:
     path = path or Path(__file__).with_name("history.json")
     claims = json.loads(path.read_text())
     col = _col("history")
+    if col.count() >= len(claims):
+        return len(claims)  # already indexed: do not pay for embeddings again
     docs = [f"{c['title']}. {c['summary']} Outcome: {c['outcome']}" for c in claims]
     col.upsert(ids=[c["id"] for c in claims], documents=docs, embeddings=embed(docs),
                metadatas=[{"claim_id": c["id"], "title": c["title"], "outcome": c["outcome"],
@@ -176,3 +198,33 @@ def search_history(query: str, k: int = 3) -> list[dict]:
     return [{"source": "history", "claim_id": h["meta"]["claim_id"], "title": h["meta"]["title"],
              "outcome": h["meta"]["outcome"], "year": h["meta"]["year"], "text": h["text"],
              "score": round(h["score"], 3)} for h in got]
+
+
+# ---------- what is in the index (so a person can see it) ----------
+
+def describe() -> dict:
+    kind = ("OpenAI " + settings.openai_embed_model) if settings.embeddings == "openai" else "local hashing model"
+    return {"store": str(Path(settings.files_dir) / "chroma"), "embedding": kind,
+            "dimensions": len(embed(["x"])[0]) if settings.embeddings == "openai" else DIM}
+
+
+def index_counts(case_id: str) -> dict[str, int]:
+    """Chunks stored per evidence file for one case."""
+    got = _col("evidence").get(where={"case_id": case_id}, include=["metadatas"])
+    counts: dict[str, int] = {}
+    for m in got["metadatas"]:
+        counts[m["evidence_id"]] = counts.get(m["evidence_id"], 0) + 1
+    return counts
+
+
+def chunks_of(evidence_id: str, top: int = 6) -> list[dict]:
+    """The stored chunks of one file, each with its vector's strongest numbers (most of a local vector is zero)."""
+    got = _col("evidence").get(where={"evidence_id": evidence_id}, include=["documents", "metadatas", "embeddings"])
+    rows = []
+    for cid, doc, meta, vec in zip(got["ids"], got["documents"], got["metadatas"], got["embeddings"]):
+        vals = [float(x) for x in vec]
+        strongest = sorted(range(len(vals)), key=lambda i: -abs(vals[i]))[:top]
+        rows.append({"id": cid, "text": doc, "locator": json.loads(meta["locator"]), "dimensions": len(vals),
+                     "nonzero": sum(v != 0 for v in vals),
+                     "vector_top": [{"dim": i, "value": round(vals[i], 3)} for i in strongest]})
+    return sorted(rows, key=lambda r: int(r["id"].rsplit(":", 1)[1]))

@@ -472,6 +472,31 @@ with tabs[2]:
 # ---------- policy and search ----------
 
 with tabs[3]:
+    st.markdown("#### Knowledge index (RAG)")
+    ix = api("GET", f"/cases/{cid}/index")
+    want = [f for f in ix["files"] if f["expected"]]
+    indexed = sum(f["chunks"] > 0 for f in want)
+    dims = ix["dimensions"]
+    show(f'<div class="tiles" style="justify-content:flex-start;margin-bottom:10px">'
+         f'<div class="tile {"ok" if indexed == len(want) else "warn"}"><b>{indexed}/{len(want)}</b><span>files indexed</span></div>'
+         f'<div class="tile"><b>{ix["total_chunks"]}</b><span>chunks stored</span></div>'
+         f'<div class="tile"><b>{dims}</b><span>numbers per vector</span></div></div>'
+         f'<div class="muted small">Embedding: <b>{esc(ix["embedding"])}</b> · stored in ChromaDB at <code>{esc(ix["store"])}</code></div>')
+    if ix["total_chunks"] == 0 or indexed < len(want):
+        show('<div class="banner bad" style="margin-top:10px">Some files are not in the index, so search cannot find them. Press <b>Rebuild index</b> to retry and see the exact error.</div>')
+    if me != "otto" and st.button("Rebuild index", key="reindex"):
+        res = api("POST", f"/cases/{cid}/reindex")
+        bad = [f"{r['filename']}: {r['error']}" for r in res["files"] if r["error"]]
+        flash("Index rebuilt." if not bad else "⚠️ Indexing failed for " + "; ".join(bad)[:400])
+        st.rerun()
+    pick = st.selectbox("Look inside a file's chunks", [f["filename"] + f" ({f['chunks']} chunks)" for f in ix["files"] if f["chunks"]] or ["(nothing indexed)"])
+    match = next((f for f in ix["files"] if f["chunks"] and pick.startswith(f["filename"] + " (")), None)
+    if match:
+        for ch in api("GET", f"/cases/{cid}/index/{match['evidence_id']}")[:6]:
+            loc = f"page {ch['locator'].get('page')}" + (f" · clause {ch['locator']['clause']}" if ch["locator"].get("clause") else "")
+            show(f'<div class="hit"><div class="ref">{esc(match["filename"])} · {esc(loc)} · chunk {esc(ch["id"].rsplit(":", 1)[1])}</div>{esc(ch["text"][:300])}'
+                 f'<br><span class="muted small">vector of {ch["dimensions"]} numbers ({ch["nonzero"]} non-zero). Strongest: '
+                 + ", ".join(f"#{v['dim']} = {v['value']}" for v in ch["vector_top"]) + "</span></div>")
     st.markdown("#### Policy clauses relevant to the findings")
     st.caption("Passages come from this case's current documents. Each one names its file and location. Retrieval finds text; it concludes nothing.")
     clauses = api("GET", f"/cases/{cid}/policy-clauses")["policy_clauses"]
