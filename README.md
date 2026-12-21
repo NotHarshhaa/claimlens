@@ -144,11 +144,22 @@ To use Claude, set `AI_MODE=claude` and `ANTHROPIC_API_KEY` (or sign in with `an
 - Free-text extraction uses **Claude Haiku 5.5** (`EXTRACT_MODEL=claude-haiku-5-5`), the cheapest and fastest model, at low effort with structured output.
 - The system prompt is prompt-cached, and every result is cached in `ai_cache` by (file hash, prompt version, model), so repeat runs make no calls.
 - `REASONING_MODEL=claude-opus-5-5` is reserved for on-demand hypothesis drafting and summaries (not built yet).
+- Every returned fact must quote the document word for word, or it's dropped. Values are mapped onto a fixed
+  vocabulary (for example, weather is one of dry, rain, snow, fog, ice), so wording can't create false contradictions.
+- A refusal returns no facts rather than an error.
+
+Run the sample case against real Claude (about two short witness statements, a fraction of a cent):
+
+```bash
+AI_MODE=claude ANTHROPIC_API_KEY=... uvicorn app.main:app
+```
+
+Then press **Load sample case**. `tests/test_claude_mode.py` checks the Claude path offline: the exact request sent,
+quote verification, value mapping, caching and refusals, using a fake HTTP transport and no key.
 
 ## Not built yet
 
-- Web UI (React + Vite). The API and its OpenAPI page at `/docs` are ready for it.
 - Hypothesis matrix and Claude-drafted hypotheses and summaries.
 - Claude vision damage tagging. For now, `photo_damage_tags` is supplied as JSON by an assessor.
 - Message Batches pre-processing for the synthetic dataset.
-- The Claude extraction path has not been run against the live API in this build. Only mock mode is tested.
+- The Claude extraction path is tested offline against a fake transport, but hasn't yet been run against the live API.

@@ -12,7 +12,7 @@ class Settings:
     ai_mode: str = field(default_factory=lambda: os.getenv("AI_MODE", "mock"))
     extract_model: str = field(default_factory=lambda: os.getenv("EXTRACT_MODEL", "claude-haiku-5-5"))
     reasoning_model: str = field(default_factory=lambda: os.getenv("REASONING_MODEL", "claude-opus-5-5"))
-    prompt_version: str = "extract-v1"
+    prompt_version: str = "extract-v2"
     retry_backoff_s: float = field(default_factory=lambda: float(os.getenv("RETRY_BACKOFF_S", "2")))
     max_action_attempts: int = field(default_factory=lambda: int(os.getenv("MAX_ACTION_ATTEMPTS", "3")))
     # Run background jobs inside the API process. "auto" = on for SQLite (single-process runs), off otherwise

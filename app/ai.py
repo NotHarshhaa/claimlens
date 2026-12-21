@@ -20,8 +20,32 @@ SYSTEM_PROMPT = (
     "You extract facts from insurance claim documents. Return only facts the text states. "
     f"Use only these field names: {', '.join(TEXT_FIELDS)}. "
     "For each fact, copy the exact supporting words from the document into `quote`, unchanged. "
+    "Write `value` in these forms: weather as exactly one of dry, rain, snow, fog, ice; "
+    "event_time as 24-hour HH:MM; event_date as YYYY-MM-DD; impact_direction as one of front, rear, side; "
+    "other fields as a short phrase. "
     "If the text does not state a field, leave it out. Do not infer, judge or summarise."
 )
+
+# Rules compare values literally, so model wording is mapped onto one vocabulary first.
+_WEATHER = {"dry": "dry", "sunny": "dry", "clear": "dry", "fine": "dry",
+            "rain": "rain", "raining": "rain", "rainy": "rain", "wet": "rain", "drizzle": "rain", "showers": "rain",
+            "snow": "snow", "snowing": "snow", "fog": "fog", "foggy": "fog", "mist": "fog", "ice": "ice", "icy": "ice"}
+
+
+def _normalise(field: str, value: str) -> str | None:
+    v = str(value).strip().lower()
+    if field == "weather":
+        for word in re.findall(r"[a-z]+", v):
+            if word in _WEATHER:
+                return _WEATHER[word]
+        return None  # unrecognised weather word: drop rather than invent a contradiction
+    if field == "event_time":
+        m = re.search(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\b", v)
+        return f"{int(m.group(1)):02d}:{m.group(2)}" if m else None
+    if field == "impact_direction":
+        m = re.search(r"\b(front|rear|side)\b", v)
+        return m.group(1) if m else None
+    return str(value).strip()
 
 
 class ExtractedFact(BaseModel):
@@ -57,11 +81,14 @@ def _mock_extract(text: str) -> list[dict]:
     return facts
 
 
-def _claude_extract(text: str) -> tuple[list[dict], int, int]:
+def _client():
     import anthropic
 
-    client = anthropic.Anthropic()
-    resp = client.messages.parse(
+    return anthropic.Anthropic()  # ANTHROPIC_API_KEY, or a profile from `ant auth login`
+
+
+def _claude_extract(text: str) -> tuple[list[dict], int, int]:
+    resp = _client().messages.parse(
         model=settings.extract_model,
         max_tokens=4000,
         system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
@@ -97,7 +124,10 @@ def extract_text_facts(s: Session, text: str, sha256: str) -> tuple[list[dict], 
         start = text.find(f.get("quote", ""))
         if not f.get("quote") or start < 0:
             continue  # uncited or invented: dropped
-        verified.append({**f, "locator": {"char_span": [start, start + len(f["quote"])]}})
+        value = _normalise(f["field"], f.get("value", ""))
+        if value is None:
+            continue
+        verified.append({**f, "value": value, "locator": {"char_span": [start, start + len(f["quote"])]}})
     prov = {"kind": "model", "model": model, "prompt_version": settings.prompt_version, "cache_hit": cache_hit,
             "dropped_uncited": len(raw) - len(verified)}
     return verified, prov

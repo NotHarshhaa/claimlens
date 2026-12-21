@@ -25,6 +25,7 @@ def test_full_journey(client, sample):
 
     # 1. Claim received
     fnol = json.loads((sample / "fnol.json").read_text())
+    fnol["claim_number"] += "-JOURNEY"  # unique: other tests also load the sample case
     case = client.post("/cases", json=fnol, headers=ada).json()["case_id"]
     run(client, ada)
     assert {"gap:photo", "gap:estimate", "gap:policy"} <= set(issues(client, ada, case))
