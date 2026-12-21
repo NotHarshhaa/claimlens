@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from . import extractors, mocks, rules
+from . import extractors, hypotheses, mocks, rules
 from .config import settings
 from .db import SessionLocal, init_db, session_scope
 from .events import append_event
@@ -66,6 +66,12 @@ def handle_evaluate(s, job: Job) -> None:
             append_event(s, case_id, "issue.resolved", "AI_INFERENCE",
                          {"key": key, "reason": f"no longer holds after {job.payload.get('trigger', 're-check')}"},
                          actor=ACTOR)
+    for hid, h in hypotheses.assess(st).items():
+        diff = hypotheses.changes(st["hypotheses"].get(hid), h)
+        if diff:
+            append_event(s, case_id, "hypothesis.updated", "AI_INFERENCE",
+                         {**h, **diff, "trigger": job.payload.get("trigger", "re-check"),
+                          "derivation": {"kind": "rule", "id": "hypotheses", "version": "1"}}, actor=ACTOR)
     flagged = {(r["decision_id"], r["evidence_id"]) for r in st["review_required"]}
     for d in st["decisions"]:
         for e in d.get("evidence_ids", []):

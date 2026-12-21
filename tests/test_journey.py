@@ -70,7 +70,8 @@ def test_full_journey(client, sample):
     assert again["deduplicated"] is True                            # no duplicate request
     run(client, ada)
     d = client.get("/admin/deliveries", headers=ada).json()
-    comms = [x for x in d["deliveries"] if x["system"] == "comms_hub"]
+    ref = next(l["ref"] for l in d["ledger"] if l["action_id"] == a["action_id"])
+    comms = [x for x in d["deliveries"] if x["system"] == "comms_hub" and x["ref"] == ref]
     assert len(comms) == 1                                          # delivered once despite the retry
     assert client.get(f"/cases/{case}/next-actions", headers=ada).json()[0]["semantic_key"] != top["semantic_key"]
 

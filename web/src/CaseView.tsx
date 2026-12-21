@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { api, fileUrl, type AuditEvent, type CaseState, type Epistemic, type Ranked, type TimelineItem, type User } from './api'
-import { EPI_TYPES, Empty, EpiBadge, Panel, Severity, Status, actionLabel, epiLabel, fmtTime, fmtValue, shortId } from './ui'
+import { api, fileUrl, type AuditEvent, type CaseState, type Epistemic, type Hypothesis, type Ranked, type TimelineItem, type User } from './api'
+import { EPI_TYPES, Empty, EpiBadge, Panel, Pill, Severity, Status, actionLabel, epiLabel, fmtTime, fmtValue, shortId } from './ui'
 
-type Tab = 'investigate' | 'evidence' | 'decisions' | 'audit'
+type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'decisions' | 'audit'
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
 
 export function CaseView({ caseId, user }: { caseId: string; user: User }) {
@@ -10,6 +10,7 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
   const [st, setSt] = useState<CaseState | null>(null)
   const [timeline, setTimeline] = useState<TimelineItem[]>([])
   const [ranked, setRanked] = useState<Ranked[]>([])
+  const [hyps, setHyps] = useState<Hypothesis[]>([])
   const [events, setEvents] = useState<AuditEvent[]>([])
   const [asOfSeq, setAsOfSeq] = useState<number | null>(null)
   const [toast, setToast] = useState<{ tone: string; text: string } | null>(null)
@@ -18,10 +19,10 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
   const q = asOf ? `?as_of=${encodeURIComponent(asOf)}` : ''
 
   const load = useCallback(async () => {
-    const [s, t, ev] = await Promise.all([
+    const [s, t, ev, h] = await Promise.all([
       api<CaseState>(`/cases/${caseId}${q}`), api<TimelineItem[]>(`/cases/${caseId}/timeline${q}`),
-      api<AuditEvent[]>(`/cases/${caseId}/audit`)])
-    setSt(s); setTimeline(t); setEvents(ev)
+      api<AuditEvent[]>(`/cases/${caseId}/audit`), api<Hypothesis[]>(`/cases/${caseId}/hypotheses${q}`)])
+    setSt(s); setTimeline(t); setEvents(ev); setHyps(h)
     setRanked(asOf ? [] : await api<Ranked[]>(`/cases/${caseId}/next-actions`))
   }, [caseId, q, asOf])
 
@@ -78,7 +79,7 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
           {r.replaced_by && <> (replaced by {nameOf(r.replaced_by)})</>}. The decision itself was not changed.</p>))}
 
       <div className="tabs" role="tablist">
-        {([['investigate', 'Investigation'], ['evidence', `Evidence (${Object.keys(st.evidence).length})`],
+        {([['investigate', 'Investigation'], ['hypotheses', `Hypotheses (${hyps.length})`], ['evidence', `Evidence (${Object.keys(st.evidence).length})`],
           ['decisions', 'Decisions'], ['audit', `Audit (${events.length})`]] as [Tab, string][]).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>))}
       </div>
@@ -87,6 +88,7 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
 
       {tab === 'investigate' && <Investigate st={st} timeline={timeline} ranked={ranked} user={user} readOnly={readOnly}
         caseId={caseId} run={run} nameOf={nameOf} />}
+      {tab === 'hypotheses' && <HypothesesTab hyps={hyps} caseId={caseId} readOnly={readOnly} run={run} nameOf={nameOf} />}
       {tab === 'evidence' && <EvidenceTab st={st} caseId={caseId} readOnly={readOnly} run={run} nameOf={nameOf} />}
       {tab === 'decisions' && <DecisionsTab st={st} caseId={caseId} readOnly={readOnly} run={run} user={user} nameOf={nameOf} />}
       {tab === 'audit' && <AuditTab events={events} caseId={caseId} onReplay={(s) => setAsOfSeq(s)} />}
@@ -207,6 +209,83 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
                   </div>)}
               </li>))}
           </ul>)}
+      </Panel>
+    </div>
+  )
+}
+
+const LEVEL: Record<string, [string, string]> = {
+  strong_support: ['Strong support', 'ok'], some_support: ['Some support', 'info'], contested: ['Contested', 'warn'],
+  contradicted: ['Contradicted', 'bad'], untested: ['Untested', 'muted'],
+}
+function Level({ value }: { value: string | null }) {
+  const [label, tone] = LEVEL[value || ''] || ['New', 'muted']
+  return <Pill tone={tone}>{label}</Pill>
+}
+const REVIEW: Record<string, string> = { favoured: 'Favoured', set_aside: 'Set aside', open: 'Open' }
+
+function HypothesesTab({ hyps, caseId, readOnly, run, nameOf }:
+  { hyps: Hypothesis[]; caseId: string; readOnly: boolean; run: RunFn; nameOf: (id: string) => string }) {
+  if (hyps.length === 0) return <Empty>No hypotheses yet: they appear once evidence has been evaluated.</Empty>
+  const rows = [...new Set(hyps.flatMap((h) => h.assessments.map((a) => a.evidence_id)))]
+  const cell = (h: Hypothesis, e: string) => h.assessments.filter((a) => a.evidence_id === e)
+  const changes = hyps.flatMap((h) => h.history.map((c) => ({ ...c, id: h.id, title: h.title })))
+    .filter((c) => c.from_level !== c.to_level || c.added.length > 0 || c.removed.length > 0)
+    .sort((a, b) => b.seq - a.seq)
+  const review = (h: Hypothesis, status: string) => {
+    const reason = window.prompt(`Why mark ${h.id} "${REVIEW[status]}"? (required)`)
+    if (reason) run(() => api(`/cases/${caseId}/hypotheses/${h.id}/review`, { body: { status, reason } }),
+      `${h.id} marked ${REVIEW[status].toLowerCase()}. Recorded as your input; it decides nothing.`)
+  }
+
+  return (
+    <div className="hyp">
+      <p className="banner info">Competing explanations, weighed by rules against the evidence. Support levels are labels, not
+        probabilities, and none of this is a decision. Fraud is never a hypothesis here: only SIU decides fraud.</p>
+      <div className="hyp-cards">
+        {hyps.map((h) => (
+          <section key={h.id} className={`panel hyp-card lvl-${h.level}`}>
+            <header className="panel-head"><h2><span className="hid">{h.id}</span> {h.title}</h2><Level value={h.level} /></header>
+            <div className="panel-body">
+              <p className="small">{h.statement}</p>
+              <p className="hyp-count"><span className="for">▲ {h.supports} for</span> <span className="against">▼ {h.weakens} against</span></p>
+              {h.open_questions.length > 0 && <><div className="label">Open questions</div>
+                <ul className="small qlist">{h.open_questions.map((q) => <li key={q}>{q}</li>)}</ul></>}
+              {(h.awaiting || []).length > 0 && <><div className="label">Waiting for</div>
+                <ul className="small qlist">{h.awaiting!.map((a) => <li key={a.action_id}>{actionLabel(a.action_type)}
+                  {a.params.kind ? `: ${fmtValue(a.params.kind).replace('_', ' ')}` : ''} <Status value={a.status} /></li>)}</ul></>}
+              {h.review && <p className="small review"><EpiBadge type="USER_INPUT" /> {REVIEW[h.review.status]} by {h.review.actor}: {h.review.reason}</p>}
+              {!readOnly && <div className="row-btns">
+                {h.review?.status !== 'favoured' && <button className="ghost" onClick={() => review(h, 'favoured')}>Favour</button>}
+                {h.review?.status !== 'set_aside' && <button className="ghost" onClick={() => review(h, 'set_aside')}>Set aside</button>}
+                {h.review && h.review.status !== 'open' && <button className="ghost" onClick={() => review(h, 'open')}>Reopen</button>}
+              </div>}
+            </div>
+          </section>))}
+      </div>
+
+      <Panel title="Evidence for and against each hypothesis">
+        <table className="table hyp-matrix">
+          <thead><tr><th>Evidence</th>{hyps.map((h) => <th key={h.id}>{h.id} · {h.title}</th>)}</tr></thead>
+          <tbody>{rows.map((e) => (
+            <tr key={e}><td><span className="chip">{nameOf(e)}</span></td>
+              {hyps.map((h) => <td key={h.id}>{cell(h, e).map((a, i) => (
+                <div key={i} className={`eff ${a.effect}`}><b>{a.effect === 'supports' ? '▲ For' : '▼ Against'}</b>{a.weight > 1 && <span className="muted"> ×{a.weight}</span>}
+                  <div className="small">{a.reason}</div></div>))}</td>)}
+            </tr>))}</tbody>
+        </table>
+        <p className="muted small">Each cell is an inference from a named rule over extracted facts <EpiBadge type="AI_INFERENCE" />. Dashcam timing counts double.</p>
+      </Panel>
+
+      <Panel title="How the hypotheses changed">
+        <ol className="hyp-log">{changes.map((c, i) => (
+          <li key={i}><time>{fmtTime(c.recorded_at)}</time> <b>{c.id}</b> {c.title}: {c.from_level === null || c.from_level === c.to_level ? <Level value={c.to_level} /> :
+            <><Level value={c.from_level} /> → <Level value={c.to_level} /></>}
+            <span className="muted small"> {c.from_level === null ? ' when the case opened' : <> after {c.trigger.startsWith('evv_') ? nameOf(c.trigger) : c.trigger}</>}
+              {c.from_level === c.to_level && ' (level unchanged)'}</span>
+            {c.added.map((r) => <div key={r} className="small for">+ {r}</div>)}
+            {c.removed.map((r) => <div key={r} className="small against">− {r}</div>)}
+          </li>))}</ol>
       </Panel>
     </div>
   )

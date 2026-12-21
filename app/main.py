@@ -138,6 +138,31 @@ def next_actions(case_id: str, user=Depends(require_role(*READ_ROLES)), s: Sessi
     return nba.rank(case_id, services.state(s, case_id))
 
 
+@app.get("/cases/{case_id}/hypotheses")
+def get_hypotheses(case_id: str, as_of: str | None = None, user=Depends(require_role(*READ_ROLES)),
+                   s: Session = Depends(get_session)):
+    """Competing explanations, each with the evidence for and against it. Labels, not probabilities."""
+    return services.hypotheses_view(services.state(s, case_id, as_of))
+
+
+class HypothesisReviewIn(BaseModel):
+    status: str = Field(pattern="^(favoured|set_aside|open)$")
+    reason: str = Field(min_length=3)
+
+
+@app.post("/cases/{case_id}/hypotheses/{hid}/review", status_code=201)
+def review_hypothesis(case_id: str, hid: str, body: HypothesisReviewIn, user=Depends(require_role(*CASE_ROLES)),
+                      s: Session = Depends(get_session)):
+    """A working note on a hypothesis. Recorded as the adjuster's input; it decides nothing."""
+    from .events import append_event
+
+    st = services.state(s, case_id)
+    if hid not in st["hypotheses"]:
+        raise HTTPException(404, "unknown hypothesis")
+    append_event(s, case_id, "hypothesis.reviewed", "USER_INPUT", {"id": hid, **body.model_dump()}, actor=user["id"])
+    return {"ok": True}
+
+
 # ---------- actions, approvals, decisions ----------
 
 class ActionIn(BaseModel):

@@ -25,14 +25,24 @@ export type Decision = {
   decision_id: string; kind: string; outcome: string; amount: number | null; rationale: string
   evidence_ids: string[]; actor: string
 }
+export type Assessment = { hypothesis: string; effect: 'supports' | 'weakens'; evidence_id: string; reason: string; weight: number }
+export type HypothesisChange = {
+  from_level: string | null; to_level: string; added: string[]; removed: string[]; trigger: string; seq: number; recorded_at: string
+}
+export type Hypothesis = {
+  id: string; title: string; statement: string; level: string; supports: number; weakens: number
+  assessments: Assessment[]; open_questions: string[]; history: HypothesisChange[]
+  review?: { status: string; reason: string; actor: string } | null
+  awaiting?: { action_id: string; action_type: string; params: Record<string, unknown>; status: string }[]
+}
 export type CaseState = {
-  case: Record<string, any>; evidence: Record<string, Evidence>; facts: Fact[]; issues: Record<string, Issue>
+  case: Record<string, any>; hypotheses: Record<string, Hypothesis>; evidence: Record<string, Evidence>; facts: Fact[]; issues: Record<string, Issue>
   actions: Record<string, Action>; decisions: Decision[]; review_required: any[]; notes: any[]
   as_of_seq: number; what_we_dont_know: { open_gaps: number; open_contradictions: number }
 }
 export type Ranked = {
   semantic_key: string; action_type: string; params: Record<string, unknown>; addresses: string[]
-  score: number; explanation: string
+  score: number; explanation: string; tests_hypotheses?: string[]
 }
 export type AuditEvent = {
   seq: number; type: string; epistemic_type: Epistemic; payload: any; actor: string

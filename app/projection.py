@@ -5,7 +5,7 @@ from .models import Event
 def project(events: list[Event]) -> dict:
     st: dict = {
         "case": {}, "evidence": {}, "facts": [], "inferences": [], "issues": {},
-        "actions": {}, "decisions": [], "notes": [], "review_required": [],
+        "actions": {}, "decisions": [], "notes": [], "review_required": [], "hypotheses": {},
         "as_of_seq": 0,
     }
     for ev in events:
@@ -15,7 +15,7 @@ def project(events: list[Event]) -> dict:
         if t == "case.created":
             st["case"] = dict(p)
         elif t == "evidence.received":
-            st["evidence"][p["evidence_id"]] = {**p, "status": "active", "recorded_at": ev.recorded_at}
+            st["evidence"][p["evidence_id"]] = {**p, "status": "active", "recorded_at": ev.recorded_at, "seq": ev.seq}
             if p.get("supersedes"):
                 old = st["evidence"].get(p["supersedes"])
                 if old:
@@ -34,7 +34,7 @@ def project(events: list[Event]) -> dict:
                 st["issues"][p["key"]]["status"] = "resolved"
                 st["issues"][p["key"]]["resolved_reason"] = p.get("reason")
         elif t == "action.proposed":
-            st["actions"][p["action_id"]] = {**p, "status": p.get("status", "proposed"), "history": [t]}
+            st["actions"][p["action_id"]] = {**p, "status": p.get("status", "proposed"), "history": [t], "seq": ev.seq}
         elif t.startswith("action."):
             a = st["actions"].get(p.get("action_id"))
             if a:
@@ -45,6 +45,17 @@ def project(events: list[Event]) -> dict:
                         a[k] = p[k]
         elif t == "decision.recorded":
             st["decisions"].append({**p, "seq": ev.seq, "actor": ev.actor})
+        elif t == "hypothesis.updated":
+            prev = st["hypotheses"].get(p["id"], {})
+            keep = ("from_level", "to_level", "added", "removed", "trigger")
+            st["hypotheses"][p["id"]] = {
+                **{k: v for k, v in p.items() if k not in keep + ("derivation",)},
+                "review": prev.get("review"),
+                "history": prev.get("history", []) + [{**{k: p.get(k) for k in keep}, "seq": ev.seq,
+                                                       "recorded_at": ev.recorded_at}]}
+        elif t == "hypothesis.reviewed":
+            if p["id"] in st["hypotheses"]:
+                st["hypotheses"][p["id"]]["review"] = {**p, "actor": ev.actor, "seq": ev.seq}
         elif t == "decision.review_required":
             st["review_required"].append(p)
         elif t == "note.added":

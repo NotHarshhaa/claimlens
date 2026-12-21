@@ -197,5 +197,26 @@ def timeline(st: dict) -> list[dict]:
     return sorted(items, key=lambda x: x["time"])
 
 
+def hypotheses_view(st: dict) -> list[dict]:
+    """Projected hypotheses, plus the requests still out that could move each one."""
+    from .hypotheses import tests_of
+
+    out = []
+    for hid in sorted(st["hypotheses"]):
+        h = st["hypotheses"][hid]
+        awaiting = []
+        for a in st["actions"].values():
+            if a["status"] in ("failed", "rejected") or hid not in tests_of(a["action_type"], a["params"]):
+                continue
+            kind = a["params"].get("kind")
+            arrived = kind and any(e["kind"] == kind and e["status"] == "active" and e.get("seq", 0) > a.get("seq", 0)
+                                   for e in st["evidence"].values())
+            if not arrived and not (a["action_type"] != "request_evidence" and a["status"] == "executed"):
+                awaiting.append({"action_id": a["action_id"], "action_type": a["action_type"], "params": a["params"],
+                                 "status": a["status"]})
+        out.append({**h, "awaiting": awaiting})
+    return out
+
+
 def to_json(obj) -> str:
     return json.dumps(obj, default=str)

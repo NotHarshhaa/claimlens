@@ -32,6 +32,10 @@ All screens below come from the synthetic sample case, in the order of the [3-mi
 <td><img src="docs/screenshots/08-audit.png" alt="Audit trail with event types, a verified hash chain and View as of here buttons"><br><b>Audit trail.</b> Every event typed and hash-chained. One click verifies the chain.</td>
 </tr>
 <tr>
+<td><img src="docs/screenshots/10-hypotheses.png" alt="Three competing hypotheses with support labels, and a matrix of evidence for and against each one"><br><b>Competing hypotheses.</b> As reported, pre-existing damage, overstated repair: each weighed against cited evidence, with a change log.</td>
+<td></td>
+</tr>
+<tr>
 <td><img src="docs/screenshots/09-replay.png" alt="The case replayed read-only as it was before the revised estimate, with 5 contradictions"><br><b>Replay.</b> The case exactly as the system knew it at any past event.</td>
 <td><img src="docs/screenshots/01-sign-in.png" alt="Sign-in screen with four demo users: claims handler, senior adjuster, SIU investigator and auditor"><br><b>Demo users.</b> Four roles with different powers. Synthetic data only.</td>
 </tr>
@@ -143,7 +147,7 @@ To use Claude, set `AI_MODE=claude` and `ANTHROPIC_API_KEY` (or sign in with `an
 
 - Free-text extraction uses **Claude Haiku 5.5** (`EXTRACT_MODEL=claude-haiku-5-5`), the cheapest and fastest model, at low effort with structured output.
 - The system prompt is prompt-cached, and every result is cached in `ai_cache` by (file hash, prompt version, model), so repeat runs make no calls.
-- `REASONING_MODEL=claude-opus-5-5` is reserved for on-demand hypothesis drafting and summaries (not built yet).
+- `REASONING_MODEL=claude-opus-5-5` is reserved for on-demand summaries (not built yet).
 - Every returned fact must quote the document word for word, or it's dropped. Values are mapped onto a fixed
   vocabulary (for example, weather is one of dry, rain, snow, fog, ice), so wording can't create false contradictions.
 - A refusal returns no facts rather than an error.
@@ -159,7 +163,7 @@ quote verification, value mapping, caching and refusals, using a fake HTTP trans
 
 ## Not built yet
 
-- Hypothesis matrix and Claude-drafted hypotheses and summaries.
+- Claude-drafted hypotheses and case summaries (hypotheses today come from per-claim-type templates and rules).
 - Claude vision damage tagging. For now, `photo_damage_tags` is supplied as JSON by an assessor.
 - Message Batches pre-processing for the synthetic dataset.
 - The Claude extraction path is tested offline against a fake transport, but hasn't yet been run against the live API.
