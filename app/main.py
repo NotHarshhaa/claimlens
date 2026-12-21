@@ -27,6 +27,7 @@ logging.basicConfig(level=logging.INFO)
 @asynccontextmanager
 async def lifespan(_app):
     init_db()
+    agents.warm()
     stop = threading.Event()
     thread = worker.start_inline(stop) if settings.run_inline_worker else None
     yield

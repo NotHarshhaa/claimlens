@@ -215,6 +215,7 @@ def start_inline(stop: threading.Event, interval_s: float = 1.0) -> threading.Th
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format='{"level":"%(levelname)s","msg":"%(message)s"}')
     init_db()
+    agents.warm()
     log.info("worker started")
     while True:
         if run_until_idle() == 0:

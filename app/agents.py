@@ -129,8 +129,12 @@ def _checkpointer():
 
             conn = Connection.connect(settings.database_url.replace("postgresql+psycopg", "postgresql"),
                                       autocommit=True, prepare_threshold=0)
+            # Its migrations use CREATE INDEX CONCURRENTLY, which waits for every open transaction. A lock
+            # timeout keeps that from ever stalling a job; warm() below runs it before any job is open.
+            conn.execute("SET lock_timeout = '5s'")
             saver = PostgresSaver(conn)
             saver.setup()
+            conn.execute("RESET lock_timeout")
             return saver
         except Exception as e:  # never let checkpoint setup block an investigation
             log.warning("postgres checkpointing unavailable (%s); using memory", e)
@@ -151,6 +155,13 @@ def build():
 
 
 _GRAPH = None
+
+
+def warm() -> None:
+    """Build the graph (and set up checkpoint tables) at startup, before any database transaction is open."""
+    global _GRAPH
+    if _GRAPH is None:
+        _GRAPH = build()
 
 
 def investigate(case_id: str, st: dict, run_id: str) -> Investigation:
