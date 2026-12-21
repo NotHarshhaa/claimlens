@@ -20,20 +20,21 @@ def test_every_screen_renders(client):
     for n in ("police_report.pdf", "invoice_v1.pdf", "expert_report.pdf"):
         client.post(f"/cases/{case}/sample-evidence", json={"name": n}, headers=ada)
     at = _app(client).run()
-    assert not at.exception
+    assert not at.exception, [e.value for e in at.exception]
     at.session_state["case_id"] = case
-    pages = list(at.sidebar.radio[0].options)
-    assert len(pages) == 8
-    for page in pages:
-        at.sidebar.radio[0].set_value(page).run()
-        assert not at.exception, (page, [e.value for e in at.exception])
-    at.sidebar.radio[0].set_value("Policy and search").run()
-    assert any("Clause 2.1" in i.value for i in at.info)
-    at.sidebar.radio[0].set_value("Hypotheses").run()
-    assert {s.value for s in at.subheader} >= {"H1 As reported", "H2 Pre-existing damage", "H3 Repair scope overstated"}
+    at.run()
+    assert [t.label for t in at.tabs] == ["Investigation", "Hypotheses", "Evidence", "Policy and search", "Approvals and audit"]
+    page = " ".join(m.value for m in at.markdown)
+    assert "Clause 2.1" in page and "pre-existing damage" in page.lower()          # policy tab
+    assert "H2 · Pre-existing damage" in page and "Strong support" in page          # hypotheses tab
+    assert "Police report gives a different accident date" in page                  # investigation tab
+    assert "Hash chain intact" in page                                              # audit tab
+    at.sidebar.radio[0].set_value("All claims").run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert "CLM-2026-0142" in " ".join(m.value for m in at.markdown)
 
 
 def test_auditor_is_read_only(client):
     at = _app(client, "otto").run()
     assert not at.exception
-    assert not [b for b in at.sidebar.button if b.label == "Load sample case"]
+    assert not [b for b in at.sidebar.button if "Load sample case" in b.label]
