@@ -10,6 +10,31 @@ It keeps a hash-chained audit trail that you can replay to any point in time.
 **Coverage, liability, settlement and fraud decisions are human-owned.** Automation can't record them.
 The payment gateway refuses any payment that a recorded human settlement decision doesn't cover.
 
+## See it
+
+![Case investigation: a timeline with two photos dated before the reported loss, and the list of open contradictions](docs/screenshots/02-investigation.png)
+
+All screens below come from the synthetic sample case, in the order of the [3-minute demo](docs/demo-script.md).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/03-next-best-actions.png" alt="Ranked next best actions with reasons, and the evidence request sent automatically by policy"><br><b>Next best actions.</b> Ranked, with the reason for each. Policy decides what goes out on its own.</td>
+<td width="50%"><img src="docs/screenshots/04-evidence.png" alt="Evidence cards for the revised estimate, dashcam metadata and witness statement, each with the facts read from it"><br><b>Evidence.</b> Each file shows the facts read from it. The revised estimate replaces v1.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/05-decision-refused.png" alt="A £20,000 liability decision refused because it is over the handler's £10,000 authority"><br><b>Human decisions.</b> People decide, within their authority. Over the limit is refused.</td>
+<td><img src="docs/screenshots/06-needs-attention.png" alt="A needs-attention banner with a Resume button after a partner's reply was lost three times"><br><b>Partial failure.</b> A lost partner reply flags the case. Resume reuses the same key.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/07-operations.png" alt="Operations page: failure drill, one delivery per partner, gateway ledger and metrics"><br><b>Operations.</b> Failure drill, and proof that each partner acted once.</td>
+<td><img src="docs/screenshots/08-audit.png" alt="Audit trail with event types, a verified hash chain and View as of here buttons"><br><b>Audit trail.</b> Every event typed and hash-chained. One click verifies the chain.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/09-replay.png" alt="The case replayed read-only as it was before the revised estimate, with 5 contradictions"><br><b>Replay.</b> The case exactly as the system knew it at any past event.</td>
+<td><img src="docs/screenshots/01-sign-in.png" alt="Sign-in screen with four demo users: claims handler, senior adjuster, SIU investigator and auditor"><br><b>Demo users.</b> Four roles with different powers. Synthetic data only.</td>
+</tr>
+</table>
+
 ## Run it
 
 ```bash
