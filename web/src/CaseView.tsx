@@ -195,7 +195,7 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
                 <div className="act-top"><b>{actionLabel(a.action_type)}</b><Status value={a.status} /></div>
                 <div className="muted small">{Object.entries(a.params).filter(([k]) => k !== 'reason').map(([k, v]) => `${k}: ${fmtValue(v)}`).join(' · ')}</div>
                 <div className="small">Policy: {a.policy.verdict === 'auto' ? 'allowed automatically' : `tier ${a.policy.tier} approval`} ({a.policy.reason})
-                  {a.approved_by && <> · approved by {a.approved_by}</>}{a.external_ref && <> · ref {a.external_ref}</>}</div>
+                  {a.approved_by && <> · approved by {a.approved_by}</>}{a.resumed_by && <> · resumed by {a.resumed_by}</>}{a.external_ref && <> · ref {a.external_ref}</>}</div>
                 {a.status === 'pending_approval' && !readOnly && (
                   <div className="row-btns">
                     <button onClick={() => run(() => api(`/actions/${a.action_id}/approve`, { body: {} }), 'Approved and sent to the gateway.')}>Approve</button>

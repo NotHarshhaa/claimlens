@@ -16,7 +16,7 @@ docker compose up --build
 
 Then open http://localhost:8000 for the web UI (API docs at /docs). That starts three containers: `app` (API), `worker` (background jobs) and `db` (PostgreSQL 16).
 
-Without Docker (SQLite, single process):
+Without Docker (SQLite, single process; background jobs run inside the API, set `INLINE_WORKER=0` to turn that off):
 
 ```bash
 pip install -r requirements.txt
@@ -33,6 +33,7 @@ uvicorn app.main:app --reload
 ```
 
 Open http://localhost:8000, sign in as a demo user and press **Load sample case**.
+For a rehearsed 3-minute walkthrough, follow [docs/demo-script.md](docs/demo-script.md).
 Inside the case, the Evidence tab has **Dashcam footage arrives** and **Revised estimate arrives** buttons to play late evidence.
 The Operations page (sign in as sam) has the failure drill: break a partner, approve, see the case need attention, fix, resume.
 

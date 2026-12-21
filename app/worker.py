@@ -7,6 +7,7 @@ Run with:  python -m app.worker
 import hashlib
 import json
 import logging
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -160,15 +161,35 @@ def run_job(job_id: int) -> str:
         s.close()
 
 
+# Serialises in-process runs (the inline worker thread and POST /admin/run-worker). Across processes,
+# PostgreSQL's FOR UPDATE SKIP LOCKED keeps workers apart.
+_RUN_LOCK = threading.Lock()
+
+
 def run_until_idle(max_jobs: int = 500) -> int:
-    n = 0
-    while n < max_jobs:
-        job_id = _claim()
-        if job_id is None:
-            break
-        run_job(job_id)
-        n += 1
-    return n
+    with _RUN_LOCK:
+        n = 0
+        while n < max_jobs:
+            job_id = _claim()
+            if job_id is None:
+                break
+            run_job(job_id)
+            n += 1
+        return n
+
+
+def start_inline(stop: threading.Event, interval_s: float = 1.0) -> threading.Thread:
+    """Background thread for single-process runs, so retries with backoff happen without a worker container."""
+    def loop() -> None:
+        while not stop.is_set():
+            try:
+                run_until_idle()
+            except Exception:  # keep the loop alive; the job itself records its error
+                log.exception("inline worker pass failed")
+            stop.wait(interval_s)
+    t = threading.Thread(target=loop, name="inline-worker", daemon=True)
+    t.start()
+    return t
 
 
 def main() -> None:

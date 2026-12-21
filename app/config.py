@@ -15,6 +15,15 @@ class Settings:
     prompt_version: str = "extract-v1"
     retry_backoff_s: float = field(default_factory=lambda: float(os.getenv("RETRY_BACKOFF_S", "2")))
     max_action_attempts: int = field(default_factory=lambda: int(os.getenv("MAX_ACTION_ATTEMPTS", "3")))
+    # Run background jobs inside the API process. "auto" = on for SQLite (single-process runs), off otherwise
+    # (docker compose runs a separate worker container against PostgreSQL).
+    inline_worker: str = field(default_factory=lambda: os.getenv("INLINE_WORKER", "auto"))
+
+    @property
+    def run_inline_worker(self) -> bool:
+        if self.inline_worker == "auto":
+            return self.database_url.startswith("sqlite")
+        return self.inline_worker.lower() in ("1", "true", "yes", "on")
 
 
 settings = Settings()

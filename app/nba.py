@@ -6,7 +6,8 @@ from datetime import datetime, timedelta, timezone
 from .projection import open_issues
 from .rules import SEVERITY, _dt
 
-IN_FLIGHT = {"proposed", "pending_approval", "approved", "executing", "executed"}
+# "failed" counts too: a failed action is resumed with its original idempotency key, never sent again as new.
+IN_FLIGHT = {"proposed", "pending_approval", "approved", "executing", "executed", "failed"}
 COST = {"request_evidence": 1, "run_analysis": 1, "order_expert_inspection": 4, "escalate_to_siu_review": 2}
 
 

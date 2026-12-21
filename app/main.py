@@ -1,5 +1,6 @@
 """HTTP API. Run with:  uvicorn app.main:app --reload"""
 import logging
+import threading
 from collections import Counter
 from contextlib import asynccontextmanager
 
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 from pathlib import Path
 
 from . import nba, sample, services, worker
+from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
 from .events import load_events, to_dict, verify_chain
@@ -25,7 +27,12 @@ logging.basicConfig(level=logging.INFO)
 @asynccontextmanager
 async def lifespan(_app):
     init_db()
+    stop = threading.Event()
+    thread = worker.start_inline(stop) if settings.run_inline_worker else None
     yield
+    stop.set()
+    if thread:
+        thread.join(timeout=5)
 
 
 app = FastAPI(title="ClaimLens", version="0.1.0", lifespan=lifespan,

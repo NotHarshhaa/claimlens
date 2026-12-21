@@ -1,0 +1,139 @@
+# ClaimLens: 3-minute demo script
+
+Every click below was rehearsed in a browser on the sample case with the default settings.
+The numbers you will see on screen are written in **bold**.
+
+## Before you present (5 minutes)
+
+1. Start fresh so the claim number is `CLM-2026-0142` with no suffix:
+
+   ```bash
+   rm -f claimlens.db && rm -rf data/files
+   ```
+
+   ```bash
+   uvicorn app.main:app
+   ```
+
+   (Build the UI once first: `cd web && npm install && npm run build`.)
+   Background jobs run inside the API process when you use SQLite, so you need nothing else.
+2. Open http://localhost:8000 in a browser window at about 1440 px wide. Zoom to 90% if the projector is small.
+3. Run the whole script once. Then stop the server, delete the database again and restart, so the live run starts clean.
+4. Keep `AI_MODE=mock` (the default) for the demo. It is free, instant and gives the same result every time.
+
+## The script
+
+### 0:00 to 0:20: the problem (no clicks)
+
+> "A motor claim arrives with photos, an estimate, a policy, two witness statements and later a dashcam file.
+> Today an adjuster opens each one separately and hopes to notice when they disagree.
+> ClaimLens puts them into one case. It shows where the sources contradict each other, suggests the next useful step,
+> and leaves every coverage, liability, settlement and fraud decision to a person."
+
+### 0:20 to 0:50: one case, contradictions found
+
+**Click:** the **Ada** tile (claims handler) → **Load sample case**.
+
+Point at:
+- The counters at the top: **5 open contradictions**.
+- The timeline: **photo_3** and **photo_4** are red, dated **1 Mar 2026**. The loss was reported on **3 Mar, 18:40**.
+  > "Two photos were taken two days before the accident."
+- "What we don't know" on the right:
+  - **estimate total doesn't match its lines** (£3,810 against £3,710)
+  - **estimate includes parts with no visible damage** (a front bumper in a rear-end crash)
+  - **witnesses disagree on the weather** (dry against raining)
+  - a **duplicate** photo, kept but not counted twice
+- The badges: **Fact** means read from a document. **Inference** means a rule's conclusion.
+  > "You can always tell what the system saw from what it concluded."
+
+### 0:50 to 1:10: next best action
+
+Point at **Next best actions**:
+- **#1 Request evidence: video metadata from claimant**, with its reason underneath.
+- **#2** is a corrected estimate from the repairer.
+- **#3** is a weather lookup.
+
+**Click:** **Propose** on #1.
+
+> "Policy allows this one automatically, so it's sent at once. It won't be suggested again,
+> and a second click can't send it twice."
+
+The toast reads **"allowed automatically by policy and sent."** The Actions panel shows **Executed** with a partner reference.
+
+### 1:10 to 1:40: late evidence changes the picture
+
+**Click:** **Evidence** tab → **Dashcam footage arrives** → **Investigation** tab.
+
+> "The dashcam was recorded at **18:39**, a minute before the reported loss, at the same place.
+> It supports the claimant's time. The two early photos are still flagged:
+> that's for a person to judge, not the system."
+
+**Click:** **Evidence** tab → **Revised estimate arrives** → **Investigation** tab.
+
+> "The repairer's corrected estimate replaces the first one. The checks run again on their own:
+> contradictions drop from **5 to 3**. The old estimate is still there, greyed out as superseded."
+
+### 1:40 to 2:00: humans decide, within their authority
+
+**Click:** **Decisions** tab. Choose **Liability**, type outcome `accept 100% liability`, amount `20000`,
+add a rationale and press **Record decision**.
+
+The red toast reads **"amount 20000.0 is over this role's authority (10000)"**.
+
+> "Ada's limit is £10,000. The refusal itself goes in the audit log."
+
+### 2:00 to 2:35: a partner fails, nothing happens twice
+
+**Click:** **Switch user** → **Sam** (senior adjuster) → **Operations**.
+Set **Analysis service**, fail the next **3**, **Does the work, then the response is lost** → **Arm failure**.
+
+**Click:** **Cases** → the case → **Propose** on **Run analysis (weather_lookup)**.
+
+> "The weather service does the work, but we never hear back. ClaimLens retries with the same idempotency key..."
+
+After about **7 seconds** the top of the case shows a **needs attention** banner. Scroll up if you need to.
+
+**Click:** **Resume**.
+
+The action shows **Executed · approved by policy:auto · resumed by sam**.
+
+**Optional:** go to **Operations** → **What partners received** to show **one** analysis row, not four.
+> "Four attempts, one piece of work at the partner."
+
+While you're Sam, you can record the same £20,000 liability decision. It's accepted: **Decision recorded**.
+
+### 2:35 to 3:00: audit and replay
+
+**Click:** the case → **Audit** tab → **Verify hash chain**. It reads **Chain intact**.
+
+**Click:** the **Human decision** filter: only the people's decisions remain.
+
+**Click:** **All**, find the `estimate_v2.json` row, press **View as of here** on the row just above it,
+then the **Investigation** tab.
+
+> "This is exactly what the system knew before the revised estimate arrived: **5 contradictions**, read-only.
+> When someone asks 'why did you do that?', this is the answer."
+
+Close:
+
+> "AI informs, humans decide, and every step can be replayed. Small stack: one Python app,
+> one database, and a low-cost model only for free-text statements."
+
+## If something goes wrong
+
+| Symptom | Fix |
+|---|---|
+| Claim number is `CLM-2026-0142-2` | You loaded the sample twice. It still works; to reset, stop the server and delete `claimlens.db`. |
+| No **needs attention** banner after 15 s | The failure was armed for a different service. Go to Operations and press **Process queued jobs now**. |
+| Propose says "Already requested: no duplicate sent." | That's the duplicate protection working: say so and move on. |
+| A page looks stale | It refreshes every 4 seconds. Switching tab also reloads. |
+
+## Likely questions
+
+- **Is the AI making decisions?** No. The decisions endpoint refuses automation, and payment release needs a recorded human settlement decision.
+- **Where does Claude come in?** It reads free-text statements, such as witness accounts, with a small low-cost model.
+  Every fact must quote the text it came from, or it's dropped. Rules handle dates, maths and GPS without a model. The demo uses mock mode.
+- **What stops duplicate requests?** A semantic key per request plus an idempotency key per action.
+  Partners store the key, so retries and resumes can't repeat work.
+- **Is the audit tamper-evident?** Each event includes the hash of the one before it. **Verify hash chain** recomputes them.
+- **Is the data real?** No. Everything is synthetic, generated by `app/sample.py`.

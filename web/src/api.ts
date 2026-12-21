@@ -19,7 +19,7 @@ export type Issue = {
 export type Action = {
   action_id: string; action_type: string; params: Record<string, unknown>; status: string; semantic_key: string
   proposed_by: string; policy: { verdict: string; reason: string; tier?: number }; history: string[]
-  external_ref?: string; error?: string; approved_by?: string; case_id?: string; claim_number?: string
+  external_ref?: string; error?: string; approved_by?: string; resumed_by?: string; case_id?: string; claim_number?: string
 }
 export type Decision = {
   decision_id: string; kind: string; outcome: string; amount: number | null; rationale: string

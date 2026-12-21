@@ -12,6 +12,8 @@ actions:
     tier: 1                            # a referral for review, not a fraud decision
   notify_party:
     auto: true
+  run_analysis:
+    auto: true                         # internal lookup (e.g. historic weather); contacts no one
   payment.release:
     tier: 2
     requires_decision: settlement      # gateway refuses without a recorded human settlement decision

@@ -140,6 +140,7 @@ export function OpsPage({ user }: { user: User }) {
             <form className="form" onSubmit={fault}>
               <label>Partner system<select name="system">
                 <option value="comms_hub">Comms hub (evidence requests)</option>
+                <option value="analysis">Analysis service (weather lookup)</option>
                 <option value="expert_panel">Expert panel</option><option value="payments">Payments</option></select></label>
               <label>Fail the next<input name="failures" type="number" min={0} max={10} defaultValue={3} /></label>
               <label>How it fails<select name="mode">

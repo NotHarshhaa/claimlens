@@ -150,7 +150,7 @@ def resume_action(s: Session, action_id: str, user: dict) -> dict:
     if a["status"] != "failed":
         raise HTTPException(409, f"action is {a['status']}, only failed actions can resume")
     append_event(s, case_id, "action.approved", "USER_INPUT",
-                 {"action_id": action_id, "approved_by": user["id"], "reason": "resume after failure"},
+                 {"action_id": action_id, "resumed_by": user["id"], "reason": "resume after failure"},
                  actor=user["id"])
     enqueue(s, "execute_action", case_id, {"action_id": action_id})
     return {"action_id": action_id, "status": "approved"}

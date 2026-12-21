@@ -40,7 +40,7 @@ def project(events: list[Event]) -> dict:
             if a:
                 a["status"] = t.split(".", 1)[1]
                 a["history"].append(t)
-                for k in ("external_ref", "error", "approved_by"):
+                for k in ("external_ref", "error", "approved_by", "resumed_by"):
                     if k in p:
                         a[k] = p[k]
         elif t == "decision.recorded":
