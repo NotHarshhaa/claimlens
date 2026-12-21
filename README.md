@@ -33,11 +33,15 @@ All screens below come from the synthetic sample case, in the order of the [3-mi
 </tr>
 <tr>
 <td><img src="docs/screenshots/10-hypotheses.png" alt="Three competing hypotheses with support labels, and a matrix of evidence for and against each one"><br><b>Competing hypotheses.</b> As reported, pre-existing damage, overstated repair: each weighed against cited evidence, with a change log.</td>
-<td></td>
+<td><img src="docs/screenshots/12-streamlit-policy.png" alt="Streamlit dashboard: policy clauses retrieved for the case, each with its file, page and clause number"><br><b>Policy retrieval.</b> The policy agent cites the clause behind each finding: file, page and clause number.</td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/09-replay.png" alt="The case replayed read-only as it was before the revised estimate, with 5 contradictions"><br><b>Replay.</b> The case exactly as the system knew it at any past event.</td>
+<td><img src="docs/screenshots/11-streamlit-hypotheses.png" alt="Streamlit dashboard: three hypotheses with support labels after the expert report arrives"><br><b>Streamlit dashboard.</b> The same API in a second front end. After the expert report, pre-existing damage has strong support.</td>
+</tr>
+<tr>
 <td><img src="docs/screenshots/01-sign-in.png" alt="Sign-in screen with four demo users: claims handler, senior adjuster, SIU investigator and auditor"><br><b>Demo users.</b> Four roles with different powers. Synthetic data only.</td>
+<td></td>
 </tr>
 </table>
 
@@ -47,7 +51,8 @@ All screens below come from the synthetic sample case, in the order of the [3-mi
 docker compose up --build
 ```
 
-Then open http://localhost:8000 for the web UI (API docs at /docs). That starts three containers: `app` (API), `worker` (background jobs) and `db` (PostgreSQL 16).
+Then open http://localhost:8000 for the React UI (API docs at /docs) or http://localhost:8501 for the Streamlit dashboard.
+That starts four containers: `app` (API), `worker` (background jobs), `dashboard` (Streamlit) and `db` (PostgreSQL 16).
 
 Without Docker (SQLite, single process; background jobs run inside the API, set `INLINE_WORKER=0` to turn that off):
 
@@ -67,7 +72,8 @@ uvicorn app.main:app --reload
 
 Open http://localhost:8000, sign in as a demo user and press **Load sample case**.
 For a rehearsed 3-minute walkthrough, follow [docs/demo-script.md](docs/demo-script.md).
-Inside the case, the Evidence tab has **Dashcam footage arrives** and **Revised estimate arrives** buttons to play late evidence.
+Inside the case, the Evidence tab has buttons to play late evidence: dashcam metadata, revised estimate, police report, invoice, expert report and dashcam video.
+The police report gives a different accident date and the invoice a different registration, so new contradictions appear and the hypotheses move.
 The Operations page (sign in as sam) has the failure drill: break a partner, approve, see the case need attention, fix, resume.
 
 To work on the UI with hot reload, run the API on :8000 and then (Vite proxies API calls to it):
@@ -204,6 +210,6 @@ quote verification, value mapping, caching and refusals, using a fake HTTP trans
 - Claude vision damage tagging. For now, `photo_damage_tags` is supplied as JSON by an assessor.
 - Scanned PDFs and OCR (the PDFs here have a text layer), and speech-to-text for video audio.
 - A hosted embedding model and a cross-encoder reranker. The local hashing embeddings find shared wording, not paraphrases.
-- LangGraph checkpointing on PostgreSQL is wired but has only run in CI, not in this build session.
+- LangGraph checkpoints are written on every run and never pruned. Add a retention job before a real deployment.
 - Message Batches pre-processing for the synthetic dataset.
 - The Claude extraction path is tested offline against a fake transport, but hasn't yet been run against the live API.
