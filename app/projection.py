@@ -5,7 +5,7 @@ from .models import Event
 def project(events: list[Event]) -> dict:
     st: dict = {
         "case": {}, "evidence": {}, "facts": [], "inferences": [], "issues": {},
-        "actions": {}, "decisions": [], "notes": [], "review_required": [], "hypotheses": {},
+        "actions": {}, "decisions": [], "notes": [], "review_required": [], "hypotheses": {}, "agents": {},
         "as_of_seq": 0,
     }
     for ev in events:
@@ -53,6 +53,9 @@ def project(events: list[Event]) -> dict:
                 "review": prev.get("review"),
                 "history": prev.get("history", []) + [{**{k: p.get(k) for k in keep}, "seq": ev.seq,
                                                        "recorded_at": ev.recorded_at}]}
+        elif t == "agents.ran":
+            st["agents"] = {**{k: v for k, v in p.items() if k != "derivation"}, "seq": ev.seq,
+                            "recorded_at": ev.recorded_at}
         elif t == "hypothesis.reviewed":
             if p["id"] in st["hypotheses"]:
                 st["hypotheses"][p["id"]]["review"] = {**p, "actor": ev.actor, "seq": ev.seq}

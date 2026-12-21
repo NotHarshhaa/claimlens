@@ -333,6 +333,12 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
               <span className="muted small">Demo: late evidence</span>
               <button disabled={hasDashcam} onClick={() => run(() => api(`/cases/${caseId}/sample-evidence`, { body: { name: 'dashcam_meta.json' } }), 'Dashcam metadata arrived.')}>Dashcam footage arrives</button>
               <button disabled={hasRevised} onClick={() => run(() => api(`/cases/${caseId}/sample-evidence`, { body: { name: 'estimate_v2.json' } }), 'Revised estimate arrived and replaced v1. Affected checks re-ran.')}>Revised estimate arrives</button>
+              {([['police_report.pdf', 'Police report arrives', 'Police report arrived.'],
+                ['invoice_v1.pdf', 'Invoice arrives', 'Repair invoice arrived.'],
+                ['expert_report.pdf', 'Expert report arrives', 'Expert report arrived. Hypotheses re-weighed.'],
+                ['dashcam.mp4', 'Dashcam video arrives', 'Dashcam video arrived.']] as [string, string, string][]).map(([name, label, ok]) => (
+                <button key={name} disabled={Object.values(st.evidence).some((x) => x.filename === name)}
+                  onClick={() => run(() => api(`/cases/${caseId}/sample-evidence`, { body: { name } }), ok)}>{label}</button>))}
             </div>
           </div>
         </Panel>)}

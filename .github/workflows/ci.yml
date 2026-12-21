@@ -73,6 +73,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: docker build -t claimlens:ci .
+      - name: The RAG, agent, PDF and video libraries import in the image
+        run: docker run --rm claimlens:ci python -c "import chromadb, langgraph, pymupdf, cv2, streamlit; print('stack ok')"
       - name: Start the app with SQLite
         run: |
           docker run -d --name claimlens -p 8000:8000 \
@@ -90,6 +92,9 @@ jobs:
             -H 'Content-Type: application/json' -d '{"user_id":"ada"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
           CASE=$(curl -fsS -X POST http://localhost:8000/admin/load-sample -H "Authorization: Bearer $TOKEN" \
             | python3 -c 'import sys,json;print(json.load(sys.stdin)["case_id"])')
+          curl -fsS -X POST "http://localhost:8000/cases/$CASE/search" -H "Authorization: Bearer $TOKEN" \
+            -H 'Content-Type: application/json' -d '{"query":"pre-existing damage exclusion","scope":"policy"}' \
+            | python3 -c 'import sys,json; h=json.load(sys.stdin)["hits"][0]; print(h["filename"], h["locator"]); assert h["locator"]["clause"]=="2.1"'
           curl -fsS "http://localhost:8000/cases/$CASE/issues" -H "Authorization: Bearer $TOKEN" \
             | python3 -c 'import sys,json; keys=[i["key"] for i in json.load(sys.stdin)]; print(len(keys), "issues"); assert any(k.startswith("temporal:") for k in keys)'
       - name: Container logs

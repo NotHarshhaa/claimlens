@@ -110,6 +110,23 @@ def _assessments(st: dict) -> list[dict]:
     for f in current_facts(st, "editing_software"):
         out.append(_a("H1", "weakens", f["evidence_id"], f"Photo metadata names editing software ({f['value']})"))
 
+    for f in current_facts(st, "expert_pre_existing_parts"):
+        if f["value"]:
+            out.append(_a("H2", "supports", f["evidence_id"], "Expert finds pre-existing damage to "
+                          + ", ".join(p.replace("_", " ") for p in f["value"]), weight=2))
+    for f in current_facts(st, "expert_consistent_with_loss"):
+        if f["value"]:
+            out.append(_a("H1", "supports", f["evidence_id"], "Expert finds the claimed rear damage consistent with the loss", weight=2))
+        else:
+            out.append(_a("H1", "weakens", f["evidence_id"], "Expert finds the claimed damage not consistent with the loss", weight=2))
+    for f in current_facts(st, "police_incident_date"):
+        d = _dt(f["value"])
+        if loss and d:
+            if d.date() == loss.date():
+                out.append(_a("H1", "supports", f["evidence_id"], "Police report gives the same accident date"))
+            else:
+                out.append(_a("H1", "weakens", f["evidence_id"], f"Police report gives a different date ({f['value']})"))
+
     visible: set = set()
     for f in current_facts(st, "visible_damage_parts"):
         visible |= set(f["value"])

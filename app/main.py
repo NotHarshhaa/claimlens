@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import nba, sample, services, worker
+from . import agents, nba, rag, sample, services, worker
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
@@ -143,6 +143,44 @@ def get_hypotheses(case_id: str, as_of: str | None = None, user=Depends(require_
                    s: Session = Depends(get_session)):
     """Competing explanations, each with the evidence for and against it. Labels, not probabilities."""
     return services.hypotheses_view(services.state(s, case_id, as_of))
+
+
+@app.get("/cases/{case_id}/policy-clauses")
+def policy_clauses(case_id: str, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    """Policy clauses the agents retrieved for this case's findings, each with its file, page and clause."""
+    ag = services.state(s, case_id)["agents"]
+    return {"policy_clauses": ag.get("policy_clauses", []), "as_of_seq": ag.get("seq")}
+
+
+@app.get("/cases/{case_id}/agent-run")
+def agent_run(case_id: str, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    """What each agent concluded on its latest run, in order."""
+    ag = services.state(s, case_id)["agents"]
+    return {"trace": ag.get("trace", []), "next_action": ag.get("next_action"), "as_of_seq": ag.get("seq"),
+            "ran_at": ag.get("recorded_at")}
+
+
+class SearchIn(BaseModel):
+    query: str = Field(min_length=2, max_length=300)
+    scope: str = Field("case", pattern="^(case|policy|history)$")
+
+
+@app.post("/cases/{case_id}/search")
+def search(case_id: str, body: SearchIn, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    """Find passages in this case's current documents (or its policy wording, or similar past claims).
+    Every hit names its source file and location. Retrieval only finds text; it concludes nothing."""
+    st = services.state(s, case_id)
+    if body.scope == "history":
+        return {"scope": "history", "hits": rag.search_history(body.query)}
+    active = {e["evidence_id"] for e in st["evidence"].values() if e["status"] == "active"}
+    kinds = ["policy_wording", "policy"] if body.scope == "policy" else None
+    return {"scope": body.scope, "hits": rag.search_case(case_id, body.query, active, kinds)}
+
+
+@app.get("/cases/{case_id}/similar-claims")
+def similar_claims(case_id: str, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    """Past synthetic claims worded like this one. Context for the handler, never a precedent or a decision."""
+    return agents.similar_claims(services.state(s, case_id))
 
 
 class HypothesisReviewIn(BaseModel):

@@ -122,4 +122,4 @@ def test_sample_case_in_claude_mode(client, monkeypatch):
     assert weather == ["dry", "rain"]
     keys = {i["key"] for i in client.get(f"/cases/{case}/issues", headers=ada).json()}
     assert "narrative:weather" in keys
-    assert {k.split(":")[0] for k in keys} <= {"temporal", "arith", "quantum-parts", "narrative", "duplicate"}
+    assert {k.split(":")[0] for k in keys} <= {"temporal", "arith", "quantum-parts", "narrative", "duplicate", "gap"}

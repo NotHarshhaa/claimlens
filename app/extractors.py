@@ -1,7 +1,10 @@
 """Deterministic extractors per evidence kind. Free text goes to app.ai."""
 import json
+import re
 from pathlib import Path
 
+import cv2
+import pymupdf
 from PIL import Image
 
 from . import ai
@@ -71,7 +74,7 @@ def extract_json(kind: str, path: str) -> list[dict]:
         if doc.get("gps"):
             facts.append({"field": "gps", "value": doc["gps"], "locator": loc("gps")})
     elif kind == "policy":
-        for key in ("policy_number", "start", "end", "cover", "excess"):
+        for key in ("policy_number", "vehicle_registration", "start", "end", "cover", "excess"):
             if key in doc:
                 facts.append({"field": f"policy_{key}", "value": doc[key], "locator": loc(key)})
     elif kind == "photo_damage_tags":  # optional sidecar from a vision model or an assessor
@@ -82,13 +85,125 @@ def extract_json(kind: str, path: str) -> list[dict]:
     return facts
 
 
-TEXT_KINDS = {"witness_statement", "expert_report", "police_report"}
+def pdf_pages(path: str) -> list[str]:
+    with pymupdf.open(path) as doc:
+        return [page.get_text() for page in doc]
+
+
+def _labelled_lines(path: str) -> list[tuple[int, str, str, str]]:
+    """(page, label, value, whole line) for every 'Label: value' line of a form-like PDF."""
+    out = []
+    for n, text in enumerate(pdf_pages(path), 1):
+        for line in text.splitlines():
+            m = re.match(r"^\s*([A-Za-z][A-Za-z \-]{2,40}):\s*(.+?)\s*$", line)
+            if m:
+                out.append((n, m.group(1).strip().lower(), m.group(2), line.strip()))
+    return out
+
+
+def _num(v: str) -> float | None:
+    try:
+        return float(v.replace(",", "").replace("GBP", "").strip())
+    except ValueError:
+        return None
+
+
+def extract_pdf(kind: str, path: str) -> list[dict]:
+    """Structured fields from partner forms. Each fact carries the line it was read from and its page."""
+    facts: list[dict] = []
+    lines = _labelled_lines(path)
+
+    def add(field, value, page, line):
+        facts.append({"field": field, "value": value, "quote": line, "locator": {"page": page}})
+
+    parts, amounts = [], []
+    for page, label, value, line in lines:
+        if kind == "police_report":
+            if label == "incident date":
+                add("police_incident_date", value, page, line)
+            elif label == "incident time":
+                add("police_incident_time", value, page, line)
+            elif label == "report number":
+                add("police_report_number", value, page, line)
+            elif label == "vehicle registration":
+                add("vehicle_registration", value.upper(), page, line)
+        elif kind == "invoice":
+            if label in ("invoice number", "vendor", "invoice date"):
+                add({"invoice number": "invoice_number", "vendor": "invoice_vendor",
+                     "invoice date": "invoice_date"}[label], value, page, line)
+            elif label == "vehicle registration":
+                add("vehicle_registration", value.upper(), page, line)
+            elif label == "total" and _num(value) is not None:
+                add("invoice_total", _num(value), page, line)
+            elif label == "line":
+                part, _, amount = (x.strip() for x in value.partition("|"))
+                if _num(amount) is not None:
+                    amounts.append(_num(amount))
+                    if part not in ("labour", "labor"):
+                        parts.append(part)
+        elif kind == "expert_report":
+            if label == "pre-existing damage":
+                add("expert_pre_existing_parts", sorted(p.strip() for p in value.split(",") if p.strip()), page, line)
+            elif label == "consistent with reported loss":
+                add("expert_consistent_with_loss", value.lower().startswith("y"), page, line)
+            elif label == "recommended action":
+                add("expert_recommendation", value, page, line)
+            elif label == "inspection date":
+                add("expert_inspection_date", value, page, line)
+    if kind == "invoice" and amounts:
+        facts.append({"field": "invoice_line_sum", "value": round(sum(amounts), 2), "locator": {"lines": "Line: * | amount"}})
+        facts.append({"field": "invoice_parts", "value": sorted(set(parts)), "locator": {"lines": "Line: part | *"}})
+    return facts
+
+
+def extract_video(path: str) -> list[dict]:
+    cap = cv2.VideoCapture(path)
+    try:
+        fps = cap.get(cv2.CAP_PROP_FPS) or 0
+        frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        cap.set(cv2.CAP_PROP_POS_FRAMES, frames // 2)
+        ok, mid = cap.read()
+    finally:
+        cap.release()
+    facts = [{"field": "video_file_duration_s", "value": round(frames / fps, 2) if fps else 0, "locator": {"cv2": "frames/fps"}},
+             {"field": "video_frame_count", "value": frames, "locator": {"cv2": "CAP_PROP_FRAME_COUNT"}},
+             {"field": "video_resolution", "value": f"{w}x{h}", "locator": {"cv2": "frame size"}}]
+    if ok:
+        gray = cv2.resize(cv2.cvtColor(mid, cv2.COLOR_BGR2GRAY), (8, 8)).flatten()
+        bits = "".join("1" if v >= gray.mean() else "0" for v in gray)
+        facts.append({"field": "video_keyframe_hash", "value": f"{int(bits, 2):016x}", "locator": {"frame": frames // 2}})
+    return facts
+
+
+def document_text(kind: str, path: str) -> str:
+    """The words of a file, for the search index. Photos and videos contribute a description of what was extracted."""
+    suffix = Path(path).suffix.lower()
+    if suffix == ".pdf":
+        return "\n\n".join(f"[page {n}]\n{t}" for n, t in enumerate(pdf_pages(path), 1))
+    if suffix in (".txt", ".md"):
+        return Path(path).read_text(errors="replace")
+    if suffix == ".json":
+        try:
+            doc = json.loads(Path(path).read_text())
+        except ValueError:
+            return ""
+        return "\n".join(f"{k}: {json.dumps(v) if isinstance(v, (list, dict)) else v}" for k, v in doc.items())
+    return ""
+
+
+TEXT_KINDS = {"witness_statement"}
 JSON_KINDS = {"claim_form", "invoice", "estimate", "video_metadata", "policy", "photo_damage_tags"}
+PDF_KINDS = {"police_report", "invoice", "expert_report", "policy_wording"}
 
 
 def extract(s, kind: str, path: str, sha256: str) -> tuple[list[dict], dict]:
     if kind == "photo":
         return extract_photo(path), {"kind": "parser", "id": "exif+ahash", "version": "1"}
+    if kind == "video":
+        return extract_video(path), {"kind": "parser", "id": "opencv", "version": "1"}
+    if Path(path).suffix.lower() == ".pdf" and kind in PDF_KINDS:
+        return extract_pdf(kind, path), {"kind": "parser", "id": f"pdf-{kind}", "version": "1"}
     if kind in JSON_KINDS:
         return extract_json(kind, path), {"kind": "parser", "id": f"json-{kind}", "version": "1"}
     if kind in TEXT_KINDS:

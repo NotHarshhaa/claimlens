@@ -10,7 +10,7 @@ from .projection import current_facts
 
 SEVERITY = {"high": 3, "medium": 2, "low": 1}
 REQUIRED_KINDS = {
-    "motor_collision": ["photo", "estimate", "policy"],
+    "motor_collision": ["photo", "estimate", "policy", "police_report"],
     "theft": ["police_report", "policy"],
     "property_damage": ["photo", "estimate", "policy"],
 }
@@ -128,10 +128,33 @@ def evaluate(st: dict) -> dict[str, dict]:
                 {"action_type": "request_evidence", "params": {"kind": "policy", "from": "policy_admin",
                  "reason": "confirm endorsements and in-force dates"}}, start=f["value"], end=ends[0])
 
+    for f in current_facts(st, "police_incident_date"):
+        d = _dt(f["value"])
+        if loss and d and d.date() != loss.date():
+            out[f"report-date:{f['evidence_id']}"] = _issue(
+                f"report-date:{f['evidence_id']}", "contradiction.temporal", "high",
+                "Police report gives a different accident date than the claim form", [f["evidence_id"]],
+                {"action_type": "request_evidence", "params": {"kind": "date_clarification", "from": "claimant",
+                 "reason": f"claim says {loss.date()}, police report says {d.date()}"}},
+                police_date=f["value"], claim_date=str(loss.date()))
+
+    policy_regs = {f["evidence_id"]: str(f["value"]).replace(" ", "").upper()
+                   for f in current_facts(st, "policy_vehicle_registration")}
+    for f in current_facts(st, "vehicle_registration"):
+        reg = str(f["value"]).replace(" ", "").upper()
+        if policy_regs and reg not in policy_regs.values():
+            kind = st["evidence"].get(f["evidence_id"], {}).get("kind", "document")
+            out[f"vehicle-reg:{f['evidence_id']}"] = _issue(
+                f"vehicle-reg:{f['evidence_id']}", "contradiction.cross_system", "medium",
+                f"Vehicle registration on the {kind.replace('_', ' ')} does not match the policy", [f["evidence_id"]],
+                {"action_type": "request_evidence", "params": {"kind": kind, "from": "repairer" if kind == "invoice"
+                 else "claimant", "reason": f"registration {f['value']} is not the policy vehicle"}},
+                found=f["value"], policy=sorted(policy_regs.values()))
+
     active_kinds = {e["kind"] for e in st["evidence"].values() if e["status"] == "active"}
     for kind in REQUIRED_KINDS.get(case.get("claim_type", ""), []):
         if kind not in active_kinds:
-            source = {"policy": "policy_admin", "estimate": "repairer"}.get(kind, "claimant")
+            source = {"policy": "policy_admin", "estimate": "repairer", "police_report": "police"}.get(kind, "claimant")
             out[f"gap:{kind}"] = _issue(
                 f"gap:{kind}", "gap.missing_required", "medium", f"Missing required evidence: {kind}", [],
                 {"action_type": "request_evidence", "params": {"kind": kind, "from": source,

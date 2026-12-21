@@ -1,0 +1,176 @@
+"""The investigation engine: six small agents run as a LangGraph graph over one case.
+
+    evidence -> policy -> contradiction -> gap -> hypotheses -> next_action
+
+Each agent reads the projected case state and returns findings. None of them writes to the case or acts:
+the worker records their findings as events, and any action still goes through the gateway and its approvals.
+Rules do the arithmetic, dates and GPS. Retrieval finds the policy wording and past claims, with citations.
+"""
+import contextvars
+import logging
+import operator
+import time
+from typing import Annotated, TypedDict
+
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, START, StateGraph
+
+from . import hypotheses as hyp
+from . import nba, rag, rules
+from .config import settings
+from .projection import current_facts
+
+log = logging.getLogger("claimlens.agents")
+
+
+# The projected case is large, so agents read it from here instead of carrying it in the checkpointed state.
+_CASE: contextvars.ContextVar[dict] = contextvars.ContextVar("case_state")
+
+
+class Investigation(TypedDict, total=False):
+    case_id: str
+    active_ids: list
+    issues: dict
+    clauses: list
+    hypotheses: dict
+    next_action: dict | None
+    trace: Annotated[list, operator.add]
+
+
+def _step(agent: str, started: float, summary: str, **extra) -> list[dict]:
+    return [{"agent": agent, "summary": summary, "ms": round((time.perf_counter() - started) * 1000), **extra}]
+
+
+# What each policy question is for, and when it matters to this case.
+POLICY_TOPICS = [
+    ("pre_existing_damage", "damage that existed before the loss pre-existing exclusion",
+     lambda st, issues, h: h.get("H2", {}).get("level") in ("some_support", "strong_support", "contested")),
+    ("reporting_time_limit", "tell us about the loss within days as soon as reasonably possible",
+     lambda st, issues, h: bool(st["case"].get("loss_time"))),
+    ("vehicle_on_schedule", "vehicle named on the policy schedule",
+     lambda st, issues, h: any(k.startswith("vehicle-reg:") for k in issues)),
+    ("repair_scope", "repairs improve the vehicle beyond its condition before the loss reasonable cost of repair",
+     lambda st, issues, h: h.get("H3", {}).get("level") in ("some_support", "strong_support", "contested")
+     or any(k.startswith(("quantum", "arith")) for k in issues)),
+    ("information_accuracy", "false or misleading information special investigations unit",
+     lambda st, issues, h: any(i["type"].startswith("contradiction") and i["severity"] == "high" for i in issues.values())),
+]
+
+
+def evidence_agent(s: Investigation) -> dict:
+    t = time.perf_counter()
+    ev = _CASE.get()["evidence"].values()
+    active = sorted(e["evidence_id"] for e in ev if e["status"] == "active")
+    old = sum(e["status"] == "superseded" for e in ev)
+    dup = sum(e["status"] == "duplicate" for e in ev)
+    return {"active_ids": active, "trace": _step(
+        "evidence", t, f"{len(active)} current files; {old} superseded kept for audit; {dup} duplicates not counted")}
+
+
+def policy_agent(s: Investigation) -> dict:
+    t = time.perf_counter()
+    st = _CASE.get()
+    # The topics depend on what the other agents will find, so use the current rules view of the case.
+    issues = rules.evaluate(st)
+    h = hyp.assess(st)
+    clauses = []
+    for topic, query, relevant in POLICY_TOPICS:
+        if not relevant(st, issues, h):
+            continue
+        hits = rag.search_case(s["case_id"], query, set(s["active_ids"]), kinds=["policy_wording"], k=1)
+        if hits and hits[0]["locator"].get("clause"):
+            clauses.append({"topic": topic, "evidence_id": hits[0]["evidence_id"], "filename": hits[0]["filename"],
+                            "clause": hits[0]["locator"]["clause"], "page": hits[0]["locator"].get("page"),
+                            "text": hits[0]["text"], "score": hits[0]["score"]})
+    msg = (f"retrieved {len(clauses)} policy clauses: " + ", ".join(f"{c['clause']} ({c['topic']})" for c in clauses)
+           if clauses else "no policy wording indexed yet, or no clause relevant to the findings")
+    return {"clauses": clauses, "trace": _step("policy", t, msg)}
+
+
+def contradiction_agent(s: Investigation) -> dict:
+    t = time.perf_counter()
+    found = rules.evaluate(_CASE.get())
+    bad = [i for i in found.values() if i["type"].startswith(("contradiction", "anomaly", "duplicate"))]
+    return {"issues": found, "trace": _step("contradiction", t, f"{len(bad)} contradictions, anomalies or duplicates")}
+
+
+def gap_agent(s: Investigation) -> dict:
+    t = time.perf_counter()
+    gaps = [i["key"].split(":", 1)[1] for i in s["issues"].values() if i["type"].startswith("gap")]
+    return {"trace": _step("gap", t, ("missing: " + ", ".join(gaps)) if gaps else "no required evidence missing")}
+
+
+def hypothesis_agent(s: Investigation) -> dict:
+    t = time.perf_counter()
+    h = hyp.assess(_CASE.get())
+    return {"hypotheses": h, "trace": _step(
+        "hypotheses", t, ", ".join(f"{k} {v['level'].replace('_', ' ')}" for k, v in h.items()))}
+
+
+def next_action_agent(s: Investigation) -> dict:
+    t = time.perf_counter()
+    st = {**_CASE.get(), "issues": {k: {**v, "status": "open"} for k, v in s["issues"].items()},
+          "hypotheses": s["hypotheses"]}
+    ranked = nba.rank(s["case_id"], st)
+    top = ranked[0] if ranked else None
+    msg = (f"top: {top['action_type']} {top['params'].get('kind') or top['params'].get('analysis') or ''}".strip()
+           + f" (score {top['score']})") if top else "nothing to recommend"
+    return {"next_action": top and {"action_type": top["action_type"], "params": top["params"], "score": top["score"]},
+            "trace": _step("next_action", t, msg)}
+
+
+def _checkpointer():
+    """Postgres checkpointing when the case database is Postgres; in-memory otherwise.
+    The case itself is always rebuilt from the event log, so a lost checkpoint loses nothing."""
+    if settings.database_url.startswith("postgresql"):
+        try:
+            from langgraph.checkpoint.postgres import PostgresSaver
+            from psycopg import Connection
+
+            conn = Connection.connect(settings.database_url.replace("postgresql+psycopg", "postgresql"),
+                                      autocommit=True, prepare_threshold=0)
+            saver = PostgresSaver(conn)
+            saver.setup()
+            return saver
+        except Exception as e:  # never let checkpoint setup block an investigation
+            log.warning("postgres checkpointing unavailable (%s); using memory", e)
+    return MemorySaver()
+
+
+def build():
+    g = StateGraph(Investigation)
+    for name, fn in [("evidence", evidence_agent), ("policy", policy_agent), ("contradiction", contradiction_agent),
+                     ("gap", gap_agent), ("hypotheses", hypothesis_agent), ("next_action", next_action_agent)]:
+        g.add_node(name, fn)
+    order = ["evidence", "policy", "contradiction", "gap", "hypotheses", "next_action"]
+    g.add_edge(START, order[0])
+    for a, b in zip(order, order[1:]):
+        g.add_edge(a, b)
+    g.add_edge(order[-1], END)
+    return g.compile(checkpointer=_checkpointer())
+
+
+_GRAPH = None
+
+
+def investigate(case_id: str, st: dict, run_id: str) -> Investigation:
+    """Run all agents over the case as it is now. `run_id` names this run in the checkpoint thread."""
+    global _GRAPH
+    if _GRAPH is None:
+        _GRAPH = build()
+    thread = f"{case_id}:{run_id}"
+    token = _CASE.set(st)
+    try:
+        return _GRAPH.invoke({"case_id": case_id, "trace": []}, {"configurable": {"thread_id": thread}})
+    finally:
+        _CASE.reset(token)
+        if isinstance(_GRAPH.checkpointer, MemorySaver):
+            _GRAPH.checkpointer.delete_thread(thread)  # in-memory runs are not kept; Postgres keeps them
+
+
+def similar_claims(st: dict, k: int = 3) -> list[dict]:
+    """Past claims worded like this one (its description plus its open issue titles). Context, not precedent."""
+    open_titles = [i["title"] for i in st["issues"].values() if i["status"] == "open"]
+    query = " ".join([st["case"].get("description", "")] + open_titles + [
+        str(f["value"]) for f in current_facts(st, "expert_recommendation")])
+    return rag.search_history(query, k=k)

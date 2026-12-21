@@ -104,6 +104,41 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
 | `otto` | auditor | Read only: case views, audit, replay |
 | `svc-nba` | service | Proposes actions; can never record a decision |
 
+## Architecture
+
+```
+ Multimodal ingestion      PDF · photo · video · JSON · text            POST /cases/{id}/evidence
+        │
+ Extraction                PyMuPDF forms · EXIF · OpenCV video · Claude for free text (quotes verified)
+        │
+ RAG pipeline              chunk (by clause and page) → embed → ChromaDB → hybrid search
+        │                  (vector + BM25, fused by rank) → rerank → citation (file, page, clause)
+        │
+ Investigation engine      LangGraph: evidence → policy → contradiction → gap → hypotheses → next action
+        │                  agents read the case and return findings; rules do dates, sums and GPS
+        │
+ Workflow and decisions    event log · approvals · retries · idempotency · audit trail · replay
+        │
+ Dashboards                React (`web/`) and Streamlit (`streamlit_app.py`), same API
+```
+
+- **Policy agent.** For each finding it asks the retrieval layer for the clause that bears on it (for example, pre-existing
+  damage returns clause 2.1) and records the file, page and clause. The wording is never paraphrased into a ruling.
+- **Search.** `POST /cases/{id}/search` with scope `case`, `policy` or `history`. Superseded and duplicate files are never cited as current,
+  and a case's search never returns another case's text. `GET /cases/{id}/similar-claims` returns past synthetic claims as context only.
+- **Agents are advisers.** They write findings as `AI_INFERENCE` events (`agents.ran`). They cannot send, approve or decide;
+  actions still go through the gateway. With PostgreSQL, LangGraph checkpoints each run to the same database.
+- **Embeddings** are a local hashing model, so everything runs offline with no key. Replace `embed()` in `app/rag.py` with a hosted model to improve recall on paraphrases.
+
+The Streamlit dashboard has the eight screens: claims dashboard, evidence workspace, event timeline, contradictions and gaps,
+hypotheses, next best action, policy and search, and approvals and audit.
+
+```bash
+streamlit run streamlit_app.py
+```
+
+It talks to the API at `API_URL` (default http://localhost:8000). `docker compose up` also serves it at http://localhost:8501.
+
 ## How the journey maps to the API
 
 | Step | Endpoint |
@@ -116,11 +151,13 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
 | 7 Evidence requested | `POST /cases/{id}/actions` → policy → `POST /actions/{id}/approve` → worker |
 | Human decision | `POST /cases/{id}/decisions` |
 | Audit and replay | `GET /cases/{id}?as_of=…`, `GET /cases/{id}/audit`, `GET /cases/{id}/audit/verify` |
+| Retrieval and agents | `POST /cases/{id}/search`, `GET /cases/{id}/policy-clauses`, `GET /cases/{id}/agent-run`, `GET /cases/{id}/similar-claims` |
+| Hypotheses | `GET /cases/{id}/hypotheses`, `POST /cases/{id}/hypotheses/{hid}/review` |
 | Partial failure demo | `POST /admin/faults`, `POST /actions/{id}/resume`, `GET /admin/deliveries` |
 | UI helpers | `GET /approvals` (pending across cases), `GET /evidence/{id}/file`, `POST /admin/load-sample`, `POST /cases/{id}/sample-evidence` |
 
-Evidence kinds: `photo`, `video_metadata`, `estimate`, `invoice`, `policy`, `claim_form`, `photo_damage_tags`
-(JSON), and `witness_statement`, `expert_report`, `police_report` (text).
+Evidence kinds: `photo`, `video` (mp4), `video_metadata`, `estimate`, `invoice`, `policy`, `claim_form`, `photo_damage_tags`
+(JSON); `policy_wording`, `police_report`, `invoice`, `expert_report` (PDF forms); and `witness_statement` (text).
 
 ## Design in one screen
 
@@ -165,5 +202,8 @@ quote verification, value mapping, caching and refusals, using a fake HTTP trans
 
 - Claude-drafted hypotheses and case summaries (hypotheses today come from per-claim-type templates and rules).
 - Claude vision damage tagging. For now, `photo_damage_tags` is supplied as JSON by an assessor.
+- Scanned PDFs and OCR (the PDFs here have a text layer), and speech-to-text for video audio.
+- A hosted embedding model and a cross-encoder reranker. The local hashing embeddings find shared wording, not paraphrases.
+- LangGraph checkpointing on PostgreSQL is wired but has only run in CI, not in this build session.
 - Message Batches pre-processing for the synthetic dataset.
 - The Claude extraction path is tested offline against a fake transport, but hasn't yet been run against the live API.

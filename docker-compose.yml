@@ -1,4 +1,5 @@
-# One command:  docker compose up --build    then open http://localhost:8000 (UI) or /docs (API)
+# One command:  docker compose up --build
+# then open http://localhost:8000 (React UI, /docs for the API) or http://localhost:8501 (Streamlit dashboard)
 x-app: &app
   build: .
   environment:
@@ -26,6 +27,14 @@ services:
   worker:
     <<: *app
     command: ["python", "-m", "app.worker"]
+  dashboard:                                # the Streamlit investigation dashboard: http://localhost:8501
+    build: .
+    environment:
+      API_URL: http://app:8000
+    command: ["streamlit", "run", "streamlit_app.py", "--server.port", "8501", "--server.address", "0.0.0.0",
+              "--server.headless", "true", "--browser.gatherUsageStats", "false"]
+    ports: ["8501:8501"]
+    depends_on: [app]
 
 volumes:
   pgdata:

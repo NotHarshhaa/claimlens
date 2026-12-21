@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from . import extractors, hypotheses, mocks, rules
+from . import agents, extractors, hypotheses, mocks, rag, rules
 from .config import settings
 from .db import SessionLocal, init_db, session_scope
 from .events import append_event
@@ -38,6 +38,13 @@ def handle_extract(s, job: Job) -> None:
         append_event(s, ev.case_id, "fact.recorded", "RECORDED_FACT",
                      {"evidence_id": ev.id, "field": f["field"], "value": f["value"],
                       "locator": f.get("locator"), "quote": f.get("quote"), "derivation": prov}, actor=ACTOR)
+    try:
+        text = extractors.document_text(ev.kind, ev.path)
+        if not text:  # photos and videos: index what was read from them, so search can cite them too
+            text = "\n".join(f"{f['field']}: {f['value']}" for f in facts)
+        rag.index_evidence(ev.case_id, ev.id, ev.kind, ev.filename, text)
+    except Exception:  # search is an aid: a failed index never blocks extraction
+        log.exception("indexing failed for %s", ev.id)
     if ev.kind == "photo":
         mine = next((f["value"] for f in facts if f["field"] == "phash"), None)
         st = state(s, ev.case_id)
@@ -55,7 +62,8 @@ def handle_evaluate(s, job: Job) -> None:
     """Targeted re-evaluation: raise new issues, resolve ones that no longer hold, flag affected decisions."""
     case_id = job.case_id
     st = state(s, case_id)
-    found = rules.evaluate(st)
+    run = agents.investigate(case_id, st, str(job.id))
+    found = run["issues"]
     for key, issue in found.items():
         if st["issues"].get(key, {}).get("status") != "open":
             append_event(s, case_id, "issue.raised", "AI_INFERENCE",
@@ -66,12 +74,18 @@ def handle_evaluate(s, job: Job) -> None:
             append_event(s, case_id, "issue.resolved", "AI_INFERENCE",
                          {"key": key, "reason": f"no longer holds after {job.payload.get('trigger', 're-check')}"},
                          actor=ACTOR)
-    for hid, h in hypotheses.assess(st).items():
+    for hid, h in run["hypotheses"].items():
         diff = hypotheses.changes(st["hypotheses"].get(hid), h)
         if diff:
             append_event(s, case_id, "hypothesis.updated", "AI_INFERENCE",
                          {**h, **diff, "trigger": job.payload.get("trigger", "re-check"),
                           "derivation": {"kind": "rule", "id": "hypotheses", "version": "1"}}, actor=ACTOR)
+    sig = sorted(f"{c['topic']}:{c['evidence_id']}:{c['clause']}" for c in run["clauses"])
+    if sig != st["agents"].get("signature") or not st["agents"]:
+        append_event(s, case_id, "agents.ran", "AI_INFERENCE",
+                     {"policy_clauses": run["clauses"], "trace": run["trace"], "next_action": run.get("next_action"),
+                      "signature": sig, "trigger": job.payload.get("trigger", "re-check"),
+                      "derivation": {"kind": "agents", "id": "langgraph", "version": "1"}}, actor=ACTOR)
     flagged = {(r["decision_id"], r["evidence_id"]) for r in st["review_required"]}
     for d in st["decisions"]:
         for e in d.get("evidence_ids", []):

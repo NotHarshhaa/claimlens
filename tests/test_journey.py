@@ -49,7 +49,7 @@ def test_full_journey(client, sample):
     assert f"arith:{est1['evidence_id']}" in iss                    # stated 3810, lines add up to 3710
     assert "narrative:weather" in iss                               # dry vs raining
     assert f"duplicate:{dup['evidence_id']}" in iss
-    assert not any(k.startswith("gap:") for k in iss)
+    assert {k for k in iss if k.startswith("gap:")} == {"gap:police_report"}   # the one thing not received yet
     tl = client.get(f"/cases/{case}/timeline", headers=ada).json()
     early = [t for t in tl if t["label"] == "Photo taken" and t["time"] < fnol["loss_time"]]
     assert len(early) == 2 and all(t.get("conflict") for t in early)
