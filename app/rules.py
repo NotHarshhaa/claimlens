@@ -1,0 +1,139 @@
+"""Deterministic contradiction, gap and anomaly checks over the projected case state.
+
+Each issue has a stable key, so re-running the rules after new evidence raises new issues and
+resolves ones that no longer hold. Issues are inferences, never decisions.
+"""
+import math
+from datetime import datetime, timedelta
+
+from .projection import current_facts
+
+SEVERITY = {"high": 3, "medium": 2, "low": 1}
+REQUIRED_KINDS = {
+    "motor_collision": ["photo", "estimate", "policy"],
+    "theft": ["police_report", "policy"],
+    "property_damage": ["photo", "estimate", "policy"],
+}
+
+
+def _dt(v) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")).replace(tzinfo=None)
+    except ValueError:
+        return None
+
+
+def _km(a, b) -> float:
+    lat1, lon1, lat2, lon2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+def _issue(key, type_, severity, title, evidence, remedy=None, **detail):
+    return {"key": key, "type": type_, "severity": severity, "title": title,
+            "evidence": evidence, "remedy": remedy, "detail": detail}
+
+
+def evaluate(st: dict) -> dict[str, dict]:
+    case = st["case"]
+    out: dict[str, dict] = {}
+    loss = _dt(case.get("loss_time"))
+    loss_gps = case.get("loss_gps")
+
+    for f in current_facts(st, "capture_time"):
+        t = _dt(f["value"])
+        if loss and t and t < loss - timedelta(hours=1):
+            out[f"temporal:{f['evidence_id']}"] = _issue(
+                f"temporal:{f['evidence_id']}", "contradiction.temporal", "high",
+                "Photo taken before the reported loss", [f["evidence_id"]],
+                {"action_type": "request_evidence", "params": {"kind": "video_metadata", "from": "claimant",
+                 "reason": "original dashcam or timestamped footage"}},
+                photo_time=f["value"], loss_time=case.get("loss_time"))
+
+    for f in current_facts(st, "video_creation_time"):
+        t = _dt(f["value"])
+        if loss and t and abs(t - loss) > timedelta(hours=2):
+            out[f"temporal-video:{f['evidence_id']}"] = _issue(
+                f"temporal-video:{f['evidence_id']}", "contradiction.temporal", "high",
+                "Video recorded far from the reported loss time", [f["evidence_id"]],
+                video_time=f["value"], loss_time=case.get("loss_time"))
+
+    if loss_gps:
+        for f in current_facts(st, "gps"):
+            d = _km(loss_gps, f["value"])
+            if d > 5:
+                out[f"spatial:{f['evidence_id']}"] = _issue(
+                    f"spatial:{f['evidence_id']}", "contradiction.spatial", "high",
+                    f"Evidence location {d:.1f} km from the reported loss", [f["evidence_id"]],
+                    {"action_type": "request_evidence", "params": {"kind": "witness_statement", "from": "claimant",
+                     "reason": "confirm where the loss happened"}}, distance_km=round(d, 1))
+
+    for kind in ("invoice", "estimate"):
+        totals = {f["evidence_id"]: f["value"] for f in current_facts(st, f"{kind}_total")}
+        for f in current_facts(st, f"{kind}_line_sum"):
+            total = totals.get(f["evidence_id"])
+            if total is not None and abs(float(total) - float(f["value"])) > 0.01:
+                out[f"arith:{f['evidence_id']}"] = _issue(
+                    f"arith:{f['evidence_id']}", "contradiction.quantum", "medium",
+                    f"{kind.title()} total does not match its lines", [f["evidence_id"]],
+                    {"action_type": "request_evidence", "params": {"kind": kind, "from": "repairer",
+                     "reason": "corrected document"}}, stated_total=total, line_sum=f["value"])
+
+    visible = set()
+    for f in current_facts(st, "visible_damage_parts"):
+        visible |= set(f["value"])
+    if visible:
+        for f in current_facts(st, "estimate_parts"):
+            extra = sorted(set(f["value"]) - visible)
+            if extra:
+                out[f"quantum-parts:{f['evidence_id']}"] = _issue(
+                    f"quantum-parts:{f['evidence_id']}", "contradiction.quantum", "medium",
+                    "Estimate includes parts with no visible damage", [f["evidence_id"]],
+                    {"action_type": "request_evidence", "params": {"kind": "estimate", "from": "repairer",
+                     "reason": f"justify or remove: {', '.join(extra)}"}}, parts=extra)
+
+    weather = {}
+    for f in current_facts(st, "weather"):
+        weather.setdefault(str(f["value"]).lower(), []).append(f["evidence_id"])
+    if len(weather) > 1:
+        out["narrative:weather"] = _issue(
+            "narrative:weather", "contradiction.narrative", "medium", "Accounts disagree on the weather",
+            sorted({e for ids in weather.values() for e in ids}),
+            {"action_type": "run_analysis", "params": {"analysis": "weather_lookup"}}, values=weather)
+
+    for f in current_facts(st, "editing_software"):
+        out[f"anomaly-edit:{f['evidence_id']}"] = _issue(
+            f"anomaly-edit:{f['evidence_id']}", "anomaly", "medium",
+            "Photo metadata names editing software (an indicator, not a finding)", [f["evidence_id"]],
+            software=f["value"])
+
+    for ev in st["evidence"].values():
+        if ev["status"] == "duplicate":
+            out[f"duplicate:{ev['evidence_id']}"] = _issue(
+                f"duplicate:{ev['evidence_id']}", "duplicate", "low",
+                "Duplicate evidence (kept, not counted twice)", [ev["evidence_id"], ev["duplicate_of"]])
+    for inf in st["inferences"]:
+        if inf.get("field") == "near_duplicate_of" and st["evidence"].get(inf["evidence_id"], {}).get("status") == "active":
+            out[f"near-dup:{inf['evidence_id']}"] = _issue(
+                f"near-dup:{inf['evidence_id']}", "duplicate", "low", "Photo looks like another photo in the case",
+                [inf["evidence_id"], inf["value"]], distance=inf.get("distance"))
+
+    for f in current_facts(st, "policy_start"):
+        ends = [g["value"] for g in current_facts(st, "policy_end") if g["evidence_id"] == f["evidence_id"]]
+        start, end = _dt(f["value"]), _dt(ends[0]) if ends else None
+        if loss and start and end and not (start <= loss <= end):
+            out[f"policy-dates:{f['evidence_id']}"] = _issue(
+                f"policy-dates:{f['evidence_id']}", "contradiction.cross_system", "high",
+                "Loss date outside the policy period (for a human to review)", [f["evidence_id"]],
+                {"action_type": "request_evidence", "params": {"kind": "policy", "from": "policy_admin",
+                 "reason": "confirm endorsements and in-force dates"}}, start=f["value"], end=ends[0])
+
+    active_kinds = {e["kind"] for e in st["evidence"].values() if e["status"] == "active"}
+    for kind in REQUIRED_KINDS.get(case.get("claim_type", ""), []):
+        if kind not in active_kinds:
+            source = {"policy": "policy_admin", "estimate": "repairer"}.get(kind, "claimant")
+            out[f"gap:{kind}"] = _issue(
+                f"gap:{kind}", "gap.missing_required", "medium", f"Missing required evidence: {kind}", [],
+                {"action_type": "request_evidence", "params": {"kind": kind, "from": source,
+                 "reason": "required for this claim type"}})
+    return out

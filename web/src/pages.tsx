@@ -1,0 +1,173 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { api, type Action, type User } from './api'
+import { Empty, Panel, Status, actionLabel, fmtValue } from './ui'
+
+const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
+
+export function CasesPage({ user }: { user: User }) {
+  const [cases, setCases] = useState<{ case_id: string; claim_number: string }[]>([])
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const load = useCallback(() => api('/cases').then(setCases).catch((e) => setErr(e.message)), [])
+  useEffect(() => { load() }, [load])
+
+  async function loadSample() {
+    setBusy(true); setErr('')
+    try {
+      const r = await api<{ case_id: string }>('/admin/load-sample', { method: 'POST' })
+      location.hash = `/case/${r.case_id}`
+    } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
+  }
+
+  async function create(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setErr('')
+    const f = new FormData(e.currentTarget)
+    try {
+      const r = await api<{ case_id: string }>('/cases', { body: {
+        claim_number: f.get('claim_number'), claim_type: f.get('claim_type'), policy_number: f.get('policy_number'),
+        loss_time: f.get('loss_time'), loss_location: f.get('loss_location'), description: f.get('description') } })
+      location.hash = `/case/${r.case_id}`
+    } catch (e: any) { setErr(e.message) }
+  }
+
+  return (
+    <div className="page">
+      <div className="page-head"><h1>Cases</h1>
+        {canWork(user) && <button className="primary" disabled={busy} onClick={loadSample}>
+          {busy ? 'Loading…' : 'Load sample case CLM-2026-0142'}</button>}
+      </div>
+      {err && <p className="error">{err}</p>}
+      <div className="cols-2">
+        <Panel title="Open cases">
+          {cases.length === 0 ? <Empty>No cases yet. Load the sample case to start the demo.</Empty> : (
+            <ul className="case-list">
+              {cases.map((c) => (
+                <li key={c.case_id}><a href={`#/case/${c.case_id}`}><b>{c.claim_number}</b><span>{c.case_id}</span></a></li>
+              ))}
+            </ul>)}
+        </Panel>
+        {canWork(user) && (
+          <Panel title="New claim (first notice of loss)">
+            <form className="form" onSubmit={create}>
+              <label>Claim number<input name="claim_number" required placeholder="CLM-2026-0200" /></label>
+              <label>Claim type<select name="claim_type">
+                <option value="motor_collision">Motor collision</option><option value="theft">Theft</option>
+                <option value="property_damage">Property damage</option></select></label>
+              <label>Policy number<input name="policy_number" required /></label>
+              <label>Loss time (UTC)<input name="loss_time" type="datetime-local" required /></label>
+              <label>Loss location<input name="loss_location" required /></label>
+              <label>What happened<textarea name="description" rows={3} /></label>
+              <button className="primary" type="submit">Open case</button>
+            </form>
+          </Panel>)}
+      </div>
+    </div>
+  )
+}
+
+export function ApprovalsPage({ user }: { user: User }) {
+  const [items, setItems] = useState<Action[]>([])
+  const [msg, setMsg] = useState('')
+  const load = useCallback(() => api<Action[]>('/approvals').then(setItems), [])
+  useEffect(() => { load() }, [load])
+
+  async function decide(a: Action, approve: boolean) {
+    const reason = approve ? undefined : window.prompt('Reason for rejecting (required)') || ''
+    if (!approve && !reason) return
+    try {
+      await api(`/actions/${a.action_id}/${approve ? 'approve' : 'reject'}`, { body: { reason } })
+      setMsg(`${approve ? 'Approved' : 'Rejected'}: ${actionLabel(a.action_type)}`)
+      load()
+    } catch (e: any) { setMsg(e.message) }
+  }
+
+  return (
+    <div className="page">
+      <div className="page-head"><h1>Approvals</h1></div>
+      {msg && <p className="notice">{msg}</p>}
+      <Panel title="Waiting for approval">
+        {items.length === 0 ? <Empty>Nothing is waiting for approval.</Empty> : (
+          <table className="table">
+            <thead><tr><th>Case</th><th>Action</th><th>Details</th><th>Why approval</th><th>Proposed by</th><th /></tr></thead>
+            <tbody>{items.map((a) => (
+              <tr key={a.action_id}>
+                <td><a href={`#/case/${a.case_id}`}>{a.claim_number}</a></td>
+                <td>{actionLabel(a.action_type)}</td>
+                <td className="muted">{Object.entries(a.params).map(([k, v]) => `${k}: ${fmtValue(v)}`).join(' · ')}</td>
+                <td>Tier {a.policy.tier} · {a.policy.reason}</td>
+                <td>{a.proposed_by}</td>
+                <td className="right">{canWork(user) && <>
+                  <button onClick={() => decide(a, true)}>Approve</button>{' '}
+                  <button className="ghost" onClick={() => decide(a, false)}>Reject</button></>}</td>
+              </tr>))}</tbody>
+          </table>)}
+      </Panel>
+    </div>
+  )
+}
+
+export function OpsPage({ user }: { user: User }) {
+  const [data, setData] = useState<{ deliveries: any[]; ledger: any[] }>({ deliveries: [], ledger: [] })
+  const [metrics, setMetrics] = useState('')
+  const [msg, setMsg] = useState('')
+  const load = useCallback(() => {
+    api('/admin/deliveries').then(setData)
+    api<string>('/metrics').then(setMetrics)
+  }, [])
+  useEffect(() => { load() }, [load])
+
+  async function fault(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    try {
+      await api('/admin/faults', { body: { system: f.get('system'), failures: Number(f.get('failures')), mode: f.get('mode') } })
+      setMsg(`Next ${f.get('failures')} call(s) to ${f.get('system')} will fail (${f.get('mode') === 'error' ? 'error' : 'response lost after the work is done'}).`)
+    } catch (e: any) { setMsg(e.message) }
+  }
+  async function runJobs() {
+    const r = await api<{ jobs_processed: number }>('/admin/run-worker', { method: 'POST' })
+    setMsg(`Processed ${r.jobs_processed} queued job(s).`); load()
+  }
+
+  return (
+    <div className="page">
+      <div className="page-head"><h1>Operations</h1>
+        {canWork(user) && <button onClick={runJobs}>Process queued jobs now</button>}</div>
+      {msg && <p className="notice">{msg}</p>}
+      <div className="cols-2">
+        <Panel title="Failure drill">
+          {user.role !== 'senior_adjuster' ? <Empty>Sign in as Sam (senior adjuster) to inject failures.</Empty> : (
+            <form className="form" onSubmit={fault}>
+              <label>Partner system<select name="system">
+                <option value="comms_hub">Comms hub (evidence requests)</option>
+                <option value="expert_panel">Expert panel</option><option value="payments">Payments</option></select></label>
+              <label>Fail the next<input name="failures" type="number" min={0} max={10} defaultValue={3} /></label>
+              <label>How it fails<select name="mode">
+                <option value="error">Error before doing anything</option>
+                <option value="lost_response">Does the work, then the response is lost</option></select></label>
+              <button className="primary" type="submit">Arm failure</button>
+            </form>)}
+        </Panel>
+        <Panel title="What partners received" actions={<button className="ghost" onClick={load}>Refresh</button>}>
+          <p className="muted small">One row per request a partner actually received. Retries reuse the same key, so a partner never acts twice.</p>
+          {data.deliveries.length === 0 ? <Empty>No external calls yet.</Empty> : (
+            <table className="table"><thead><tr><th>System</th><th>Reference</th><th>Idempotency key</th></tr></thead>
+              <tbody>{data.deliveries.map((d, i) => (
+                <tr key={i}><td>{d.system}</td><td>{d.ref}</td><td className="mono">{d.idempotency_key.slice(0, 16)}…</td></tr>))}</tbody>
+            </table>)}
+        </Panel>
+      </div>
+      <div className="cols-2">
+        <Panel title="Gateway ledger">
+          {data.ledger.length === 0 ? <Empty>No actions executed yet.</Empty> : (
+            <table className="table"><thead><tr><th>Action</th><th>Status</th><th>Attempts</th><th>Reference</th></tr></thead>
+              <tbody>{data.ledger.map((l) => (
+                <tr key={l.action_id}><td className="mono">{l.action_id}</td><td><Status value={l.status} /></td>
+                  <td>{l.attempts}</td><td>{l.ref || '—'}</td></tr>))}</tbody>
+            </table>)}
+        </Panel>
+        <Panel title="Metrics"><pre className="metrics">{metrics || '—'}</pre></Panel>
+      </div>
+    </div>
+  )
+}

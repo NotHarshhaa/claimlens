@@ -1,0 +1,65 @@
+"""Fold a case's events into its current (or as-of) state. Pure function: same events, same state."""
+from .models import Event
+
+
+def project(events: list[Event]) -> dict:
+    st: dict = {
+        "case": {}, "evidence": {}, "facts": [], "inferences": [], "issues": {},
+        "actions": {}, "decisions": [], "notes": [], "review_required": [],
+        "as_of_seq": 0,
+    }
+    for ev in events:
+        p = ev.payload
+        t = ev.type
+        st["as_of_seq"] = ev.seq
+        if t == "case.created":
+            st["case"] = dict(p)
+        elif t == "evidence.received":
+            st["evidence"][p["evidence_id"]] = {**p, "status": "active", "recorded_at": ev.recorded_at}
+            if p.get("supersedes"):
+                old = st["evidence"].get(p["supersedes"])
+                if old:
+                    old["status"] = "superseded"
+                    old["superseded_by"] = p["evidence_id"]
+            if p.get("duplicate_of"):
+                st["evidence"][p["evidence_id"]]["status"] = "duplicate"
+        elif t == "fact.recorded":
+            st["facts"].append({**p, "epistemic_type": ev.epistemic_type, "seq": ev.seq})
+        elif t == "inference.recorded":
+            st["inferences"].append({**p, "epistemic_type": ev.epistemic_type, "seq": ev.seq})
+        elif t == "issue.raised":
+            st["issues"][p["key"]] = {**p, "status": "open", "raised_seq": ev.seq}
+        elif t == "issue.resolved":
+            if p["key"] in st["issues"]:
+                st["issues"][p["key"]]["status"] = "resolved"
+                st["issues"][p["key"]]["resolved_reason"] = p.get("reason")
+        elif t == "action.proposed":
+            st["actions"][p["action_id"]] = {**p, "status": p.get("status", "proposed"), "history": [t]}
+        elif t.startswith("action."):
+            a = st["actions"].get(p.get("action_id"))
+            if a:
+                a["status"] = t.split(".", 1)[1]
+                a["history"].append(t)
+                for k in ("external_ref", "error", "approved_by"):
+                    if k in p:
+                        a[k] = p[k]
+        elif t == "decision.recorded":
+            st["decisions"].append({**p, "seq": ev.seq, "actor": ev.actor})
+        elif t == "decision.review_required":
+            st["review_required"].append(p)
+        elif t == "note.added":
+            st["notes"].append({**p, "actor": ev.actor})
+
+    # Facts from superseded or duplicate evidence stay in history but are not "current".
+    for f in st["facts"]:
+        evd = st["evidence"].get(f.get("evidence_id"), {})
+        f["status"] = "current" if evd.get("status", "active") == "active" else evd.get("status")
+    return st
+
+
+def current_facts(st: dict, field: str | None = None) -> list[dict]:
+    return [f for f in st["facts"] if f["status"] == "current" and (field is None or f["field"] == field)]
+
+
+def open_issues(st: dict) -> list[dict]:
+    return [i for i in st["issues"].values() if i["status"] == "open"]

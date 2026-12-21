@@ -1,0 +1,310 @@
+"""HTTP API. Run with:  uvicorn app.main:app --reload"""
+import logging
+from collections import Counter
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from pathlib import Path
+
+from . import nba, sample, services, worker
+from .auth import USERS, current_user, issue_token, require_role
+from .db import get_session, init_db
+from .events import load_events, to_dict, verify_chain
+from .models import ActionExecution, Case, EvidenceVersion, FaultInjection, Job, MockDelivery
+from .projection import open_issues
+
+logging.basicConfig(level=logging.INFO)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    init_db()
+    yield
+
+
+app = FastAPI(title="ClaimLens", version="0.1.0", lifespan=lifespan,
+              description="Multimodal claims investigation. Coverage, liability, settlement and fraud "
+                          "decisions are human-owned.")
+METRICS: Counter = Counter()
+CASE_ROLES = ("adjuster", "senior_adjuster", "siu")
+READ_ROLES = CASE_ROLES + ("auditor",)
+
+
+@app.middleware("http")
+async def _count(request, call_next):
+    resp = await call_next(request)
+    METRICS[f'http_requests_total{{method="{request.method}",status="{resp.status_code}"}}'] += 1
+    return resp
+
+
+# ---------- auth & ops ----------
+
+class TokenIn(BaseModel):
+    user_id: str
+
+
+@app.post("/auth/token")
+def token(body: TokenIn):
+    return {"access_token": issue_token(body.user_id), "token_type": "bearer", "user": USERS[body.user_id]}
+
+
+@app.get("/health")
+def health(s: Session = Depends(get_session)):
+    s.execute(select(1))
+    return {"ok": True}
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+def metrics(s: Session = Depends(get_session)):
+    lines = [f"claimlens_{k} {v}" for k, v in METRICS.items()]
+    for status, n in s.execute(select(Job.status, func.count()).group_by(Job.status)):
+        lines.append(f'claimlens_jobs{{status="{status}"}} {n}')
+    return "\n".join(lines) + "\n"
+
+
+# ---------- cases & evidence ----------
+
+class FnolIn(BaseModel):
+    claim_number: str
+    claim_type: str = Field(examples=["motor_collision"])
+    policy_number: str
+    loss_time: str = Field(examples=["2026-03-03T18:40:00"])
+    loss_location: str
+    loss_gps: list[float] | None = None
+    description: str = ""
+    sla_days: int = 14
+
+
+@app.post("/cases", status_code=201)
+def create_case(body: FnolIn, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    return {"case_id": services.create_case(s, body.model_dump(), user)}
+
+
+@app.get("/cases")
+def list_cases(user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    return [{"case_id": c.id, "claim_number": c.claim_number} for c in s.execute(select(Case)).scalars()]
+
+
+@app.get("/cases/{case_id}")
+def get_case(case_id: str, as_of: str | None = None, user=Depends(require_role(*READ_ROLES)),
+             s: Session = Depends(get_session)):
+    """Whole case view. `as_of` (ISO time) shows exactly what the system knew then."""
+    st = services.state(s, case_id, as_of)
+    unknown = [i for i in open_issues(st) if i["type"].startswith(("gap", "contradiction"))]
+    return {**st, "what_we_dont_know": {"open_gaps": sum(i["type"].startswith("gap") for i in unknown),
+                                        "open_contradictions": sum(i["type"].startswith("contradiction") for i in unknown)}}
+
+
+@app.post("/cases/{case_id}/evidence", status_code=201)
+async def upload_evidence(case_id: str, kind: str = Form(...), file: UploadFile = File(...),
+                          source_system: str = Form("upload"), source_ref: str | None = Form(None),
+                          supersedes: str | None = Form(None),
+                          user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    data = await file.read()
+    if len(data) > 25 * 1024 * 1024:
+        raise HTTPException(413, "file too large")
+    return services.ingest_evidence(s, case_id, kind, file.filename or "upload", data, user,
+                                    source_system, source_ref, supersedes)
+
+
+@app.get("/cases/{case_id}/timeline")
+def get_timeline(case_id: str, as_of: str | None = None, user=Depends(require_role(*READ_ROLES)),
+                 s: Session = Depends(get_session)):
+    return services.timeline(services.state(s, case_id, as_of))
+
+
+@app.get("/cases/{case_id}/issues")
+def get_issues(case_id: str, status: str = "open", user=Depends(require_role(*READ_ROLES)),
+               s: Session = Depends(get_session)):
+    st = services.state(s, case_id)
+    return [i for i in st["issues"].values() if status == "all" or i["status"] == status]
+
+
+@app.get("/cases/{case_id}/next-actions")
+def next_actions(case_id: str, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    return nba.rank(case_id, services.state(s, case_id))
+
+
+# ---------- actions, approvals, decisions ----------
+
+class ActionIn(BaseModel):
+    action_type: str
+    params: dict = {}
+
+
+@app.post("/cases/{case_id}/actions", status_code=201)
+def propose(case_id: str, body: ActionIn, user=Depends(current_user), s: Session = Depends(get_session)):
+    if user["role"] == "auditor":
+        raise HTTPException(403, "auditors are read-only")
+    return services.propose_action(s, case_id, body.action_type, body.params, user)
+
+
+class ApprovalIn(BaseModel):
+    reason: str | None = None
+
+
+@app.post("/actions/{action_id}/approve")
+def approve(action_id: str, body: ApprovalIn, user=Depends(current_user), s: Session = Depends(get_session)):
+    return services.approve_action(s, action_id, user, True, body.reason)
+
+
+@app.post("/actions/{action_id}/reject")
+def reject(action_id: str, body: ApprovalIn, user=Depends(current_user), s: Session = Depends(get_session)):
+    return services.approve_action(s, action_id, user, False, body.reason)
+
+
+@app.post("/actions/{action_id}/resume")
+def resume(action_id: str, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    return services.resume_action(s, action_id, user)
+
+
+class DecisionIn(BaseModel):
+    kind: str = Field(examples=["liability"])
+    outcome: str = Field(examples=["accept_50_50"])
+    rationale: str
+    amount: float | None = None
+    evidence_ids: list[str] = []
+
+
+@app.post("/cases/{case_id}/decisions", status_code=201)
+def decide(case_id: str, body: DecisionIn, user=Depends(current_user), s: Session = Depends(get_session)):
+    return services.record_decision(s, case_id, body.model_dump(), user)
+
+
+class NoteIn(BaseModel):
+    text: str
+    field: str | None = None
+    value: str | None = None
+
+
+@app.post("/cases/{case_id}/notes", status_code=201)
+def add_note(case_id: str, body: NoteIn, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    from .events import append_event
+
+    services.state(s, case_id)
+    append_event(s, case_id, "note.added", "USER_INPUT", body.model_dump(), actor=user["id"])
+    return {"ok": True}
+
+
+# ---------- audit ----------
+
+@app.get("/cases/{case_id}/audit")
+def audit(case_id: str, as_of: str | None = None, epistemic_type: str | None = None,
+          user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    services.state(s, case_id)
+    evs = [to_dict(e) for e in load_events(s, case_id, as_of)]
+    return [e for e in evs if not epistemic_type or e["epistemic_type"] == epistemic_type]
+
+
+@app.get("/cases/{case_id}/audit/verify")
+def audit_verify(case_id: str, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    return verify_chain(s, case_id)
+
+
+# ---------- demo controls ----------
+
+class FaultIn(BaseModel):
+    system: str = Field(examples=["comms_hub"])
+    failures: int = 3
+    mode: str = Field("error", examples=["error", "lost_response"])
+
+
+@app.post("/admin/faults")
+def inject_fault(body: FaultIn, user=Depends(require_role("senior_adjuster")), s: Session = Depends(get_session)):
+    f = s.get(FaultInjection, body.system) or FaultInjection(system=body.system)
+    f.remaining_failures, f.mode = body.failures, body.mode
+    s.merge(f)
+    return {"ok": True}
+
+
+@app.post("/admin/run-worker")
+def run_worker(user=Depends(require_role(*CASE_ROLES))):
+    """Process queued jobs inline. Handy for demos without the worker container."""
+    return {"jobs_processed": worker.run_until_idle()}
+
+
+@app.get("/admin/deliveries")
+def deliveries(user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    """What the mock external systems received, and the gateway ledger: proves no duplicate actions."""
+    return {
+        "deliveries": [{"system": d.system, "idempotency_key": d.idempotency_key, "ref": d.body.get("ref")}
+                       for d in s.execute(select(MockDelivery)).scalars()],
+        "ledger": [{"action_id": l.action_id, "status": l.status, "attempts": l.attempts, "ref": l.external_ref}
+                   for l in s.execute(select(ActionExecution)).scalars()],
+    }
+
+
+@app.get("/evidence/{evidence_id}/file")
+def evidence_file(evidence_id: str, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    ev = s.get(EvidenceVersion, evidence_id)
+    if ev is None:
+        raise HTTPException(404, "evidence not found")
+    return FileResponse(ev.path, filename=ev.filename)
+
+
+@app.get("/approvals")
+def approvals_inbox(user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    """Actions waiting for approval across all cases."""
+    out = []
+    for c in s.execute(select(Case)).scalars():
+        for a in services.state(s, c.id)["actions"].values():
+            if a["status"] == "pending_approval":
+                out.append({**a, "case_id": c.id, "claim_number": c.claim_number})
+    return out
+
+
+@app.post("/admin/load-sample", status_code=201)
+def load_sample(user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    """Create the synthetic hero case CLM-2026-0142 with its first evidence, and process it."""
+    import json as _json
+
+    folder = sample.generate()
+    fnol = _json.loads((folder / "fnol.json").read_text())
+    n = s.execute(select(func.count()).select_from(Case)).scalar_one()
+    if n:
+        fnol["claim_number"] = f"{fnol['claim_number']}-{n + 1}"
+    case_id = services.create_case(s, fnol, user)
+    for kind, name in sample.UPLOADS:
+        services.ingest_evidence(s, case_id, kind, name, (folder / name).read_bytes(), user, "portal", name)
+    s.commit()
+    worker.run_until_idle()
+    return {"case_id": case_id}
+
+
+class SampleIn(BaseModel):
+    name: str = Field(examples=["dashcam_meta.json", "estimate_v2.json"])
+
+
+@app.post("/cases/{case_id}/sample-evidence", status_code=201)
+def late_sample(case_id: str, body: SampleIn, user=Depends(require_role(*CASE_ROLES)),
+                s: Session = Depends(get_session)):
+    """Demo helper: deliver one of the late sample documents (dashcam metadata, revised estimate)."""
+    late = dict((name, kind) for kind, name in sample.LATE)
+    if body.name not in late:
+        raise HTTPException(400, f"choose one of {sorted(late)}")
+    folder = sample.generate()
+    kind = late[body.name]
+    st = services.state(s, case_id)
+    supersedes = next((e["evidence_id"] for e in st["evidence"].values()
+                       if e["kind"] == kind and e["status"] == "active"), None) if kind == "estimate" else None
+    out = services.ingest_evidence(s, case_id, kind, body.name, (folder / body.name).read_bytes(), user,
+                                   "repair_network" if kind == "estimate" else "portal", body.name, supersedes)
+    s.commit()
+    worker.run_until_idle()
+    return out
+
+
+# Serve the built web UI (web/dist) at /, with client-side routing fallback.
+WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
+if WEB_DIST.exists():
+    app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
+
+    @app.get("/", include_in_schema=False)
+    def index():
+        return FileResponse(WEB_DIST / "index.html")

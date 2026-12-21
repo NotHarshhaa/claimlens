@@ -1,0 +1,20 @@
+"""Settings read from environment variables. Defaults are safe for local runs and tests."""
+import os
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "sqlite:///./claimlens.db"))
+    files_dir: str = field(default_factory=lambda: os.getenv("FILES_DIR", "./data/files"))
+    jwt_secret: str = field(default_factory=lambda: os.getenv("JWT_SECRET", "dev-only-secret-change-me-before-deploying"))
+    # "mock" makes no model calls (free, deterministic). "claude" calls the Claude API.
+    ai_mode: str = field(default_factory=lambda: os.getenv("AI_MODE", "mock"))
+    extract_model: str = field(default_factory=lambda: os.getenv("EXTRACT_MODEL", "claude-haiku-5-5"))
+    reasoning_model: str = field(default_factory=lambda: os.getenv("REASONING_MODEL", "claude-opus-5-5"))
+    prompt_version: str = "extract-v1"
+    retry_backoff_s: float = field(default_factory=lambda: float(os.getenv("RETRY_BACKOFF_S", "2")))
+    max_action_attempts: int = field(default_factory=lambda: int(os.getenv("MAX_ACTION_ATTEMPTS", "3")))
+
+
+settings = Settings()

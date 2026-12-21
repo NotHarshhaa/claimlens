@@ -1,0 +1,124 @@
+# ClaimLens
+
+A small, fast, low-cost build of the multimodal claims investigation workspace (Problem Statement 06).
+It turns claim forms, photos, video metadata, estimates, policies and witness statements into one case.
+It flags contradictions and gaps, ranks the next useful step, and runs approved actions exactly once.
+It keeps a hash-chained audit trail that you can replay to any point in time.
+
+**Coverage, liability, settlement and fraud decisions are human-owned.** Automation can't record them.
+The payment gateway refuses any payment that a recorded human settlement decision doesn't cover.
+
+## Run it
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:8000 for the web UI (API docs at /docs). That starts three containers: `app` (API), `worker` (background jobs) and `db` (PostgreSQL 16).
+
+Without Docker (SQLite, single process):
+
+```bash
+pip install -r requirements.txt
+```
+
+Build the web UI once (FastAPI serves `web/dist` at `/` when it exists):
+
+```bash
+cd web && npm install && npm run build && cd ..
+```
+
+```bash
+uvicorn app.main:app --reload
+```
+
+Open http://localhost:8000, sign in as a demo user and press **Load sample case**.
+Inside the case, the Evidence tab has **Dashcam footage arrives** and **Revised estimate arrives** buttons to play late evidence.
+The Operations page (sign in as sam) has the failure drill: break a partner, approve, see the case need attention, fix, resume.
+
+To work on the UI with hot reload, run the API on :8000 and then (Vite proxies API calls to it):
+
+```bash
+cd web && npm run dev
+```
+
+Or walk the scenario from the command line:
+
+```bash
+python scripts/make_sample.py
+```
+
+```bash
+python scripts/demo.py http://localhost:8000
+```
+
+Run the tests (SQLite by default; set `TEST_DATABASE_URL` to run them on PostgreSQL):
+
+```bash
+python -m pytest -q
+```
+
+## Demo users
+
+Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authorization: Bearer <token>`.
+
+| User | Role | Can do |
+|---|---|---|
+| `ada` | adjuster | Cases, evidence, actions, approve tier 1, decisions up to 10,000 |
+| `sam` | senior_adjuster | All of the above, approve tier 2, decisions up to 50,000, fault injection |
+| `sia` | siu | Fraud decisions, approve tier 1 |
+| `otto` | auditor | Read only: case views, audit, replay |
+| `svc-nba` | service | Proposes actions; can never record a decision |
+
+## How the journey maps to the API
+
+| Step | Endpoint |
+|---|---|
+| 1 Claim received | `POST /cases` |
+| 2 Evidence ingested | `POST /cases/{id}/evidence` (`kind`, file, optional `supersedes`) |
+| 3 Events reconstructed | `GET /cases/{id}/timeline` |
+| 4–5 Sources connected, contradictions surfaced | `GET /cases/{id}/issues`, `GET /cases/{id}` (includes "what we don't know") |
+| 6 Gaps prioritised | `GET /cases/{id}/next-actions` (ranked, with reasons) |
+| 7 Evidence requested | `POST /cases/{id}/actions` → policy → `POST /actions/{id}/approve` → worker |
+| Human decision | `POST /cases/{id}/decisions` |
+| Audit and replay | `GET /cases/{id}?as_of=…`, `GET /cases/{id}/audit`, `GET /cases/{id}/audit/verify` |
+| Partial failure demo | `POST /admin/faults`, `POST /actions/{id}/resume`, `GET /admin/deliveries` |
+| UI helpers | `GET /approvals` (pending across cases), `GET /evidence/{id}/file`, `POST /admin/load-sample`, `POST /cases/{id}/sample-evidence` |
+
+Evidence kinds: `photo`, `video_metadata`, `estimate`, `invoice`, `policy`, `claim_form`, `photo_damage_tags`
+(JSON), and `witness_statement`, `expert_report`, `police_report` (text).
+
+## Design in one screen
+
+- **Event log is the system of record** (`app/events.py`). Events are append-only and hash-chained. Each one carries an
+  epistemic type: `RECORDED_FACT`, `AI_INFERENCE`, `USER_INPUT`, `AUTOMATED_ACTION` or `HUMAN_DECISION`.
+  It also records when the event happened (`valid_time`) and when we learned it (`recorded_at`).
+  The case view is a pure fold of the events (`app/projection.py`), so `as_of` replay is exact.
+- **Evidence is never overwritten.** Files are stored by SHA-256. A correction is a new version that
+  `supersedes` the old one. Exact duplicates are linked and not counted twice, and near-duplicate photos are caught with an average hash.
+- **Rules first, AI second** (`app/rules.py`, `app/extractors.py`). EXIF, video metadata and JSON documents are
+  parsed without any model call. Free text goes to Claude (`app/ai.py`), and a fact is kept only if its quote appears in the source.
+- **Targeted re-evaluation.** New or corrected evidence queues an `evaluate` job. It raises new issues, resolves
+  ones that no longer hold, and flags (never edits) human decisions whose cited evidence changed.
+- **Exactly-once actions** (`app/worker.py`). Jobs and the outbox live in PostgreSQL and are claimed with
+  `FOR UPDATE SKIP LOCKED`. The gateway ledger keys each action by an idempotency key, and partners are called with that key.
+  Failed calls retry with backoff, then mark the action "needs attention" for a person to resume.
+- **Policy as code** (`app/policy.yaml`). It sets auto vs approval tiers, stops anyone approving their own proposal,
+  sets decision authority by role and amount, and forbids `decision.*` for automation.
+
+## AI cost controls
+
+`AI_MODE=mock` (the default) makes no model calls, so tests and dry runs are free.
+To use Claude, set `AI_MODE=claude` and `ANTHROPIC_API_KEY` (or sign in with `ant auth login`). Then:
+
+- Free-text extraction uses **Claude Haiku 5.5** (`EXTRACT_MODEL=claude-haiku-5-5`), the cheapest and fastest model, at low effort with structured output.
+- The system prompt is prompt-cached, and every result is cached in `ai_cache` by (file hash, prompt version, model), so repeat runs make no calls.
+- `REASONING_MODEL=claude-opus-5-5` is reserved for on-demand hypothesis drafting and summaries (not built yet).
+
+## Not built yet
+
+- Web UI (React + Vite). The API and its OpenAPI page at `/docs` are ready for it.
+- Hypothesis matrix and Claude-drafted hypotheses and summaries.
+- Claude vision damage tagging. For now, `photo_damage_tags` is supplied as JSON by an assessor.
+- Message Batches pre-processing for the synthetic dataset.
+- The Claude extraction path has not been run against the live API in this build. Only mock mode is tested.

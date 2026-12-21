@@ -1,0 +1,28 @@
+# Action boundaries. Versioned with the code; every evaluation is written to the audit log.
+version: 1
+actions:
+  request_evidence:
+    auto_if:
+      max_open_requests_same_kind: 0   # only one open request per evidence kind
+      max_requests_last_7d: 2          # contact limit per party
+    else_tier: 1
+  order_expert_inspection:
+    tier_by_cost: [{max: 500, tier: 1}, {max: null, tier: 2}]
+  escalate_to_siu_review:
+    tier: 1                            # a referral for review, not a fraud decision
+  notify_party:
+    auto: true
+  payment.release:
+    tier: 2
+    requires_decision: settlement      # gateway refuses without a recorded human settlement decision
+decisions:                             # human-owned; automation is always refused
+  kinds: [coverage, liability, settlement, fraud]
+  automation: forbidden
+  roles:
+    coverage:   {adjuster: 10000, senior_adjuster: 50000}
+    liability:  {adjuster: 10000, senior_adjuster: 50000}
+    settlement: {adjuster: 10000, senior_adjuster: 50000}
+    fraud:      {siu: null}             # null = no amount limit
+tiers:                                  # who can approve each tier
+  1: [adjuster, senior_adjuster, siu]
+  2: [senior_adjuster]

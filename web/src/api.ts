@@ -1,0 +1,90 @@
+// Thin client for the ClaimLens API. The token is kept in sessionStorage for the demo.
+
+export type User = { id: string; name: string; role: string; kind: string; authority_limit: number }
+export type Epistemic = 'RECORDED_FACT' | 'AI_INFERENCE' | 'USER_INPUT' | 'AUTOMATED_ACTION' | 'HUMAN_DECISION'
+
+export type Evidence = {
+  evidence_id: string; kind: string; filename: string; sha256: string; size: number; status: string
+  supersedes?: string | null; superseded_by?: string; duplicate_of?: string | null; recorded_at: string
+  source?: { system: string; ref: string | null }
+}
+export type Fact = {
+  evidence_id: string; field: string; value: unknown; status: string; epistemic_type: Epistemic
+  quote?: string; locator?: Record<string, unknown>; derivation?: Record<string, unknown>
+}
+export type Issue = {
+  key: string; type: string; severity: 'high' | 'medium' | 'low'; title: string; evidence: string[]
+  status: 'open' | 'resolved'; resolved_reason?: string; detail: Record<string, unknown>
+}
+export type Action = {
+  action_id: string; action_type: string; params: Record<string, unknown>; status: string; semantic_key: string
+  proposed_by: string; policy: { verdict: string; reason: string; tier?: number }; history: string[]
+  external_ref?: string; error?: string; approved_by?: string; case_id?: string; claim_number?: string
+}
+export type Decision = {
+  decision_id: string; kind: string; outcome: string; amount: number | null; rationale: string
+  evidence_ids: string[]; actor: string
+}
+export type CaseState = {
+  case: Record<string, any>; evidence: Record<string, Evidence>; facts: Fact[]; issues: Record<string, Issue>
+  actions: Record<string, Action>; decisions: Decision[]; review_required: any[]; notes: any[]
+  as_of_seq: number; what_we_dont_know: { open_gaps: number; open_contradictions: number }
+}
+export type Ranked = {
+  semantic_key: string; action_type: string; params: Record<string, unknown>; addresses: string[]
+  score: number; explanation: string
+}
+export type AuditEvent = {
+  seq: number; type: string; epistemic_type: Epistemic; payload: any; actor: string
+  valid_time: string | null; recorded_at: string; hash: string
+}
+export type TimelineItem = {
+  time: string; label: string; source: string; epistemic_type: Epistemic; status: string; conflict?: string
+}
+
+let token = sessionStorage.getItem('claimlens.token') || ''
+
+export function setToken(t: string) {
+  token = t
+  if (t) sessionStorage.setItem('claimlens.token', t)
+  else sessionStorage.removeItem('claimlens.token')
+}
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) { super(message); this.status = status }
+}
+
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; form?: FormData } = {}): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (token) headers.Authorization = `Bearer ${token}`
+  let body: BodyInit | undefined
+  if (opts.form) body = opts.form
+  else if (opts.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify(opts.body)
+  }
+  const res = await fetch(path, { method: opts.method || (body ? 'POST' : 'GET'), headers, body })
+  if (!res.ok) {
+    let msg = res.statusText
+    try { msg = (await res.json()).detail ?? msg } catch { /* not JSON */ }
+    throw new ApiError(res.status, typeof msg === 'string' ? msg : JSON.stringify(msg))
+  }
+  const type = res.headers.get('content-type') || ''
+  return (type.includes('json') ? res.json() : res.text()) as Promise<T>
+}
+
+export async function fileUrl(evidenceId: string): Promise<string> {
+  const res = await fetch(`/evidence/${evidenceId}/file`, { headers: { Authorization: `Bearer ${token}` } })
+  if (!res.ok) throw new ApiError(res.status, 'could not load file')
+  return URL.createObjectURL(await res.blob())
+}
+
+export function parseUser(t: string): User | null {
+  try {
+    const c = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return { id: c.sub, name: c.name, role: c.role, kind: c.kind, authority_limit: c.authority_limit }
+  } catch { return null }
+}
+
+export const currentToken = () => token

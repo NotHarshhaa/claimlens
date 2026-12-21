@@ -1,0 +1,8 @@
+__pycache__/
+*.db
+data/
+.env
+.pytest_cache/
+web/node_modules/
+web/dist/
+*.tsbuildinfo

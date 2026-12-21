@@ -1,0 +1,32 @@
+# One command:  docker compose up --build    then open http://localhost:8000 (UI) or /docs (API)
+x-app: &app
+  build: .
+  environment:
+    DATABASE_URL: postgresql+psycopg://claimlens:claimlens@db:5432/claimlens
+    FILES_DIR: /data/files
+    JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-before-deploying}
+    AI_MODE: ${AI_MODE:-mock}               # set to "claude" to call the Claude API
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  volumes: [files:/data/files]
+  depends_on:
+    db: {condition: service_healthy}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: claimlens, POSTGRES_PASSWORD: claimlens, POSTGRES_DB: claimlens}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U claimlens"]
+      interval: 2s
+      retries: 30
+  app:
+    <<: *app
+    ports: ["8000:8000"]
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+
+volumes:
+  pgdata:
+  files:
