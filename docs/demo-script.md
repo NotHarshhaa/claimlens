@@ -68,6 +68,17 @@ The toast reads **"allowed automatically by policy and sent."** The Actions pane
 > It supports the claimant's time. The two early photos are still flagged:
 > that's for a person to judge, not the system."
 
+**Click:** **Police report arrives**, then **Expert report arrives**.
+
+> "The police report says **4 March**, the claim says 3 March, so a new high-severity contradiction appears. The invoice's
+> registration doesn't match the policy, and the expert finds the front bumper damage **pre-dates the loss**. Pre-existing damage
+> is now the best-supported hypothesis. Each of those is a rule's finding, with the file and line it came from."
+
+**Optional (Streamlit, port 8501):** **Policy and search** screen.
+
+> "The policy agent has already pulled the clause that bears on each finding: **2.1** for pre-existing damage,
+> **2.3** for the wrong vehicle. Ask it a question in plain words and each passage names its file, page and clause."
+
 **Click:** **Evidence** tab → **Revised estimate arrives** → **Investigation** tab.
 
 > "The repairer's corrected estimate replaces the first one. The checks run again on their own:
