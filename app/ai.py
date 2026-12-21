@@ -85,7 +85,7 @@ def _mock_extract(text: str) -> list[dict]:
 def _client():
     import anthropic
 
-    return anthropic.Anthropic()  # ANTHROPIC_API_KEY, or a profile from `ant auth login`
+    return anthropic.Anthropic(timeout=settings.ai_timeout_s, max_retries=2)  # ANTHROPIC_API_KEY, or `ant auth login`
 
 
 def _claude_extract(text: str) -> tuple[list[dict], int, int]:
@@ -109,7 +109,7 @@ def _openai_client():
     key = os.environ.get("OPENAI_API_KEY", "")
     if not key:
         raise RuntimeError("OPENAI_API_KEY is not set")
-    return httpx.Client(base_url=settings.openai_base_url.rstrip("/"), timeout=60,
+    return httpx.Client(base_url=settings.openai_base_url.rstrip("/"), timeout=settings.ai_timeout_s,
                         headers={"Authorization": f"Bearer {key}"})
 
 

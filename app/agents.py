@@ -1,6 +1,6 @@
 """The investigation engine: six small agents run as a LangGraph graph over one case.
 
-    evidence -> policy -> contradiction -> gap -> hypotheses -> next_action
+    evidence -> contradiction -> gap -> hypotheses -> policy -> next_action
 
 Each agent reads the projected case state and returns findings. None of them writes to the case or acts:
 the worker records their findings as events, and any action still goes through the gateway and its approvals.
@@ -70,9 +70,9 @@ def evidence_agent(s: Investigation) -> dict:
 def policy_agent(s: Investigation) -> dict:
     t = time.perf_counter()
     st = _CASE.get()
-    # The topics depend on what the other agents will find, so use the current rules view of the case.
-    issues = rules.evaluate(st)
-    h = hyp.assess(st)
+    # Reuse issues and hypotheses computed earlier in the graph instead of evaluating them twice.
+    issues = s.get("issues") if "issues" in s else rules.evaluate(st)
+    h = s.get("hypotheses") if "hypotheses" in s else hyp.assess(st)
     clauses = []
     for topic, query, relevant in POLICY_TOPICS:
         if not relevant(st, issues, h):
@@ -143,15 +143,36 @@ def _checkpointer():
 
 def build():
     g = StateGraph(Investigation)
-    for name, fn in [("evidence", evidence_agent), ("policy", policy_agent), ("contradiction", contradiction_agent),
-                     ("gap", gap_agent), ("hypotheses", hypothesis_agent), ("next_action", next_action_agent)]:
+    for name, fn in [("evidence", evidence_agent), ("contradiction", contradiction_agent), ("gap", gap_agent),
+                     ("hypotheses", hypothesis_agent), ("policy", policy_agent), ("next_action", next_action_agent)]:
         g.add_node(name, fn)
-    order = ["evidence", "policy", "contradiction", "gap", "hypotheses", "next_action"]
+    order = ["evidence", "contradiction", "gap", "hypotheses", "policy", "next_action"]
     g.add_edge(START, order[0])
     for a, b in zip(order, order[1:]):
         g.add_edge(a, b)
     g.add_edge(order[-1], END)
     return g.compile(checkpointer=_checkpointer())
+
+
+def prune_checkpoints(older_than_days: int = 30) -> int:
+    """Delete old LangGraph checkpoints when running on PostgreSQL. Returns rows deleted (0 on memory saver)."""
+    if not settings.database_url.startswith("postgresql"):
+        return 0
+    from psycopg import Connection
+
+    with Connection.connect(settings.database_url.replace("postgresql+psycopg", "postgresql"),
+                            autocommit=True) as conn:
+        deleted = 0
+        for table in ("checkpoint_writes", "checkpoint_blobs", "checkpoints"):
+            cur = conn.execute(
+                f"DELETE FROM {table} WHERE thread_id NOT IN ("
+                f"  SELECT DISTINCT thread_id FROM checkpoints WHERE "
+                f"  (checkpoint->>'ts')::timestamptz >= now() - make_interval(days => %s)"
+                f")",
+                (older_than_days,),
+            )
+            deleted += cur.rowcount or 0
+        return deleted
 
 
 _GRAPH = None

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from . import nba, policy
 from .config import settings
 from .events import append_event, load_events
-from .models import Case, EvidenceVersion, Job
+from .models import ActionIndex, Case, EvidenceVersion, Job
 from .projection import project
 
 
@@ -106,6 +106,7 @@ def propose_action(s: Session, case_id: str, action_type: str, params: dict, use
     payload = {"action_id": action_id, "action_type": action_type, "params": params, "semantic_key": key,
                "policy": verdict, "proposed_by": user["id"], "status": "proposed"}
     append_event(s, case_id, "action.proposed", epistemic, payload, actor=user["id"])
+    s.add(ActionIndex(action_id=action_id, case_id=case_id))
     if status == "approved":
         append_event(s, case_id, "action.approved", "AUTOMATED_ACTION",
                      {"action_id": action_id, "approved_by": "policy:auto"}, actor="svc:policy")
@@ -117,8 +118,12 @@ def propose_action(s: Session, case_id: str, action_type: str, params: dict, use
 
 
 def find_action(s: Session, action_id: str) -> tuple[str, dict]:
+    idx = s.get(ActionIndex, action_id)
+    if idx is not None:
+        return idx.case_id, state(s, idx.case_id)["actions"][action_id]
     from .models import Event
 
+    # Fallback for rows written before action_index existed.
     ev = s.execute(select(Event).where(Event.type == "action.proposed")).scalars()
     for e in ev:
         if e.payload["action_id"] == action_id:

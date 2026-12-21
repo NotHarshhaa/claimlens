@@ -120,7 +120,7 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
  RAG pipeline              chunk (by clause and page) → embed → ChromaDB → hybrid search
         │                  (vector + BM25, fused by rank) → rerank → citation (file, page, clause)
         │
- Investigation engine      LangGraph: evidence → policy → contradiction → gap → hypotheses → next action
+ Investigation engine      LangGraph: evidence → contradiction → gap → hypotheses → policy → next action
         │                  agents read the case and return findings; rules do dates, sums and GPS
         │
  Workflow and decisions    event log · approvals · retries · idempotency · audit trail · replay

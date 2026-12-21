@@ -85,7 +85,7 @@ def test_agents_run_in_order_and_are_recorded(client):
     ada = auth(client, "ada")
     case = _case(client, ada)
     run = client.get(f"/cases/{case}/agent-run", headers=ada).json()
-    assert [t["agent"] for t in run["trace"]] == ["evidence", "policy", "contradiction", "gap", "hypotheses", "next_action"]
+    assert [t["agent"] for t in run["trace"]] == ["evidence", "contradiction", "gap", "hypotheses", "policy", "next_action"]
     assert run["next_action"]["params"]["kind"] == "video_metadata"
     assert "missing: police_report" in next(t for t in run["trace"] if t["agent"] == "gap")["summary"]
     ev = [e for e in client.get(f"/cases/{case}/audit", headers=ada).json() if e["type"] == "agents.ran"]

@@ -20,6 +20,8 @@ _bearer = HTTPBearer(auto_error=False)
 
 
 def issue_token(user_id: str) -> str:
+    if not settings.allow_demo_auth:
+        raise HTTPException(403, "demo token endpoint is disabled in production; use configured OIDC/SSO")
     if user_id not in USERS:
         raise HTTPException(404, "unknown user")
     claims = {"sub": user_id, **USERS[user_id], "exp": datetime.now(timezone.utc) + timedelta(hours=8)}

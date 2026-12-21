@@ -1,6 +1,9 @@
 """HTTP API. Run with:  uvicorn app.main:app --reload"""
+import json
 import logging
 import threading
+import time
+import uuid
 from collections import Counter
 from contextlib import asynccontextmanager
 
@@ -29,6 +32,7 @@ API_LEVEL = 3
 
 @asynccontextmanager
 async def lifespan(_app):
+    settings.validate_security()
     init_db()
     agents.warm()
     stop = threading.Event()
@@ -47,10 +51,19 @@ CASE_ROLES = ("adjuster", "senior_adjuster", "siu")
 READ_ROLES = CASE_ROLES + ("auditor",)
 
 
+log = logging.getLogger("claimlens.api")
+
+
 @app.middleware("http")
 async def _count(request, call_next):
+    req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+    started = time.perf_counter()
     resp = await call_next(request)
+    dur_ms = round((time.perf_counter() - started) * 1000, 1)
+    resp.headers["X-Request-ID"] = req_id
     METRICS[f'http_requests_total{{method="{request.method}",status="{resp.status_code}"}}'] += 1
+    log.info(json.dumps({"request_id": req_id, "method": request.method, "path": request.url.path,
+                         "status": resp.status_code, "duration_ms": dur_ms}))
     return resp
 
 

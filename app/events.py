@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import Event
+from .models import Case, Event
 
 EPISTEMIC_TYPES = {"RECORDED_FACT", "AI_INFERENCE", "USER_INPUT", "AUTOMATED_ACTION", "HUMAN_DECISION"}
 GENESIS = "0" * 64
@@ -29,6 +29,8 @@ def append_event(s: Session, case_id: str, type_: str, epistemic_type: str, payl
                  actor: str, valid_time: str | None = None) -> Event:
     if epistemic_type not in EPISTEMIC_TYPES:
         raise ValueError(f"unknown epistemic type {epistemic_type}")
+    # Serialize concurrent appends per case on PostgreSQL (SQLite ignores FOR UPDATE).
+    s.execute(select(Case.id).where(Case.id == case_id).with_for_update()).scalar_one_or_none()
     last = s.execute(
         select(Event).where(Event.case_id == case_id).order_by(Event.seq.desc()).limit(1)
     ).scalar_one_or_none()

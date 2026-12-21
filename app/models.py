@@ -96,6 +96,14 @@ class ActionExecution(Base):
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class ActionIndex(Base):
+    """Lookup index mapping action_id -> case_id so lookups avoid scanning action.proposed events."""
+
+    __tablename__ = "action_index"
+    action_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    case_id: Mapped[str] = mapped_column(String(40), index=True)
+
+
 class MockDelivery(Base):
     """What the simulated external systems actually received (to prove no duplicates)."""
 
