@@ -271,7 +271,7 @@ def load_sample(user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(ge
     """Create the synthetic hero case CLM-2026-0142 with its first evidence, and process it."""
     import json as _json
 
-    folder = sample.generate()
+    folder = sample.generate(Path(settings.files_dir) / "_sample")
     fnol = _json.loads((folder / "fnol.json").read_text())
     n = s.execute(select(func.count()).select_from(Case)).scalar_one()
     if n:
@@ -295,7 +295,7 @@ def late_sample(case_id: str, body: SampleIn, user=Depends(require_role(*CASE_RO
     late = dict((name, kind) for kind, name in sample.LATE)
     if body.name not in late:
         raise HTTPException(400, f"choose one of {sorted(late)}")
-    folder = sample.generate()
+    folder = sample.generate(Path(settings.files_dir) / "_sample")
     kind = late[body.name]
     st = services.state(s, case_id)
     supersedes = next((e["evidence_id"] for e in st["evidence"].values()
