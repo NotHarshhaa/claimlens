@@ -590,3 +590,20 @@ Events (Kafka topics): `evidence.received`, `extraction.completed`, `assertion.r
 - Injected partial failures recover with **zero duplicate external actions**, shown by the gateway log.
 - An automated settlement or fraud decision attempt is refused and audited.
 - An auditor can reconstruct "what the system knew, why it acted and what changed afterwards" for any action.
+
+---
+
+## 25. As-built implementation notes (`feature` branch)
+
+This section records where the running hackathon implementation extends or refines the baseline profile in Section 1.4:
+
+| Area | Implemented design |
+|---|---|
+| **Search & RAG** | **ChromaDB** persistent vector store (`/data/files/chroma` inside the Docker `files` volume) + **BM25** (`rank-bm25`) hybrid search fused by RRF. Supports both offline 384-d hashing embeddings (`EMBEDDINGS=local`) and hosted vectors (`EMBEDDINGS=openai`, verified live with **Gemini `gemini-embedding-001`**, 3072-d). Separate collections per embedding kind prevent dimension mixing. |
+| **LLM extraction** | Supports `AI_MODE=mock` (regex), `claude` (`claude-haiku-5-5`), and `openai` (OpenAI or any OpenAI-compatible gateway via `OPENAI_BASE_URL`, verified with **Gemini `gemini-2.5-flash`**). Explicit `AI_TIMEOUT_S` (default `60s`) with retries, exact quote verification, controlled vocabulary normalization, and `ai_cache`. |
+| **Agent orchestration** | **6-node LangGraph** pipeline reordered to `evidence → contradiction → gap → hypotheses → policy → next_action` so `policy_agent` reuses upstream findings in a single pass instead of recomputing rules twice. Optional PostgreSQL checkpointing plus `app.agents.prune_checkpoints(older_than_days=30)`. |
+| **Persistence & concurrency** | `append_event` locks the parent `Case` row (`FOR UPDATE` on PostgreSQL) to prevent `seq` races under concurrent writes. `ActionIndex` maps `action_id → case_id` directly to avoid scanning `action.proposed` events. |
+| **Security & observability** | `APP_ENV=production` rejects the default dev `JWT_SECRET` and disables passwordless `/auth/token` unless `ALLOW_DEMO_AUTH=true`. HTTP middleware propagates/generates `X-Request-ID` and emits structured JSON request logs alongside `/metrics` and `/health`. |
+| **Dual UIs** | **React 19 + Vite (`:8000`)** is the primary workspace with a 1-click persona switcher, 7-step journey bar, inline late-evidence walkthrough strip, and `4. Policy & AI` tab. **Streamlit (`:8501`)** is an optional companion dashboard sharing the same API, hardened for consistent light-mode contrast and including the ChromaDB chunk/vector inspector. |
+| **Docker Compose** | 4 services (`db`, `app`, `worker`, `dashboard`) forwarding `AI_MODE`, `AI_TIMEOUT_S`, `EMBEDDINGS`, `OPENAI_BASE_URL`, `OPENAI_MODEL`, and `OPENAI_EMBED_MODEL`. |
+| **Verification** | Verified with `29 passed` in `pytest`, live Docker smoke tests, and interactive browser checks on both `:8000` and `:8501` against `CLM-2026-0881` (`policy_wording.pdf` Clause `2.1` hit, intact SHA-256 hash chain). |
