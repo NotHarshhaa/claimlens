@@ -6,9 +6,14 @@ x-app: &app
     DATABASE_URL: postgresql+psycopg://claimlens:claimlens@db:5432/claimlens
     FILES_DIR: /data/files
     JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-before-deploying}
-    AI_MODE: ${AI_MODE:-mock}               # "claude" calls the Claude API, "openai" calls OpenAI
+    AI_MODE: ${AI_MODE:-mock}               # "claude" calls the Claude API, "openai" calls OpenAI/compatible
+    AI_TIMEOUT_S: ${AI_TIMEOUT_S:-60}
     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-    OPENAI_API_KEY: ${OPENAI_API_KEY:-}     # with AI_MODE=openai
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}     # with AI_MODE=openai or EMBEDDINGS=openai
+    OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+    OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+    EMBEDDINGS: ${EMBEDDINGS:-local}        # "local" or "openai"
+    OPENAI_EMBED_MODEL: ${OPENAI_EMBED_MODEL:-text-embedding-3-small}
   volumes: [files:/data/files]
   depends_on:
     db: {condition: service_healthy}

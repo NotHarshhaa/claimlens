@@ -44,7 +44,7 @@ def _openai_embed(texts: list[str]) -> list[list[float]]:
         r = http.post("/embeddings", json={"model": settings.openai_embed_model, "input": texts[i:i + 64]})
         if r.status_code >= 400:
             raise RuntimeError(f"embedding request failed ({r.status_code}): {r.text[:300]}")
-        out += [d["embedding"] for d in sorted(r.json()["data"], key=lambda d: d["index"])]
+        out += [d["embedding"] for _, d in sorted(enumerate(r.json()["data"]), key=lambda x: x[1].get("index", x[0]))]
     return out
 
 
