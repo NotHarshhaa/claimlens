@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/banner.png" alt="ClaimLens: AI informs. Humans decide. Multimodal claims investigation that builds one auditable case from scattered evidence." width="100%"></p>
+
 # ClaimLens
 
 [![CI](https://github.com/NotHarshhaa/claimlens/actions/workflows/ci.yml/badge.svg)](https://github.com/NotHarshhaa/claimlens/actions/workflows/ci.yml)
