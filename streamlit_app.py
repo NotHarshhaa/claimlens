@@ -19,6 +19,7 @@ EPI = {"RECORDED_FACT": ("F", "Fact", "#1F7A70"), "AI_INFERENCE": ("I", "Inferen
        "HUMAN_DECISION": ("H", "Human decision", "#A8402E")}
 LATE = [("police_report.pdf", "Police report"), ("invoice_v1.pdf", "Invoice"), ("expert_report.pdf", "Expert report"),
         ("dashcam.mp4", "Dashcam video"), ("dashcam_meta.json", "Dashcam metadata"), ("estimate_v2.json", "Revised estimate")]
+FILE_ID = re.compile(r"evv_\w+")
 TABS = ["Investigation", "Hypotheses", "Evidence", "Policy and search", "Approvals and audit"]
 
 st.set_page_config(page_title="ClaimLens", page_icon="🔎", layout="wide", initial_sidebar_state="expanded")
@@ -260,11 +261,12 @@ with tabs[0]:
         for n, r in enumerate(ranked[:5], 1):
             kind = (r["params"].get("kind") or r["params"].get("analysis") or "").replace("_", " ")
             title = f'{r["action_type"].replace("_", " ").capitalize()}' + (f": {kind}" if kind else "") + (f' from {r["params"]["from"]}' if r["params"].get("from") else "")
+            why = FILE_ID.sub(lambda m: nm(m.group(0)), r["explanation"])
             box = st.container(border=True)
             a, b = box.columns([5, 1])
             a.markdown(f'<span class="rank">{n}</span><b>{esc(title)}</b>', unsafe_allow_html=True)
             a.markdown(f'<span class="muted small">{esc(r["params"].get("reason", ""))}</span><br><span class="small">Why: '
-                       f'{esc(re.sub(r"evv_\w+", lambda m: nm(m.group(0)), r["explanation"]))}</span>', unsafe_allow_html=True)
+                       f'{esc(why)}</span>', unsafe_allow_html=True)
             b.markdown(f'<span class="score">score {r["score"]}</span>', unsafe_allow_html=True)
             if me != "otto" and b.button("Propose", key=f"prop-{r['semantic_key']}", type="primary" if n == 1 else "secondary"):
                 do("POST", f"/cases/{cid}/actions", lambda res: "Already requested: no duplicate sent." if res.get("deduplicated")
