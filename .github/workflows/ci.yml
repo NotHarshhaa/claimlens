@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API tests (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: claimlens
+          POSTGRES_PASSWORD: claimlens
+          POSTGRES_DB: claimlens
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U claimlens"
+          --health-interval 2s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12" # same as the Docker image
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run tests
+        env:
+          # Empty means the tests use a temporary SQLite database.
+          TEST_DATABASE_URL: ${{ matrix.db == 'postgres' && 'postgresql+psycopg://claimlens:claimlens@localhost:5432/claimlens' || '' }}
+        run: python -m pytest -q
+
+  web:
+    name: Web UI (typecheck, lint, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build # tsc -b && vite build
+
+  docker:
+    name: Docker image (build and smoke test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [api, web]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t claimlens:ci .
+      - name: Start the app with SQLite
+        run: |
+          docker run -d --name claimlens -p 8000:8000 \
+            -e DATABASE_URL=sqlite:////data/smoke.db -e FILES_DIR=/data/files claimlens:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8000/health && break
+            sleep 1
+          done
+      - name: Smoke test (health, UI, sample case)
+        run: |
+          set -e
+          curl -fsS http://localhost:8000/health
+          curl -fsS http://localhost:8000/ | grep -q '<div id="root">'
+          TOKEN=$(curl -fsS -X POST http://localhost:8000/auth/token \
+            -H 'Content-Type: application/json' -d '{"user_id":"ada"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+          CASE=$(curl -fsS -X POST http://localhost:8000/admin/load-sample -H "Authorization: Bearer $TOKEN" \
+            | python3 -c 'import sys,json;print(json.load(sys.stdin)["case_id"])')
+          curl -fsS "http://localhost:8000/cases/$CASE/issues" -H "Authorization: Bearer $TOKEN" \
+            | python3 -c 'import sys,json; keys=[i["key"] for i in json.load(sys.stdin)]; print(len(keys), "issues"); assert any(k.startswith("temporal:") for k in keys)'
+      - name: Container logs
+        if: always()
+        run: docker logs claimlens || true
