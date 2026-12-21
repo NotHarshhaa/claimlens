@@ -2,8 +2,17 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { api, fileUrl, type AuditEvent, type CaseState, type Epistemic, type Hypothesis, type Ranked, type TimelineItem, type User } from './api'
 import { EPI_TYPES, Empty, EpiBadge, Panel, Pill, Severity, Status, actionLabel, epiLabel, fmtTime, fmtValue, shortId } from './ui'
 
-type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'decisions' | 'audit'
+type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'policy' | 'decisions' | 'audit'
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
+
+const LATE_SAMPLES: [string, string, string][] = [
+  ['dashcam_meta.json', 'Dashcam metadata', 'Dashcam metadata arrived.'],
+  ['estimate_v2.json', 'Revised estimate', 'Revised estimate arrived and replaced v1. Affected checks re-ran.'],
+  ['police_report.pdf', 'Police report', 'Police report arrived.'],
+  ['invoice_v1.pdf', 'Repair invoice', 'Repair invoice arrived.'],
+  ['expert_report.pdf', 'Expert report', 'Expert report arrived. Hypotheses re-weighed.'],
+  ['dashcam.mp4', 'Dashcam video', 'Dashcam video arrived.'],
+]
 
 export function CaseView({ caseId, user }: { caseId: string; user: User }) {
   const [tab, setTab] = useState<Tab>('investigate')
@@ -60,11 +69,18 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
           <p className="muted">Loss reported {fmtTime(c.loss_time)} · {c.loss_location}</p>
         </div>
         <div className="unknowns" aria-label="What we don't know">
-          <div><b>{st.what_we_dont_know.open_contradictions}</b><span>open contradictions</span></div>
-          <div><b>{st.what_we_dont_know.open_gaps}</b><span>missing evidence</span></div>
-          <div><b>{Object.values(st.actions).filter((a) => a.status === 'pending_approval').length}</b><span>awaiting approval</span></div>
+          <div className={st.what_we_dont_know.open_contradictions > 0 ? 'kpi-bad' : 'kpi-ok'}>
+            <b>{st.what_we_dont_know.open_contradictions}</b><span>contradictions</span></div>
+          <div className={st.what_we_dont_know.open_gaps > 0 ? 'kpi-warn' : 'kpi-ok'}>
+            <b>{st.what_we_dont_know.open_gaps}</b><span>missing evidence</span></div>
+          <div className={Object.values(st.actions).filter((a) => a.status === 'pending_approval').length > 0 ? 'kpi-info' : ''}>
+            <b>{Object.values(st.actions).filter((a) => a.status === 'pending_approval').length}</b><span>awaiting approval</span></div>
+          <div className={st.decisions.length > 0 ? 'kpi-ok' : ''}>
+            <b>{st.decisions.length}</b><span>human decisions</span></div>
         </div>
       </div>
+
+      <JourneyBar st={st} events={events} timeline={timeline} hyps={hyps} onJump={setTab} />
 
       <TimeTravel events={events} seq={asOfSeq} onChange={setAsOfSeq} />
 
@@ -79,8 +95,9 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
           {r.replaced_by && <> (replaced by {nameOf(r.replaced_by)})</>}. The decision itself was not changed.</p>))}
 
       <div className="tabs" role="tablist">
-        {([['investigate', 'Investigation'], ['hypotheses', `Hypotheses (${hyps.length})`], ['evidence', `Evidence (${Object.keys(st.evidence).length})`],
-          ['decisions', 'Decisions'], ['audit', `Audit (${events.length})`]] as [Tab, string][]).map(([k, label]) => (
+        {([['investigate', '1. Overview'], ['evidence', `2. Evidence (${Object.keys(st.evidence).length})`],
+          ['hypotheses', `3. Hypotheses (${hyps.length})`], ['policy', '4. Policy & AI'],
+          ['decisions', `5. Decisions (${st.decisions.length})`], ['audit', `6. Audit (${events.length})`]] as [Tab, string][]).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>))}
       </div>
 
@@ -90,9 +107,39 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
         caseId={caseId} run={run} nameOf={nameOf} />}
       {tab === 'hypotheses' && <HypothesesTab hyps={hyps} caseId={caseId} readOnly={readOnly} run={run} nameOf={nameOf} />}
       {tab === 'evidence' && <EvidenceTab st={st} caseId={caseId} readOnly={readOnly} run={run} nameOf={nameOf} />}
+      {tab === 'policy' && <PolicyAgentsTab caseId={caseId} nameOf={nameOf} />}
       {tab === 'decisions' && <DecisionsTab st={st} caseId={caseId} readOnly={readOnly} run={run} user={user} nameOf={nameOf} />}
       {tab === 'audit' && <AuditTab events={events} caseId={caseId} onReplay={(s) => setAsOfSeq(s)} />}
     </div>
+  )
+}
+
+function JourneyBar({ st, events, timeline, hyps, onJump }:
+  { st: CaseState; events: AuditEvent[]; timeline: TimelineItem[]; hyps: Hypothesis[]; onJump: (t: Tab) => void }) {
+  const hasEv = Object.keys(st.evidence).length > 0
+  const hasIssues = Object.keys(st.issues).length > 0
+  const hasActions = Object.keys(st.actions).length > 0
+  const hasDecisions = st.decisions.length > 0
+  const steps: { num: string; label: string; done: boolean; tab: Tab }[] = [
+    { num: '01', label: 'Claim received', done: events.some((e) => e.type === 'case.created'), tab: 'investigate' },
+    { num: '02', label: 'Evidence ingested', done: hasEv, tab: 'evidence' },
+    { num: '03', label: 'Timeline built', done: timeline.length > 1, tab: 'investigate' },
+    { num: '04', label: 'Sources & policy', done: hyps.length > 0, tab: 'policy' },
+    { num: '05', label: 'Contradictions', done: hasIssues, tab: 'investigate' },
+    { num: '06', label: 'Hypotheses', done: hyps.some((h) => h.assessments.length > 0), tab: 'hypotheses' },
+    { num: '07', label: hasDecisions ? 'Human decided' : 'Actions / Decision', done: hasActions || hasDecisions, tab: hasDecisions ? 'decisions' : 'investigate' },
+  ]
+  const firstPending = steps.findIndex((s) => !s.done)
+  return (
+    <nav className="journey" aria-label="Claim investigation journey">
+      {steps.map((s, idx) => (
+        <button key={s.num} className={`j-step ${s.done ? 'done' : idx === firstPending ? 'now' : ''}`}
+          onClick={() => onJump(s.tab)}>
+          <span className="j-num">{s.done ? '✓' : s.num}</span>
+          <span className="j-label">{s.label}</span>
+        </button>
+      ))}
+    </nav>
   )
 }
 
@@ -100,12 +147,13 @@ function TimeTravel({ events, seq, onChange }: { events: AuditEvent[]; seq: numb
   if (events.length < 2) return null
   const max = events[events.length - 1].seq
   const cur = seq ?? max
+  const ev = events[cur - 1]
   return (
-    <div className="timetravel">
-      <label htmlFor="asof">Replay</label>
+    <div className={`timetravel ${seq ? 'active' : ''}`}>
+      <label htmlFor="asof">Time-travel</label>
       <input id="asof" type="range" min={1} max={max} value={cur} onChange={(e) => {
         const v = Number(e.target.value); onChange(v === max ? null : v) }} />
-      <span className="tt-label">{seq ? `Event ${cur} of ${max} · ${events[cur - 1]?.type}` : 'Live'}</span>
+      <span className="tt-label">{seq ? `Event #${cur}/${max} · ${summarise(ev)}` : `Live (event #${max})`}</span>
       {seq && <button className="ghost" onClick={() => onChange(null)}>Back to live</button>}
     </div>
   )
@@ -132,8 +180,25 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
     if (res) setNote(say(res))
   }
 
+  const remainingLate = LATE_SAMPLES.filter(([name]) => !Object.values(st.evidence).some((e) => e.filename === name))
+
   return (
     <div className="grid-inv">
+      {!readOnly && remainingLate.length > 0 && (
+        <div className="demo-strip span-12">
+          <div>
+            <b>Demo walkthrough:</b> play late-arriving evidence to watch contradictions, hypotheses, and policy clauses update live.
+          </div>
+          <div className="demo-btns">
+            {remainingLate.map(([name, label, ok]) => (
+              <button key={name} className="ghost"
+                onClick={() => run(() => api(`/cases/${caseId}/sample-evidence`, { body: { name } }), ok)}>
+                + {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <Panel title="Timeline" className="span-7">
         {timeline.length === 0 ? <Empty>No dated evidence yet.</Empty> : (
           <ol className="timeline">
@@ -419,6 +484,124 @@ function DecisionsTab({ st, caseId, readOnly, run, user, nameOf }:
                 {flagged.length > 0 && <p className="banner warn small">Needs review: relied-on evidence changed since this decision.</p>}
               </li>)
           })}</ul>)}
+      </Panel>
+    </div>
+  )
+}
+
+type AgentTrace = { agent: string; summary: string; ms: number }
+type PolicyClause = { topic: string; evidence_id: string; filename: string; clause: string; page?: number; text: string; score: number }
+type SearchHit = { source: string; evidence_id?: string; filename?: string; claim_id?: string; title?: string; outcome?: string;
+  locator?: { page?: number; clause?: string }; text: string; score: number; matched?: string[] }
+
+function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: string) => string }) {
+  const [trace, setTrace] = useState<AgentTrace[]>([])
+  const [clauses, setClauses] = useState<PolicyClause[]>([])
+  const [similar, setSimilar] = useState<SearchHit[]>([])
+  const [query, setQuery] = useState('pre-existing damage exclusion')
+  const [scope, setScope] = useState<'case' | 'policy' | 'history'>('policy')
+  const [hits, setHits] = useState<SearchHit[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    Promise.all([
+      api<{ trace: AgentTrace[] }>(`/cases/${caseId}/agent-run`),
+      api<{ policy_clauses: PolicyClause[] }>(`/cases/${caseId}/policy-clauses`),
+      api<SearchHit[]>(`/cases/${caseId}/similar-claims`),
+    ]).then(([ag, pc, sim]) => {
+      setTrace(ag.trace || [])
+      setClauses(pc.policy_clauses || [])
+      setSimilar(sim || [])
+    }).catch((e) => setErr(e.message))
+  }, [caseId])
+
+  async function doSearch(e: FormEvent) {
+    e.preventDefault()
+    if (query.trim().length < 2) return
+    setBusy(true); setErr('')
+    try {
+      const r = await api<{ hits: SearchHit[] }>(`/cases/${caseId}/search`, { body: { query: query.trim(), scope } })
+      setHits(r.hits)
+    } catch (ex: any) { setErr(ex.message) } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="stack">
+      <div className="cols-2">
+        <Panel title="LangGraph agent pipeline (latest run)">
+          {trace.length === 0 ? <Empty>No agent run recorded yet.</Empty> : (
+            <ol className="agent-flow">
+              {trace.map((t, i) => (
+                <li key={t.agent}>
+                  <span className="agent-num">{i + 1}</span>
+                  <div className="agent-body">
+                    <div className="act-top"><b>{t.agent.replace('_', ' ')}</b><span className="muted small mono">{t.ms} ms</span></div>
+                    <div className="small muted">{t.summary}</div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="muted small">Agents are advisers only: they record <EpiBadge type="AI_INFERENCE" /> findings and cannot approve or decide.</p>
+        </Panel>
+
+        <Panel title="Retrieved policy clauses">
+          {clauses.length === 0 ? <Empty>No policy clauses retrieved yet. Load a policy wording PDF or add late evidence.</Empty> : (
+            <div className="stack-sm">
+              {clauses.map((c, i) => (
+                <div key={i} className="clause-card">
+                  <div className="clause-ref">Clause {c.clause} · {c.filename}{c.page ? ` (p. ${c.page})` : ''} · {c.topic.replace(/_/g, ' ')}</div>
+                  <p className="small">{c.text}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      <Panel title="Hybrid RAG search (vector + BM25)">
+        <form className="search-bar" onSubmit={doSearch}>
+          <select value={scope} onChange={(e) => setScope(e.target.value as 'case' | 'policy' | 'history')}>
+            <option value="policy">Policy wording</option>
+            <option value="case">Current case files</option>
+            <option value="history">Similar past claims</option>
+          </select>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search clauses, evidence, or past claims…" />
+          <button className="primary" type="submit" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
+        </form>
+        {err && <p className="error small">{err}</p>}
+        {hits !== null && (hits.length === 0 ? <Empty>No matching passages found.</Empty> : (
+          <div className="stack-sm" style={{ marginTop: 12 }}>
+            {hits.map((h, i) => (
+              <div key={i} className="hit-card">
+                <div className="act-top">
+                  <b>{h.filename || `${h.claim_id} · ${h.title}`}{h.locator?.clause ? ` · Clause ${h.locator.clause}` : ''}{h.locator?.page ? ` (p. ${h.locator.page})` : ''}</b>
+                  <span className="score">{h.score}</span>
+                </div>
+                <p className="small" style={{ margin: '4px 0' }}>{h.text}</p>
+                <div className="chips">
+                  {h.evidence_id && <span className="chip">{nameOf(h.evidence_id)}</span>}
+                  {h.outcome && <span className="chip">Outcome: {h.outcome}</span>}
+                  {(h.matched || []).map((m) => <Pill key={m} tone="info">{m}</Pill>)}
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </Panel>
+
+      <Panel title="Similar past claims (context only)">
+        {similar.length === 0 ? <Empty>No similar historical claims indexed yet.</Empty> : (
+          <div className="stack-sm">
+            {similar.map((s) => (
+              <div key={s.claim_id} className="hit-card">
+                <div className="act-top"><b>{s.claim_id} · {s.title}</b><Pill tone="muted">{s.outcome}</Pill></div>
+                <p className="small muted" style={{ margin: '4px 0 0' }}>{s.text}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </Panel>
     </div>
   )

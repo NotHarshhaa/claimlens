@@ -50,7 +50,15 @@ export default function App() {
         <div className="who">
           <div className="who-name">{user.name}</div>
           <div className="who-role">{user.role.replace('_', ' ')}</div>
-          <button className="link" onClick={() => { setToken(''); setUser(null) }}>Switch user</button>
+          <div className="quick-switch" aria-label="Quick switch demo user">
+            {DEMO_USERS.map((u) => (
+              <button key={u.id} className={`chip-btn ${user.id === u.id ? 'on' : ''}`}
+                title={`${u.name} — ${u.role}`} onClick={() => signIn(u.id).catch(() => {})}>
+                {u.name}
+              </button>
+            ))}
+          </div>
+          <button className="link" onClick={() => { setToken(''); setUser(null) }}>Sign out</button>
         </div>
         <p className="side-note">AI informs. Humans decide coverage, liability, settlement and fraud.</p>
       </aside>

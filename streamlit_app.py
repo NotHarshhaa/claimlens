@@ -32,6 +32,11 @@ st.markdown("""<style>
 #MainMenu,footer,[data-testid="stToolbar"],[data-testid="stDecoration"],.stDeployButton{display:none!important}
 header[data-testid="stHeader"]{background:transparent}
 .block-container{padding-top:1.4rem;padding-bottom:3rem;max-width:1320px}
+.stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"]{background:#F6F5F0!important;color:var(--ink)!important}
+[data-testid="stAppViewContainer"] .stMarkdown p,[data-testid="stAppViewContainer"] .stMarkdown h1,[data-testid="stAppViewContainer"] .stMarkdown h2,
+[data-testid="stAppViewContainer"] .stMarkdown h3,[data-testid="stAppViewContainer"] .stMarkdown h4,[data-testid="stAppViewContainer"] .stMarkdown h5{color:var(--ink)}
+.card,.hyp,.clause,.hit,.persona,.banner,.jstep,.demo-strip,table.mx{color:var(--ink)}
+.card b,.hyp b,.hit b,.persona b,.banner b,.demo-strip b{color:var(--ink)}
 h1,h2,h3{letter-spacing:-.01em;color:var(--ink)}
 section[data-testid="stSidebar"]{background:#0F1B2D;border-right:0}
 section[data-testid="stSidebar"] *{color:#E6EBF3}
@@ -117,10 +122,15 @@ mask-image:linear-gradient(110deg,#000 20%,transparent 70%)}
 .login p.lead{font-size:18px;color:#C9D6E6;max-width:640px;line-height:1.5;margin:0 0 26px}
 .facts{display:flex;gap:12px;flex-wrap:wrap}
 .facts span{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:6px 14px;font-size:13px;color:#E4ECF7}
-.persona{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 18px 6px;animation:up .45s ease both;min-height:236px}
+.persona{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px;animation:up .45s ease both;min-height:220px;margin-bottom:8px;box-shadow:0 2px 10px rgba(20,33,61,.04)}
 .persona .av{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:22px;color:#fff;margin-bottom:10px}
-.persona b{font-size:19px;display:block}.persona .role{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--teal);font-weight:700}
-.persona p{font-size:13.5px;color:#3A4556;margin:8px 0 10px;line-height:1.45}
+.persona b{font-size:20px;display:block;color:var(--ink)!important;line-height:1.2;margin-bottom:2px}.persona .role{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--teal);font-weight:700}
+.persona p{font-size:13.5px;color:#3A4556;margin:8px 0 0;line-height:1.45}
+[data-testid="stMain"] .stButton>button[kind="secondary"]{background:#FFFEFA!important;border:1px solid #C9C4B6!important;color:var(--ink)!important}
+[data-testid="stMain"] .stButton>button[kind="secondary"]:hover{border-color:var(--teal)!important;color:var(--teal)!important;background:#F2F9F7!important}
+[data-testid="stMain"] .stButton>button[kind="primary"]{background:var(--teal)!important;border:1px solid var(--teal)!important;color:#FFFFFF!important}
+[data-testid="stMain"] .stButton>button[kind="primary"]:hover{background:#186359!important}
+[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{color:var(--muted)!important}
 /* case hero */
 .hero{background:linear-gradient(115deg,#0F1B2D 0%,#17324A 58%,#1F7A70 140%);border-radius:20px;padding:26px 30px;color:#fff;display:flex;
 justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;margin-bottom:18px;position:relative;overflow:hidden}
@@ -144,6 +154,18 @@ border-radius:999px;padding:3px 12px;font-size:12px;margin-right:6px;color:#E4EC
 .stop.conflict .delta{background:#F8DDD6;color:#8A3222}.stop.loss .what{font-size:14px;color:var(--ink)}
 .stop .chip{margin:3px 0 0}
 .mapcap{font-size:12px;color:var(--muted);margin:-8px 0 12px}
+/* journey strip */
+.journey{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:-4px 0 16px}
+.jstep{display:flex;align-items:center;gap:7px;padding:7px 10px;border-radius:10px;border:1px solid var(--line);
+background:var(--card);color:var(--muted);font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden}
+.jstep.done{background:#DDEFEA;border-color:#B7DCD4;color:#145F55}
+.jstep.now{background:#fff;border-color:var(--teal);color:var(--ink);box-shadow:0 0 0 2px rgba(31,122,112,.14)}
+.jstep i{font-style:normal;display:inline-flex;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;
+font-size:11px;font-weight:700;background:#ECEAE3;color:var(--ink);flex-shrink:0}
+.jstep.done i{background:var(--teal);color:#fff}
+.jstep.now i{background:var(--dark);color:#7FE0D1}
+.jstep span{overflow:hidden;text-overflow:ellipsis}
+.demo-strip{background:#F2F7F6;border:1px solid #B7DCD4;border-radius:12px;padding:9px 14px;margin:2px 0 10px;font-size:13px;color:var(--ink)}
 </style>""", unsafe_allow_html=True)
 
 
@@ -242,6 +264,13 @@ with st.sidebar:
     show('<div class="brand"><i></i>ClaimLens</div><div class="tag">AI informs. Humans decide coverage, liability, settlement and fraud.</div>')
     me = st.session_state.user
     show(f'<div class="who"><b>{esc(USERS[me][0])}</b><span>{esc(USERS[me][1])}</span></div>')
+    qcols = st.columns(4, gap="small")
+    for qcol, uid in zip(qcols, PERSONAS):
+        if qcol.button(PERSONAS[uid][0], key=f"qs-{uid}", use_container_width=True,
+                       type="primary" if uid == me else "secondary", help=f"{PERSONAS[uid][0]} — {PERSONAS[uid][1]}"):
+            if uid != me:
+                sign_in(uid)
+                st.rerun()
     if st.button("Switch user", use_container_width=True):
         for k in ("token", "user", "case_id"):
             st.session_state.pop(k, None)
@@ -308,7 +337,26 @@ show(f'<div class="hero"><div><p class="eyebrow">{esc(c.get("claim_type", "").re
      f'<div class="chips">{chips}</div></div>'
      f'<div class="tiles"><div class="tile {"warn" if wd["open_contradictions"] else "ok"}"><b>{wd["open_contradictions"]}</b><span>open contradictions</span></div>'
      f'<div class="tile {"warn" if wd["open_gaps"] else "ok"}"><b>{wd["open_gaps"]}</b><span>missing evidence</span></div>'
-     f'<div class="tile"><b>{len(pending)}</b><span>awaiting approval</span></div></div></div>')
+     f'<div class="tile"><b>{len(pending)}</b><span>awaiting approval</span></div>'
+     f'<div class="tile {"ok" if case.get("decisions") else ""}"><b>{len(case.get("decisions", []))}</b><span>human decisions</span></div></div></div>')
+
+_tl_preview = api("GET", f"/cases/{cid}/timeline")
+_hs_preview = api("GET", f"/cases/{cid}/hypotheses")
+_j_steps = [
+    ("01", "Claim received", bool(c.get("claim_number"))),
+    ("02", "Evidence ingested", len(case["evidence"]) > 0),
+    ("03", "Timeline built", len(_tl_preview) > 1),
+    ("04", "Sources & policy", len(_hs_preview) > 0),
+    ("05", "Contradictions", len(case["issues"]) > 0),
+    ("06", "Hypotheses", any(h.get("assessments") for h in _hs_preview)),
+    ("07", "Human decided" if case.get("decisions") else "Actions / Decision", bool(case["actions"] or case.get("decisions"))),
+]
+_first_open = next((idx for idx, (_, _, done) in enumerate(_j_steps) if not done), -1)
+show('<div class="journey">' + "".join(
+    f'<div class="jstep {"done" if done else "now" if idx == _first_open else ""}">'
+    f'<i>{"✓" if done else num}</i><span>{esc(lbl)}</span></div>'
+    for idx, (num, lbl, done) in enumerate(_j_steps)
+) + "</div>")
 
 for a in failed:
     show(f'<div class="banner bad"><b>Needs attention:</b> {esc(a["action_type"].replace("_", " "))} failed after retries ({esc(a.get("error"))}).</div>')
@@ -320,9 +368,18 @@ tabs = st.tabs(TABS)
 # ---------- investigation ----------
 
 with tabs[0]:
-    tl = api("GET", f"/cases/{cid}/timeline")
+    tl = _tl_preview
     events = [t for t in tl if not t["label"].startswith("Policy")]
     loss = str(c.get("loss_time", ""))
+    if me != "otto":
+        have_inv = {e["filename"] for e in case["evidence"].values()}
+        rem_late = [(fn, lbl) for fn, lbl in LATE if fn not in have_inv]
+        if rem_late:
+            show('<div class="demo-strip"><b>Demo walkthrough:</b> click to arrive late evidence and watch the event map, contradictions, and hypotheses update live.</div>')
+            lcols = st.columns(len(rem_late), gap="small")
+            for lcol, (fn, lbl) in zip(lcols, rem_late):
+                if lcol.button(f"+ {lbl}", key=f"inv-late-{fn}", use_container_width=True):
+                    do("POST", f"/cases/{cid}/sample-evidence", f"{lbl} arrived. Affected checks re-ran.", json={"name": fn})
     st.markdown("#### Event map")
     if not events:
         show('<div class="empty">No dated evidence yet.</div>')
@@ -549,6 +606,14 @@ with tabs[4]:
             st.caption("You proposed this, so someone else must approve it.")
         elif me != "otto" and st.button("Approve and send", key=f"ap-{a['action_id']}", type="primary"):
             do("POST", f"/actions/{a['action_id']}/approve", "Approved and sent to the gateway.", json={})
+    st.markdown("#### Human decisions")
+    decs = case.get("decisions", [])
+    if not decs:
+        show('<div class="empty">No human decisions recorded yet. Coverage, liability, settlement and fraud decisions are human-owned.</div>')
+    for d in decs:
+        amt = f" · £{d['amount']:,.2f}" if d.get("amount") is not None else ""
+        show(f'<div class="card"><b>{esc(d["kind"].capitalize())}: {esc(d["outcome"])}</b>{esc(amt)} {epi("HUMAN_DECISION")}<br>'
+             f'<span class="muted small">by {esc(d["actor"])} · {esc(d["rationale"])}</span></div>')
     st.markdown("#### Audit trail")
     chain = api("GET", f"/cases/{cid}/audit/verify")
     show(f'<div class="banner {"ok" if chain["ok"] else "bad"}">{"🔗 Hash chain intact: no event has been altered." if chain["ok"] else "⚠️ Hash chain broken."}</div>')
