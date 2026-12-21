@@ -1,5 +1,5 @@
 """Find out which provider an API key belongs to. The key is read from an environment variable or typed
-(hidden), is only sent to that provider's model-list endpoint, and is never printed or saved.
+(hidden), is only sent to that provider's model-list endpoint, and is never saved (only its first six characters are shown).
 
 Run:  python scripts/check_key.py
 """

@@ -187,7 +187,7 @@ Evidence kinds: `photo`, `video` (mp4), `video_metadata`, `estimate`, `invoice`,
 
 `AI_MODE=mock` (the default) makes no model calls, so tests and dry runs are free.
 Not sure which provider a key belongs to? Run `python scripts/check_key.py`: it asks for the key (hidden), tries OpenAI and Anthropic,
-and prints the settings to use. The key is never printed or saved.
+and prints the settings to use. Only its first six characters are shown; it is never saved.
 
 **OpenAI instead of Claude:** set `AI_MODE=openai` and `OPENAI_API_KEY` (model `OPENAI_MODEL`, default `gpt-4.1-mini`).
 `OPENAI_BASE_URL` points it at an OpenAI-compatible gateway. The same quote check applies: a fact whose quote is not in the document is dropped.
