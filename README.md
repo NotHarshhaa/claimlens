@@ -37,11 +37,11 @@ All screens below come from the synthetic sample case, in the order of the [3-mi
 </tr>
 <tr>
 <td><img src="docs/screenshots/09-replay.png" alt="The case replayed read-only as it was before the revised estimate, with 5 contradictions"><br><b>Replay.</b> The case exactly as the system knew it at any past event.</td>
-<td><img src="docs/screenshots/11-streamlit-hypotheses.png" alt="Streamlit dashboard: three hypotheses with support labels after the expert report arrives"><br><b>Streamlit dashboard.</b> The same API in a second front end. After the expert report, pre-existing damage has strong support.</td>
+<td><img src="docs/screenshots/11-streamlit-hypotheses.png" alt="Streamlit dashboard: three hypotheses with support labels after the expert report arrives"><br><b>Streamlit dashboard.</b> A case banner, an event map and five tabs on the same API. After the expert report, pre-existing damage has strong support.</td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/01-sign-in.png" alt="Sign-in screen with four demo users: claims handler, senior adjuster, SIU investigator and auditor"><br><b>Demo users.</b> Four roles with different powers. Synthetic data only.</td>
-<td></td>
+<td><img src="docs/screenshots/13-streamlit-signin.png" alt="Streamlit dashboard sign-in: a hero panel and four persona cards"><br><b>Streamlit sign-in.</b> Pick a persona. Each role has different powers.</td>
 </tr>
 </table>
 

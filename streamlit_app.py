@@ -5,6 +5,7 @@ Run:  streamlit run streamlit_app.py        (API_URL defaults to http://localhos
 import html
 import os
 import re
+from datetime import datetime
 
 import httpx
 import streamlit as st
@@ -25,6 +26,7 @@ TABS = ["Investigation", "Hypotheses", "Evidence", "Policy and search", "Approva
 st.set_page_config(page_title="ClaimLens", page_icon="🔎", layout="wide", initial_sidebar_state="expanded")
 
 st.markdown("""<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap');
 :root{--ink:#14213D;--teal:#1F7A70;--amber:#B7791F;--red:#A8402E;--blue:#3D5A8A;--line:#DEDACE;--muted:#5A6577;--card:#FFFEFA}
 #MainMenu,footer,[data-testid="stToolbar"],[data-testid="stDecoration"],.stDeployButton{display:none!important}
 header[data-testid="stHeader"]{background:transparent}
@@ -32,7 +34,10 @@ header[data-testid="stHeader"]{background:transparent}
 h1,h2,h3{letter-spacing:-.01em;color:var(--ink)}
 section[data-testid="stSidebar"]{background:#0F1B2D;border-right:0}
 section[data-testid="stSidebar"] *{color:#E6EBF3}
-section[data-testid="stSidebar"] [data-baseweb="select"] *{color:#14213D!important;-webkit-text-fill-color:#14213D!important;opacity:1!important}
+section[data-testid="stSidebar"] [data-baseweb="select"] div,section[data-testid="stSidebar"] [data-baseweb="select"] input,
+section[data-testid="stSidebar"] [data-baseweb="select"] span{background-color:#1B2A41!important;color:#E6EBF3!important;
+-webkit-text-fill-color:#E6EBF3!important;opacity:1!important}
+section[data-testid="stSidebar"] [data-baseweb="select"] svg{fill:#9FB0C7!important}
 section[data-testid="stSidebar"] label p{color:#9FB0C7!important;font-size:12px}
 section[data-testid="stSidebar"] .stButton>button{background:#1B2A41;border:1px solid #2B3C58;color:#E6EBF3}
 section[data-testid="stSidebar"] .stButton>button:hover{border-color:#5FD3C4;color:#5FD3C4}
@@ -91,6 +96,53 @@ table.mx .sup{background:#E4F2EE}table.mx .wk{background:#F9E6D0}
 .stButton>button[kind="primary"]{background:var(--teal);border-color:var(--teal)}
 [data-testid="stExpander"]{background:var(--card);border-radius:10px}
 .empty{color:var(--muted);font-size:14px;padding:6px 0}
+
+html,body,.stApp,.stMarkdown,.stMarkdown p,.stButton button,.stTabs button,label,input,textarea,[data-testid="stCaptionContainer"]{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+[data-testid="stIconMaterial"],.material-symbols-rounded,.material-icons{font-family:"Material Symbols Rounded","Material Icons"!important}
+h1,h2,h3,h4,.brand,.case-title,.login h1,.persona b{font-family:"Space Grotesk","Segoe UI",system-ui,sans-serif}
+@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes drift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(168,64,46,.5)}70%{box-shadow:0 0 0 9px rgba(168,64,46,0)}100%{box-shadow:0 0 0 0 rgba(168,64,46,0)}}
+.card,.hyp,.clause,.hit{animation:up .35s ease both;transition:box-shadow .2s,transform .2s}
+.card:hover,.hyp:hover,.hit:hover{box-shadow:0 10px 28px rgba(20,33,61,.09);transform:translateY(-2px)}
+/* sign-in */
+.login{background:linear-gradient(120deg,#0F1B2D,#17324A,#1F7A70,#17324A,#0F1B2D);background-size:300% 300%;animation:drift 16s ease infinite;
+border-radius:22px;padding:54px 56px 44px;color:#fff;position:relative;overflow:hidden;margin-bottom:22px}
+.login:before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.09) 1px,transparent 1px);background-size:22px 22px;
+mask-image:linear-gradient(110deg,#000 20%,transparent 70%)}
+.login>*{position:relative}.login .eyebrow{color:#7FE0D1}
+.login h1{font-size:54px;line-height:1.04;margin:10px 0 14px;color:#fff;max-width:980px}
+.login h1 em{font-style:normal;background:linear-gradient(90deg,#7FE0D1,#F1B65B);-webkit-background-clip:text;background-clip:text;color:transparent}
+.login p.lead{font-size:18px;color:#C9D6E6;max-width:640px;line-height:1.5;margin:0 0 26px}
+.facts{display:flex;gap:12px;flex-wrap:wrap}
+.facts span{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:6px 14px;font-size:13px;color:#E4ECF7}
+.persona{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 18px 6px;animation:up .45s ease both;min-height:236px}
+.persona .av{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:22px;color:#fff;margin-bottom:10px}
+.persona b{font-size:19px;display:block}.persona .role{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--teal);font-weight:700}
+.persona p{font-size:13.5px;color:#3A4556;margin:8px 0 10px;line-height:1.45}
+/* case hero */
+.hero{background:linear-gradient(115deg,#0F1B2D 0%,#17324A 58%,#1F7A70 140%);border-radius:20px;padding:26px 30px;color:#fff;display:flex;
+justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;margin-bottom:18px;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-60px;top:-80px;width:300px;height:300px;border-radius:50%;border:38px solid rgba(127,224,209,.08)}
+.hero .eyebrow{color:#7FE0D1}.hero .case-title{color:#fff;font-size:44px}.hero .meta{color:#B9C8DC;font-size:14px;margin-top:4px}
+.hero .chips{margin-top:10px}.hero .chips span{display:inline-block;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);
+border-radius:999px;padding:3px 12px;font-size:12px;margin-right:6px;color:#E4ECF7}
+.hero .tiles{position:relative;z-index:1}
+.hero .tile{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(6px)}
+.hero .tile.warn b{color:#F7C66F}.hero .tile.ok b{color:#8BE3B2}
+/* event map */
+.metro{display:flex;overflow-x:auto;padding:6px 4px 14px;margin:2px 0 18px;position:relative}
+.stop{min-width:136px;flex:1;position:relative;padding-top:34px;text-align:center}
+.stop:before{content:"";position:absolute;top:13px;left:0;right:0;height:4px;background:#D5D1C4}
+.stop:first-child:before{left:50%}.stop:last-child:before{right:50%}
+.stop .dot{position:absolute;top:6px;left:calc(50% - 9px);width:18px;height:18px;border-radius:50%;background:var(--teal);border:4px solid #F6F5F0;z-index:1}
+.stop.conflict .dot{background:var(--red);animation:pulse 2s infinite}.stop.loss .dot{background:#14213D;width:26px;height:26px;top:2px;left:calc(50% - 13px);border-color:#7FE0D1}
+.stop.stale{opacity:.5}
+.stop time{font-size:11.5px;color:var(--muted);display:block}.stop .what{font-weight:600;font-size:13px;line-height:1.25;padding:0 6px}
+.stop .delta{display:inline-block;margin-top:4px;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;background:#E4F2EE;color:#145F55}
+.stop.conflict .delta{background:#F8DDD6;color:#8A3222}.stop.loss .what{font-size:14px;color:var(--ink)}
+.stop .chip{margin:3px 0 0}
+.mapcap{font-size:12px;color:var(--muted);margin:-8px 0 12px}
 </style>""", unsafe_allow_html=True)
 
 
@@ -149,14 +201,33 @@ def do(method: str, path: str, ok: str, **kw) -> None:
 
 # ---------- sign in and sidebar ----------
 
+PERSONAS = {
+    "ada": ("Ada", "Claims handler", "#1F7A70", "Investigates claims, proposes actions and records decisions up to £10,000."),
+    "sam": ("Sam", "Senior adjuster", "#3D5A8A", "Approves higher-tier actions, decides up to £50,000 and runs the failure drill."),
+    "sia": ("Sia", "SIU investigator", "#A8402E", "The only role that can record a fraud decision. Reviews referrals."),
+    "otto": ("Otto", "Auditor", "#B7791F", "Read-only. Replays the case and verifies the hash chain."),
+}
+if "token" not in st.session_state:
+    show("<style>section[data-testid='stSidebar'],[data-testid='collapsedControl']{display:none}</style>")
+    show('<div class="login"><p class="eyebrow">ClaimLens · multimodal claims investigation</p>'
+         '<h1>Every claim has a story. <em>Keep it honest.</em></h1>'
+         '<p class="lead">Photos, PDFs, video and statements become one case that remembers what it knew, shows what conflicts, '
+         'and proposes the next step. AI informs. People decide.</p>'
+         '<div class="facts"><span>Contradictions surfaced</span><span>Competing hypotheses</span><span>Policy clauses with citations</span>'
+         '<span>Hash-chained audit</span><span>Humans own every decision</span></div></div>')
+    st.markdown("##### Choose who you are for this demo")
+    for col, (uid, (name, role, color, blurb)) in zip(st.columns(4, gap="medium"), PERSONAS.items()):
+        with col:
+            show(f'<div class="persona"><div class="av" style="background:{color}">{name[0]}</div><b>{name}</b>'
+                 f'<span class="role">{role}</span><p>{blurb}</p></div>')
+            if st.button(f"Continue as {name}", key=f"login-{uid}", use_container_width=True, type="primary" if uid == "ada" else "secondary"):
+                sign_in(uid)
+                st.rerun()
+    st.caption("Synthetic data only. Sign-in here is a demo stand-in for your company's single sign-on.")
+    st.stop()
+
 with st.sidebar:
     show('<div class="brand"><i></i>ClaimLens</div><div class="tag">AI informs. Humans decide coverage, liability, settlement and fraud.</div>')
-    if "token" not in st.session_state:
-        who = st.selectbox("Sign in as", list(USERS), format_func=lambda u: f"{USERS[u][0]} · {USERS[u][1]}")
-        if st.button("Sign in", type="primary", use_container_width=True):
-            sign_in(who)
-            st.rerun()
-        st.stop()
     me = st.session_state.user
     show(f'<div class="who"><b>{esc(USERS[me][0])}</b><span>{esc(USERS[me][1])}</span></div>')
     if st.button("Switch user", use_container_width=True):
@@ -218,15 +289,14 @@ c = case["case"]
 wd = case["what_we_dont_know"]
 pending = [a for a in case["actions"].values() if a["status"] == "pending_approval"]
 failed = [a for a in case["actions"].values() if a["status"] == "failed"]
-head, tiles = st.columns([5, 4])
-with head:
-    show(f'<p class="eyebrow">{esc(c.get("claim_type", "").replace("_", " "))} · policy {esc(c.get("policy_number"))}</p>'
-         f'<div class="case-title">{esc(c.get("claim_number"))}</div>'
-         f'<span class="muted">Loss reported {esc(str(c.get("loss_time", "")).replace("T", " ")[:16])} · {esc(c.get("loss_location"))}</span>')
-with tiles:
-    show(f'<div class="tiles"><div class="tile {"warn" if wd["open_contradictions"] else "ok"}"><b>{wd["open_contradictions"]}</b><span>open contradictions</span></div>'
-         f'<div class="tile {"warn" if wd["open_gaps"] else "ok"}"><b>{wd["open_gaps"]}</b><span>missing evidence</span></div>'
-         f'<div class="tile"><b>{len(pending)}</b><span>awaiting approval</span></div></div>')
+chips = "".join(f"<span>{esc(x)}</span>" for x in (f"{len(case['evidence'])} files", f"{len(case['facts'])} facts read", f"SLA {c.get('sla_days', '—')} days"))
+show(f'<div class="hero"><div><p class="eyebrow">{esc(c.get("claim_type", "").replace("_", " "))} · policy {esc(c.get("policy_number"))}</p>'
+     f'<div class="case-title">{esc(c.get("claim_number"))}</div>'
+     f'<div class="meta">Loss reported {esc(str(c.get("loss_time", "")).replace("T", " ")[:16])} · {esc(c.get("loss_location"))}</div>'
+     f'<div class="chips">{chips}</div></div>'
+     f'<div class="tiles"><div class="tile {"warn" if wd["open_contradictions"] else "ok"}"><b>{wd["open_contradictions"]}</b><span>open contradictions</span></div>'
+     f'<div class="tile {"warn" if wd["open_gaps"] else "ok"}"><b>{wd["open_gaps"]}</b><span>missing evidence</span></div>'
+     f'<div class="tile"><b>{len(pending)}</b><span>awaiting approval</span></div></div></div>')
 
 for a in failed:
     show(f'<div class="banner bad"><b>Needs attention:</b> {esc(a["action_type"].replace("_", " "))} failed after retries ({esc(a.get("error"))}).</div>')
@@ -238,22 +308,33 @@ tabs = st.tabs(TABS)
 # ---------- investigation ----------
 
 with tabs[0]:
+    tl = api("GET", f"/cases/{cid}/timeline")
+    events = [t for t in tl if not t["label"].startswith("Policy")]
+    loss = str(c.get("loss_time", ""))
+    st.markdown("#### Event map")
+    if not events:
+        show('<div class="empty">No dated evidence yet.</div>')
+    stops = ""
+    for t in events:
+        is_loss = t["label"] == "Reported loss"
+        src = "" if t["source"] == "fnol" else chip(nm(t["source"]))
+        delta = ""
+        try:
+            if not is_loss and loss and "T" in str(t["time"]) and not str(t["time"]).endswith("T00:00:00"):
+                mins = int((datetime.fromisoformat(str(t["time"])) - datetime.fromisoformat(loss)).total_seconds() / 60)
+                sign = "+" if mins >= 0 else "−"
+                m = abs(mins)
+                delta = f'<span class="delta">{sign}{m // 1440}d {m % 1440 // 60}h</span>' if m >= 1440 else (
+                    f'<span class="delta">{sign}{m // 60}h {m % 60}m</span>' if m >= 60 else f'<span class="delta">{sign}{m} min</span>')
+        except ValueError:
+            pass
+        cls = "loss" if is_loss else "conflict" if t.get("conflict") else "stale" if t["status"] != "current" else ""
+        stops += (f'<div class="stop {cls}"><i class="dot"></i><time>{esc(str(t["time"]).replace("T", " ")[:16])}</time>'
+                  f'<div class="what">{esc("REPORTED LOSS" if is_loss else t["label"])}</div>{src}<br>{delta}</div>')
+    show(f'<div class="metro">{stops}</div>')
+    show('<div class="mapcap">Stops are in time order, not to scale. The badge shows how far each is from the reported loss. Red means it conflicts with the claim.</div>')
     left, right = st.columns([7, 5], gap="large")
     with left:
-        st.markdown("#### Timeline")
-        tl = api("GET", f"/cases/{cid}/timeline")
-        if not tl:
-            show('<div class="empty">No dated evidence yet.</div>')
-        rows = ""
-        for t in tl:
-            src = "" if t["source"] == "fnol" else chip(nm(t["source"]))
-            rows += (f'<div class="row {"conflict" if t.get("conflict") else ""} {"stale" if t["status"] != "current" else ""}">'
-                     f'<time>{esc(str(t["time"]).replace("T", " ")[:16])}</time><span class="lbl">{esc(t["label"])}</span> {src}<br>'
-                     f'{epi(t["epistemic_type"])}'
-                     + ('<span class="conf">Before the reported loss: conflicts with the claim</span>' if t.get("conflict") else "")
-                     + ("" if t["status"] == "current" else pill(t["status"], "muted")) + "</div>")
-        show(f'<div class="tl">{rows}</div>')
-
         st.markdown("#### Next best actions")
         ranked = api("GET", f"/cases/{cid}/next-actions")
         if not ranked:
