@@ -19,7 +19,7 @@ The numbers you will see on screen are written in **bold**.
    Background jobs run inside the API process when you use SQLite, so you need nothing else.
 2. Open http://localhost:8000 in a browser window at about 1440 px wide. Zoom to 90% if the projector is small.
 3. Run the whole script once. Then stop the server, delete the database again and restart, so the live run starts clean.
-4. Keep `AI_MODE=mock` (the default) for the demo. It is free, instant and gives the same result every time.
+4. Keep `AI_MODE=mock` (the default) for a free, instant offline demo — or set `AI_MODE=openai`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`, `OPENAI_MODEL=gemini-2.5-flash`, `EMBEDDINGS=openai`, `OPENAI_EMBED_MODEL=gemini-embedding-001`, and `OPENAI_API_KEY` in `.env` for live **Gemini** extraction and semantic RAG vectors.
 
 ## The script
 
@@ -35,7 +35,8 @@ The numbers you will see on screen are written in **bold**.
 **Click:** the **Ada** tile (claims handler) → **Load sample case**.
 
 Point at:
-- The counters at the top: **5 open contradictions**.
+- The **7-step journey bar** right under the header (`01 Claim received` → `07 Actions / Decision`), showing live progress.
+- The KPI counters at the top: **5 contradictions** (red), **missing evidence** (amber), **awaiting approval**, and **human decisions**.
 - The timeline: **photo_3** and **photo_4** are red, dated **1 Mar 2026**. The loss was reported on **3 Mar, 18:40**.
   > "Two photos were taken two days before the accident."
 - "What we don't know" on the right:
@@ -62,29 +63,32 @@ The toast reads **"allowed automatically by policy and sent."** The Actions pane
 
 ### 1:10 to 1:40: late evidence changes the picture
 
-**Click:** **Evidence** tab → **Dashcam footage arrives** → **Investigation** tab.
+**Click:** **`+ Dashcam metadata`** right in the **Demo walkthrough** strip on **`1. Overview`** (no need to switch tabs!).
 
 > "The dashcam was recorded at **18:39**, a minute before the reported loss, at the same place.
 > It supports the claimant's time. The two early photos are still flagged:
 > that's for a person to judge, not the system."
 
-**Click:** **Police report arrives**, then **Expert report arrives**.
+**Click:** **`+ Police report`**, then **`+ Expert report`**.
 
 > "The police report says **4 March**, the claim says 3 March, so a new high-severity contradiction appears. The invoice's
 > registration doesn't match the policy, and the expert finds the front bumper damage **pre-dates the loss**. Pre-existing damage
 > is now the best-supported hypothesis. Each of those is a rule's finding, with the file and line it came from."
 
-**Optional (Streamlit, port 8501):** **Policy and search** screen.
+**Click:** **`4. Policy & AI`** tab (right inside the React app — no need to switch apps).
 
-> "The policy agent has already pulled the clause that bears on each finding: **2.1** for pre-existing damage,
-> **2.3** for the wrong vehicle. Ask it a question in plain words and each passage names its file, page and clause."
+> "Here's the **6-node LangGraph agent pipeline** (`evidence → contradiction → gap → hypotheses → policy → next_action`) running
+> in a single pass. The policy agent pulled Clause **2.1** for pre-existing damage and **2.3** for the wrong vehicle.
+> Search `'pre-existing damage exclusion'` under **Policy wording** to see hybrid RAG (vector + BM25) cite the exact file, page, and clause."
 
-**Click:** **Evidence** tab → **Revised estimate arrives** → **Investigation** tab.
+**Optional (Streamlit, port 8501):** open **Policy and search** → **Knowledge index (RAG)** to show the stored ChromaDB chunks and vector dimensions (`3072`-d with `gemini-embedding-001`, or `384`-d with local hashing).
+
+**Click:** **`+ Revised estimate`** from the Demo walkthrough strip (or **`2. Evidence`** tab).
 
 > "The repairer's corrected estimate replaces the first one. The checks run again on their own:
 > contradictions drop from **5 to 3**. The old estimate is still there, greyed out as superseded."
 
-**Click:** **Hypotheses** tab.
+**Click:** **`3. Hypotheses`** tab.
 
 > "We keep three explanations open side by side: as reported, pre-existing damage, and an overstated repair.
 > Each cell cites the evidence for or against it. The corrected estimate just moved **H3 to Contradicted**,
@@ -93,7 +97,7 @@ The toast reads **"allowed automatically by policy and sent."** The Actions pane
 
 ### 1:40 to 2:00: humans decide, within their authority
 
-**Click:** **Decisions** tab. Choose **Liability**, type outcome `accept 100% liability`, amount `20000`,
+**Click:** **`5. Decisions`** tab. Choose **Liability**, type outcome `accept 100% liability`, amount `20000`,
 add a rationale and press **Record decision**.
 
 The red toast reads **"amount 20000.0 is over this role's authority (10000)"**.
@@ -102,7 +106,7 @@ The red toast reads **"amount 20000.0 is over this role's authority (10000)"**.
 
 ### 2:00 to 2:35: a partner fails, nothing happens twice
 
-**Click:** **Switch user** → **Sam** (senior adjuster) → **Operations**.
+**Click:** **`Sam`** in the **sidebar quick persona switcher** (no sign-out needed!) → **Operations**.
 Set **Analysis service**, fail the next **3**, **Does the work, then the response is lost** → **Arm failure**.
 
 **Click:** **Cases** → the case → **Propose** on **Run analysis (weather_lookup)**.
@@ -122,12 +126,12 @@ While you're Sam, you can record the same £20,000 liability decision. It's acce
 
 ### 2:35 to 3:00: audit and replay
 
-**Click:** the case → **Audit** tab → **Verify hash chain**. It reads **Chain intact**.
+**Click:** the case → **`6. Audit`** tab → **Verify hash chain**. It reads **Chain intact**.
 
 **Click:** the **Human decision** filter: only the people's decisions remain.
 
 **Click:** **All**, find the `estimate_v2.json` row, press **View as of here** on the row just above it,
-then the **Investigation** tab.
+then the **`1. Overview`** tab.
 
 > "This is exactly what the system knew before the revised estimate arrived: **5 contradictions**, read-only.
 > When someone asks 'why did you do that?', this is the answer."
@@ -149,8 +153,7 @@ Close:
 ## Likely questions
 
 - **Is the AI making decisions?** No. The decisions endpoint refuses automation, and payment release needs a recorded human settlement decision.
-- **Where does Claude come in?** It reads free-text statements, such as witness accounts, with a small low-cost model.
-  Every fact must quote the text it came from, or it's dropped. Rules handle dates, maths and GPS without a model. The demo uses mock mode.
+- **Where does the AI model (Gemini / Claude / OpenAI) come in?** One API key powers both free-text extraction (witness statements → structured facts, with exact quote verification) and semantic embeddings in ChromaDB (`gemini-embedding-001` or `text-embedding-3-small`). Rules handle dates, maths, and GPS deterministically without a model call.
 - **What stops duplicate requests?** A semantic key per request plus an idempotency key per action.
   Partners store the key, so retries and resumes can't repeat work.
 - **Is the audit tamper-evident?** Each event includes the hash of the one before it. **Verify hash chain** recomputes them.

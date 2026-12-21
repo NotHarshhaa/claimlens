@@ -43,6 +43,9 @@ All screens below come from the synthetic sample case, in the order of the [3-mi
 <td><img src="docs/screenshots/01-sign-in.png" alt="Sign-in screen with four demo users: claims handler, senior adjuster, SIU investigator and auditor"><br><b>Demo users.</b> Four roles with different powers. Synthetic data only.</td>
 <td><img src="docs/screenshots/13-streamlit-signin.png" alt="Streamlit dashboard sign-in: a hero panel and four persona cards"><br><b>Streamlit sign-in.</b> Pick a persona. Each role has different powers.</td>
 </tr>
+<tr>
+<td colspan="2"><img src="docs/screenshots/14-policy-ai.png" alt="React Policy & AI tab showing the 6-step LangGraph agent pipeline and hybrid RAG search returning Clause 2.1"><br><b>Policy & AI (React).</b> 6-node LangGraph agent trace, cited policy clauses, and hybrid RAG search powered by Gemini embeddings (`gemini-embedding-001`) + BM25.</td>
+</tr>
 </table>
 
 ## Run it
@@ -130,10 +133,17 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
 
 - **Policy agent.** For each finding it asks the retrieval layer for the clause that bears on it (for example, pre-existing
   damage returns clause 2.1) and records the file, page and clause. The wording is never paraphrased into a ruling.
+- **UI walkthrough.** Both dashboards now include a **1-click persona switcher** (`Ada / Sam / Sia / Otto`), a **7-step journey bar**
+  (`01 Claim received` → `07 Actions / Decision`), and inline **late-evidence demo buttons**. The React UI (`:8000`) also includes the
+  **`4. Policy & AI`** tab (6-node LangGraph trace, cited policy clauses, hybrid RAG search, and similar past claims).
+- **Gemini via OpenAI-compatible gateway.** Set `AI_MODE=openai`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`,
+  `OPENAI_API_KEY=<your-gemini-key>`, `OPENAI_MODEL=gemini-2.5-flash`, `EMBEDDINGS=openai`, and `OPENAI_EMBED_MODEL=gemini-embedding-001`
+  (now forwarded by `docker-compose.yml` and compatible with responses that omit item `index`).
 - **Search.** `POST /cases/{id}/search` with scope `case`, `policy` or `history`. Superseded and duplicate files are never cited as current,
   and a case's search never returns another case's text. `GET /cases/{id}/similar-claims` returns past synthetic claims as context only.
 - **Agents are advisers.** They write findings as `AI_INFERENCE` events (`agents.ran`). They cannot send, approve or decide;
   actions still go through the gateway. With PostgreSQL, LangGraph checkpoints each run to the same database.
+  Use `app.agents.prune_checkpoints(older_than_days=30)` to prune old checkpoint rows.
 - **Embeddings.** The default is a local hashing model: it runs offline with no key, and it finds shared wording rather than paraphrases.
   Set `EMBEDDINGS=openai` (with `OPENAI_API_KEY`; model `OPENAI_EMBED_MODEL`, default `text-embedding-3-small`) for real semantic vectors.
   Each embedding kind has its own ChromaDB collection, so switching never mixes vectors. After switching, press **Rebuild index**.
@@ -217,12 +227,18 @@ AI_MODE=claude ANTHROPIC_API_KEY=... uvicorn app.main:app
 Then press **Load sample case**. `tests/test_claude_mode.py` checks the Claude path offline: the exact request sent,
 quote verification, value mapping, caching and refusals, using a fake HTTP transport and no key.
 
+## Production hardening
+
+- **Event-sequence concurrency** (`app/events.py`): `append_event` locks the parent `Case` row with `FOR UPDATE` on PostgreSQL to prevent concurrent `seq` races.
+- **Fast action lookup** (`app/models.py`, `app/services.py`): `ActionIndex` maps `action_id → case_id` directly instead of scanning `action.proposed` events.
+- **Single-pass LangGraph evaluation** (`app/agents.py`): `policy_agent` runs after `contradiction`, `gap`, and `hypotheses`, reusing upstream state instead of recomputing rules twice.
+- **Security guard** (`app/config.py`, `app/auth.py`): setting `APP_ENV=production` refuses the default dev `JWT_SECRET` and disables the passwordless `/auth/token` demo endpoint unless `ALLOW_DEMO_AUTH=true`.
+- **AI timeouts & observability** (`app/ai.py`, `app/main.py`): configurable `AI_TIMEOUT_S` (default `60s`) with retries, plus `X-Request-ID` propagation and structured JSON request logs.
+
 ## Not built yet
 
-- Claude-drafted hypotheses and case summaries (hypotheses today come from per-claim-type templates and rules).
-- Claude vision damage tagging. For now, `photo_damage_tags` is supplied as JSON by an assessor.
+- Claude/Gemini-drafted hypotheses and case summaries (hypotheses today come from per-claim-type templates and rules).
+- Vision damage tagging. For now, `photo_damage_tags` is supplied as JSON by an assessor.
 - Scanned PDFs and OCR (the PDFs here have a text layer), and speech-to-text for video audio.
-- A cross-encoder reranker. The default local embeddings find shared wording, not paraphrases; `EMBEDDINGS=openai` gives semantic vectors but has only been tested against a fake server.
-- LangGraph checkpoints are written on every run and never pruned. Add a retention job before a real deployment.
+- A cross-encoder reranker. The default local embeddings find shared wording, not paraphrases; `EMBEDDINGS=openai` works with both OpenAI (`text-embedding-3-small`) and Gemini (`gemini-embedding-001`).
 - Message Batches pre-processing for the synthetic dataset.
-- The Claude extraction path is tested offline against a fake transport, but hasn't yet been run against the live API.
