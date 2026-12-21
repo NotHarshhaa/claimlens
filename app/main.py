@@ -23,6 +23,9 @@ from .projection import open_issues
 
 logging.basicConfig(level=logging.INFO)
 
+# Bumped when the API gains endpoints the dashboard needs, so a stale server can be told apart from a bug.
+API_LEVEL = 3
+
 
 @asynccontextmanager
 async def lifespan(_app):
@@ -65,7 +68,7 @@ def token(body: TokenIn):
 @app.get("/health")
 def health(s: Session = Depends(get_session)):
     s.execute(select(1))
-    return {"ok": True}
+    return {"ok": True, "api_level": API_LEVEL}
 
 
 @app.get("/metrics", response_class=PlainTextResponse)

@@ -11,6 +11,7 @@ import httpx
 import streamlit as st
 
 API_URL = os.getenv("API_URL", "http://localhost:8000")
+NEEDS_API_LEVEL = 3  # the dashboard uses endpoints added up to this level
 USERS = {"ada": ("Ada", "Claims handler"), "sam": ("Sam", "Senior adjuster"), "sia": ("Sia", "SIU investigator"),
          "otto": ("Otto", "Auditor, read-only")}
 LEVEL = {"strong_support": ("Strong support", "ok"), "some_support": ("Some support", "info"),
@@ -224,6 +225,17 @@ if "token" not in st.session_state:
                 sign_in(uid)
                 st.rerun()
     st.caption("Synthetic data only. Sign-in here is a demo stand-in for your company's single sign-on.")
+    st.stop()
+
+try:
+    level = api("GET", "/health").get("api_level", 0)
+except Exception as e:  # noqa: BLE001
+    show(f'<div class="banner bad"><b>The dashboard cannot reach the API at {esc(API_URL)}.</b> Start it in another window with '
+         f'<code>python -m uvicorn app.main:app</code>.<br><span class="small">{esc(type(e).__name__)}: {esc(str(e)[:160])}</span></div>')
+    st.stop()
+if level < NEEDS_API_LEVEL:
+    show('<div class="banner bad"><b>The API is running older code than this dashboard.</b> Stop it (press Ctrl+C in its window) and start it again '
+         'with <code>python -m uvicorn app.main:app</code>, then reload this page.</div>')
     st.stop()
 
 with st.sidebar:

@@ -39,3 +39,20 @@ def test_auditor_is_read_only(client):
     at = _app(client, "otto").run()
     assert not at.exception
     assert not [b for b in at.sidebar.button if "Load sample case" in b.label]
+
+
+def test_stale_api_is_reported_not_crashed(client):
+    """A dashboard talking to an API from before its endpoints existed says so, instead of a 404 traceback."""
+    class OldApi:
+        def request(self, method, path, **kw):
+            class R:
+                status_code, headers = 200, {"content-type": "application/json"}
+                json = staticmethod(lambda: {"ok": True})  # an old /health: no api_level
+            return R()
+
+    at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "streamlit_app.py"), default_timeout=60)
+    at.session_state["_client"] = OldApi()
+    at.session_state["token"], at.session_state["user"] = "x", "ada"
+    at.run()
+    assert not at.exception
+    assert "running older code than this dashboard" in " ".join(m.value for m in at.markdown)
