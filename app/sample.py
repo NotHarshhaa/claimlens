@@ -20,11 +20,13 @@ def _deg(v: float):
 
 
 PHOTOS = Path(__file__).with_name("sample_photos")
+MY_PHOTOS = Path(__file__).parent.parent / "data" / "photos"  # photo_1..4.jpg used in place of the drawings
 
 
 def photo(name: str, taken: str, gps=LOSS_GPS, software: str | None = None) -> None:
-    """A drawn picture of the insured car, stamped with camera metadata. Replace the files in sample_photos to change it."""
-    im = Image.open(PHOTOS / name).convert("RGB")
+    """A picture of the insured car, stamped with camera metadata: from data/photos if it is there, else the drawing."""
+    mine = MY_PHOTOS / name
+    im = Image.open(mine if mine.exists() else PHOTOS / name).convert("RGB")
     exif = Image.Exif()
     exif.get_ifd(0x8769)[36867] = taken.replace("-", ":").replace("T", " ")
     if software:
@@ -105,7 +107,7 @@ POLICE_REPORT = [
     "",
     "Narrative:",
     "Officers attended after a report of a collision at the junction. A white van had struck the rear of a",
-    "stationary blue car. No injuries. Both drivers exchanged details. The road surface was wet.",
+    "stationary car. No injuries. Both drivers exchanged details. The road surface was wet.",
 ]
 INVOICE = [
     "Invoice number: INV-4471",
@@ -167,7 +169,7 @@ def generate(out: Path | None = None) -> Path:
     write("policy.json", {"policy_number": "POL-778812", "vehicle_registration": "AB12 CDE", "start": "2025-06-01T00:00:00",
                           "end": "2026-05-31T23:59:59", "cover": "comprehensive", "excess": 250})
     write("witness_1.txt", "I was waiting to cross at about 18:40. The road was dry and the van "
-                           "went straight into the back of the blue car. It was a rear impact.")
+                           "went straight into the back of the car in front. It was a rear impact.")
     write("witness_2.txt", "It had been raining all evening. I heard a bang around 18:45 and saw the van "
                            "stopped behind the car.")
     pdf("policy_wording.pdf", "Motor policy wording (extract)", POLICY_WORDING)

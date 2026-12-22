@@ -1,9 +1,11 @@
 __pycache__/
 .venv/
 *.db
-data/
+data/*
+!data/photos/
 .env
 .pytest_cache/
 web/node_modules/
 web/dist/
 *.tsbuildinfo
+new_photos/

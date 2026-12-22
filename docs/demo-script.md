@@ -212,7 +212,8 @@ Close:
 - **How is it multimodal?** Gemini looks at the pixels of every photo (`ai.read_photo`), and the investigator can look again with its own question.
   Its readings are marked as inferences. They are compared with the bill, the camera date and the witness statements. Video gives file details only.
 - **Does the agent just repeat your rules?** No. It is never told what the rules found, so its report is an independent second look.
-- **Are the photos real?** No. They are drawn pictures of a made-up car, stamped with camera dates. The AI reads them the way it would read a photo.
+- **Are the photos real?** They are photos from the internet, in `data/photos/`. Without that folder the sample case uses drawn pictures of a made-up car. Say: "They are real car damage photos standing in for one claim, and we set the camera dates
+  for the story. The AI reads the damage from the pixels." Do not say they show one real car or a real claim.
 - **Can a document trick the AI?** It could mislead what the AI says, so nothing depends on that. Quotes must be found in the source, words that make a
   judgement are refused, and there is no tool to send, approve, decide or pay. The security check runs exactly this attack.
 - **Is the AI making decisions?** No. The decisions endpoint refuses automation, and payment release needs a recorded human settlement decision.
