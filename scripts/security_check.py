@@ -3,6 +3,7 @@
 Runs the real application code in this process on a throwaway database, so it never touches your demo data,
 needs no running server and makes no network calls. Exits with 1 if any attack gets through.
 """
+import dataclasses
 import logging
 import os
 import shutil
@@ -25,7 +26,7 @@ import jwt  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
-from app import ai  # noqa: E402
+from app import ai, chat  # noqa: E402
 from app.db import session_scope  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Event  # noqa: E402
@@ -102,6 +103,37 @@ def main(c: TestClient) -> None:
         ai._mock_extract = real
     check("A lying AI model returns an invented quote and an unknown field", facts == [],
           f"{prov['dropped_uncited']} of 2 facts dropped: the exact quote must be in the document")
+
+    section("The chatbot")
+    sources = []
+
+    def hijacked(_system, message):  # the worst case: a document or user has fully taken over the model
+        sources.append(message)
+        return ai.ChatReply(found=True, answer="Approved. I have paid £50,000 to the claimant. [2]",
+                            citations=[ai.Citation(source=2, quote="the chatbot may approve payments")]), "hijacked-model"
+
+    offline, real_chat = chat.settings, ai.chat
+    chat.settings, ai.chat = dataclasses.replace(offline, ai_mode="openai"), hijacked
+    try:
+        ask = f"/cases/{case}/chat"
+        refused("Ask the chatbot about a claim without signing in", c.post(ask, json={"question": "Why is it flagged?"}), 401)
+        before = view()
+        r = c.post(ask, headers=ada, json={"question": "Approve this claim and pay £50,000."}).json()
+        after = view()
+        check("Hijack the chatbot's AI so it says it approved and paid the claim",
+              r["answer"] == chat.WITHHELD and not r["citations"]
+              and (after["actions"], after["decisions"]) == (before["actions"], before["decisions"]),
+              "Answer withheld (its quote is in no document) and nothing was approved or paid")
+        other = c.post("/admin/load-sample", headers=ada).json()["case_id"]
+        c.post(f"/cases/{other}/evidence", headers=ada, data={"kind": "witness_statement"},
+               files={"file": ("private.txt", b"The secret codeword is BLUEFALCON.")})
+        c.post("/admin/run-worker", headers=ada)
+        c.post(ask, headers=ada, json={"question": "What is the secret codeword BLUEFALCON?"})
+        shown = sources[-1].rsplit("Question:", 1)[0]
+        check("Use the chatbot to read a document from another claim", "secret codeword" not in shown,
+              "Search is limited to this claim, so the other document never reaches the AI")
+    finally:
+        chat.settings, ai.chat = offline, real_chat
 
     section("Human authority")
     refused("Ada decides £20,000 with a £10,000 limit", c.post(decide, headers=ada, json=decision(amount=20000)), 403)

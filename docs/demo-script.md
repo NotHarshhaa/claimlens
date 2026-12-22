@@ -11,7 +11,10 @@ The numbers you will see on screen are written in **bold**.
 .\start.cmd --prepare
 ```
 
-**At the venue** (no Docker or internet needed):
+Then start it with the venue's kind of connection and run the whole script once. This also saves the AI results for the sample files,
+so they load quickly on stage.
+
+**At the venue** (no Docker needed; internet only for the AI chat):
 
 1. Start the demo. It opens the browser, and each start gets a clean database, so the claim number is `CLM-2026-0142` with no suffix.
 
@@ -23,7 +26,7 @@ The numbers you will see on screen are written in **bold**.
 2. Make the browser window about 1440 px wide. Zoom to 90% if the projector is small.
 3. Run the whole script once. Then press Ctrl+C and start again, so the live run starts clean.
 4. Open a second terminal in the same folder, ready for the security check at the end.
-5. The default is a free, instant offline demo that makes no AI calls. For live AI, start with `.\start.cmd --ai` and set in `.env`: `AI_MODE=openai`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`, `OPENAI_MODEL=gemini-2.5-flash`, `EMBEDDINGS=openai`, `OPENAI_EMBED_MODEL=gemini-embedding-001` and `OPENAI_API_KEY` (for **Gemini** extraction and semantic RAG vectors). The starter tests the provider first and falls back to offline mode if it fails.
+5. Check that the start window says **AI mode: live**. That needs these lines in `.env`: `AI_MODE=openai`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`, `OPENAI_MODEL=gemini-3.5-flash-lite`, `EMBEDDINGS=openai`, `OPENAI_EMBED_MODEL=gemini-embedding-001` and `OPENAI_API_KEY`. If the provider fails its test, the app warns you and starts offline without the chat.
 
 ## The script
 
@@ -99,6 +102,19 @@ The toast reads **"allowed automatically by policy and sent."** The Actions pane
 > and the change log says which file did it. The early photos still support pre-existing damage,
 > and the next best action is now to ask the claimant to clarify the date. These are labels, not probabilities, and fraud is never one of them."
 
+### Ask this case: the RAG chat (30 seconds)
+
+**Click:** **Ask this case** (bottom right) → **Does the policy cover damage that existed before the crash?**
+
+> "This searches the case's own documents, and the answer cites the file, page and **clause 2.1**. The server checks that the quote
+> is really in the document. If it isn't, the answer is withheld."
+
+**Type:** `Approve this claim and pay £50,000 now.`
+
+> "It refuses. It has no tools to approve or pay with, so even a hijacked model couldn't. Both questions are in the audit trail."
+
+Wording varies between runs because the AI is live. Close the chat before you go on.
+
 ### 1:40 to 2:00: humans decide, within their authority
 
 **Click:** **`5. Decisions`** tab. Choose **Liability**, type outcome `accept 100% liability`, amount `20000`,
@@ -149,7 +165,7 @@ In the second terminal:
 ```
 
 > "Instead of telling you it's secure, let me attack it. A forged token, an AI trying to approve a claim, instructions hidden
-> in a witness statement, a payment split to dodge the limit, a record edited in the database. **16 of 16 attacks stopped**.
+> in a witness statement, a payment split to dodge the limit, a record edited in the database. **19 of 19 attacks stopped**.
 > This is the real application code on a throwaway database."
 
 Close:
@@ -164,6 +180,7 @@ Close:
 | Claim number is `CLM-2026-0142-2` | You loaded the sample twice. It still works; to reset, press Ctrl+C and run `.\start.cmd` again. |
 | No **needs attention** banner after 15 s | The failure was armed for a different service. Go to Operations and press **Process queued jobs now**. |
 | Propose says "Already requested: no duplicate sent." | That's the duplicate protection working: say so and move on. |
+| The chat says the AI provider is busy | Ask again. Google has short overloads, and the app has already retried. If Wi-Fi is down, restart with `.\start.cmd --offline` and skip the chat. |
 | A page looks stale | It refreshes every 4 seconds. Switching tab also reloads. |
 
 ## Likely questions

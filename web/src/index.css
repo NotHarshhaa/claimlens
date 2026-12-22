@@ -188,7 +188,7 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; }
 .tabs button.on { background: #fff; color: var(--ink); }
 .tabs button:focus-visible { outline-color: var(--lime); outline-offset: -3px; box-shadow: none; }
 
-.toast { position: fixed; right: 24px; bottom: 24px; z-index: 10; max-width: 440px; padding: 14px 20px; border-radius: var(--r-card); box-shadow: var(--shadow-float); cursor: pointer; margin: 0; font-weight: 500; }
+.toast { position: fixed; right: 24px; bottom: 88px; z-index: 10; max-width: 440px; padding: 14px 20px; border-radius: var(--r-card); box-shadow: var(--shadow-float); cursor: pointer; margin: 0; font-weight: 500; }
 .toast.ok { background: var(--ink); color: #fff; }
 .toast.bad { background: var(--lime); color: var(--ink); border: 2px solid var(--ink); }
 .notice { background: var(--gray); border-radius: var(--r-small); padding: 9px 14px; margin: 0 0 12px; font-size: 14px; }
@@ -387,6 +387,28 @@ input[type=file]::file-selector-button { font: inherit; font-size: 13px; border:
 .hit-card { border: 1px solid var(--line); border-radius: var(--r-card); padding: 12px 16px; }
 
 /* ---------- smaller screens ---------- */
+/* ---------- ask this case ---------- */
+.chat-open { position: fixed; right: 24px; bottom: 24px; z-index: 8; background: var(--ink); border: 2px solid var(--lime); color: #fff; font-size: 15px; padding: 11px 22px; display: inline-flex; align-items: center; gap: 9px; }
+.chat-open i { width: 9px; height: 9px; border-radius: 50%; background: var(--lime); }
+.chat-open:hover:not(:disabled) { background: var(--lime); border-color: var(--ink); color: var(--ink); }
+.chat-open:hover i { background: var(--ink); }
+.chat { position: fixed; right: 24px; bottom: 24px; z-index: 11; width: min(440px, calc(100vw - 32px)); height: min(680px, calc(100vh - 48px)); background: #fff; border: 1px solid var(--line); border-radius: var(--r-feature); box-shadow: var(--shadow-float); display: flex; flex-direction: column; overflow: hidden; }
+.chat-head { background: var(--ink); color: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.chat-head p { margin: 2px 0 0; font-size: 13px; color: rgba(255, 255, 255, .75); }
+.chat-log { flex: 1; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.chat-log > p { margin: 0; }
+.chat-q { align-self: flex-end; max-width: 85%; background: var(--gray); border-radius: 16px 16px 4px 16px; padding: 9px 14px; overflow-wrap: anywhere; }
+.chat-a p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-a sup { font-family: var(--mono); font-size: 10px; background: var(--ink); color: #fff; border-radius: 4px; padding: 1px 5px; margin-left: 2px; line-height: 1; }
+.chat-src { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.chat-src li { background: var(--site); border-radius: var(--r-small); padding: 8px 12px; font-size: 13px; overflow-wrap: anywhere; }
+.chat-src q { display: block; color: var(--graphite); }
+.chat-asks { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.chat-asks button { text-align: left; border-radius: 16px; }
+.chat form { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.chat form input { flex: 1; }
+.chat form button { padding-inline: 18px; }
+
 @media (max-width: 1100px) {
   .span-7, .span-5 { grid-column: span 12; }
   .cols-2, .hyp-cards, .login-split { grid-template-columns: minmax(0, 1fr); }

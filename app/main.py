@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, nba, rag, sample, services, worker
+from . import agents, chat, nba, rag, sample, services, worker
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
@@ -241,6 +241,13 @@ def search(case_id: str, body: SearchIn, user=Depends(require_role(*READ_ROLES))
     active = {e["evidence_id"] for e in st["evidence"].values() if e["status"] == "active"}
     kinds = ["policy_wording", "policy"] if body.scope == "policy" else None
     return {"scope": body.scope, "hits": rag.search_case(case_id, body.query, active, kinds)}
+
+
+@app.post("/cases/{case_id}/chat")
+def ask_case(case_id: str, body: chat.ChatIn, as_of: str | None = None, user=Depends(require_role(*READ_ROLES)),
+             s: Session = Depends(get_session)):
+    """Ask a question about this case. The answer comes from retrieved sources, each quote checked. Read-only."""
+    return chat.ask(s, case_id, body, user, as_of)
 
 
 @app.get("/cases/{case_id}/similar-claims")

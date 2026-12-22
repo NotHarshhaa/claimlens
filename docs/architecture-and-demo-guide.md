@@ -69,7 +69,7 @@ flowchart TB
    - An `evidence.received` event is appended to the hash-chained log, and an `extract` job is queued.
 2. **Deterministic-first extraction (`app/extractors.py` & `app/ai.py`)**
    - Photos (EXIF timestamps, GPS, perceptual hash), video (OpenCV frame stats), PDF forms (labelled lines + page numbers), and JSON documents are parsed **with zero LLM calls**.
-   - Free-text witness statements go to **Gemini (`gemini-2.5-flash`)** (or Claude / OpenAI / mock regex). Every returned fact must include an **exact quote copied verbatim from the source text** — invented or uncited facts are automatically dropped.
+   - Free-text witness statements go to **Gemini (`gemini-3.5-flash-lite`)** (or Claude / OpenAI / mock regex). Every returned fact must include an **exact quote copied verbatim from the source text** — invented or uncited facts are automatically dropped.
    - Results are cached in `ai_cache` by `(file hash, prompt version, model)`.
 3. **Clause-aware chunking & Hybrid RAG (`app/rag.py`)**
    - Text is split by page markers and policy clause numbers (`Section 1`, `2.1`, etc.).
@@ -122,5 +122,5 @@ flowchart TB
 
 - **Is AI making insurance decisions?** No. `decision.*` is blocked for automation in `policy.yaml`, `auth.py`, and the payment gateway itself.
 - **How do you stop LLM hallucinations?** Deterministic parsers run first; free-text LLM facts are dropped if their quote isn't verbatim in the document; values are normalized to a fixed vocabulary.
-- **Why only one Gemini API key?** It works for both chat completions (`gemini-2.5-flash`) and embeddings (`gemini-embedding-001`) via Google's OpenAI-compatible endpoint (`OPENAI_BASE_URL`).
+- **Why only one Gemini API key?** It works for both chat completions (`gemini-3.5-flash-lite`) and embeddings (`gemini-embedding-001`) via Google's OpenAI-compatible endpoint (`OPENAI_BASE_URL`).
 - **How does it scale to production?** Docker Compose runs 4 isolated containers (`db`, `app`, `worker`, `dashboard`), Postgres uses `FOR UPDATE` row locking for event sequences and `SKIP LOCKED` for workers, `ActionIndex` provides O(1) action lookup, `X-Request-ID` traces every request, and `APP_ENV=production` rejects default dev secrets and disables demo token issuance.

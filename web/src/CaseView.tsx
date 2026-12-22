@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { api, fileUrl, type AuditEvent, type CaseState, type Epistemic, type Hypothesis, type Ranked, type TimelineItem, type User } from './api'
 import { EPI_TYPES, Empty, EpiBadge, Panel, Pill, Severity, Status, actionLabel, askReason, epiLabel, fmtTime, fmtValue, shortId } from './ui'
 import { TimelinePlan } from './drawings'
+import { Chat } from './Chat'
 
 type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'policy' | 'decisions' | 'audit'
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
@@ -116,6 +117,8 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
       {tab === 'policy' && <PolicyAgentsTab caseId={caseId} nameOf={nameOf} />}
       {tab === 'decisions' && <DecisionsTab st={st} caseId={caseId} readOnly={readOnly} run={run} user={user} nameOf={nameOf} />}
       {tab === 'audit' && <AuditTab events={events} caseId={caseId} onReplay={(s) => setAsOfSeq(s)} />}
+
+      <Chat key={caseId} caseId={caseId} asOf={asOf} onAnswer={() => { load().catch(() => {}) }} />
     </div>
   )
 }
@@ -650,6 +653,8 @@ function summarise(e: AuditEvent): string {
     case 'issue.resolved': return `Resolved ${p.key}`
     case 'action.proposed': return `${actionLabel(p.action_type)} · policy: ${p.policy.verdict}`
     case 'decision.recorded': return `${p.kind}: ${p.outcome}`
+    case 'chat.asked': return p.question
+    case 'chat.answered': return p.answer
     default: return p.reason || p.error || p.external_ref || p.note || ''
   }
 }

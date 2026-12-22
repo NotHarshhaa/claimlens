@@ -36,12 +36,36 @@ def embed(texts: list[str]) -> list[list[float]]:
     return _hash_embed(texts)
 
 
+_vectors: dict[str, list[float]] = {}
+
+
 def _openai_embed(texts: list[str]) -> list[list[float]]:
+    """Hosted vectors, each text paid for once: kept in memory, and on disk when AI_CACHE_DIR is set."""
+    folder = Path(settings.ai_cache_dir) if settings.ai_cache_dir else None
+    keys = [hashlib.sha256(f"{settings.openai_base_url}|{settings.openai_embed_model}|{t}".encode()).hexdigest() for t in texts]
+    missing: dict[str, str] = {}
+    for key, text in zip(keys, texts):
+        if key in _vectors:
+            continue
+        try:
+            _vectors[key] = json.loads((folder / f"{key}.json").read_text())
+        except (OSError, ValueError, TypeError):  # not cached on disk, a damaged file, or no folder
+            missing[key] = text
+    if missing:
+        for key, vec in zip(missing, _request_embeddings(list(missing.values()))):
+            _vectors[key] = vec
+            if folder:
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / f"{key}.json").write_text(json.dumps(vec))
+    return [_vectors[k] for k in keys]
+
+
+def _request_embeddings(texts: list[str]) -> list[list[float]]:
     from . import ai
 
     http, out = ai._openai_client(), []
     for i in range(0, len(texts), 64):
-        r = http.post("/embeddings", json={"model": settings.openai_embed_model, "input": texts[i:i + 64]})
+        r = ai._openai_post(http, "/embeddings", {"model": settings.openai_embed_model, "input": texts[i:i + 64]})
         if r.status_code >= 400:
             raise RuntimeError(f"embedding request failed ({r.status_code}): {r.text[:300]}")
         out += [d["embedding"] for _, d in sorted(enumerate(r.json()["data"]), key=lambda x: x[1].get("index", x[0]))]

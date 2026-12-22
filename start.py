@@ -3,15 +3,18 @@
     python start.py              start the demo (first run installs everything; later runs work offline)
     python start.py --prepare    install and build only, then stop: do this before the event, while online
     python start.py --security   run the live security check instead (scripts/security_check.py)
-    python start.py --ai         use the AI provider set in .env, falling back to offline mode if it fails
+    python start.py --offline    make no AI calls: rules only, and the chat is off
     python start.py --streamlit  also start the Streamlit dashboard
     python start.py --keep       reopen the data from the last run instead of starting clean
+
+With an AI provider set in .env, the demo uses it. It is tested first; if it fails, the demo starts in offline mode.
 
 Needs only the standard library, so any Python 3.8+ can launch it. The app itself runs on Python 3.11 to 3.13 in .venv.
 """
 import argparse
 import hashlib
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -142,24 +145,33 @@ from app.config import settings
 text = "It was raining at 18:45."
 if settings.ai_mode == "claude": ai._claude_extract(text)
 elif settings.ai_mode == "openai": ai._openai_extract(text)
-else: raise SystemExit("AI_MODE in .env is not claude or openai")
 rag.embed([text])
 """
+
+
+def explain(stderr):
+    """The useful part of a provider error: Google and OpenAI put it in a JSON "message"."""
+    found = re.search(r'"message":\s*"([^"]{1,300})', stderr)
+    return found.group(1) if found else (stderr.strip().splitlines() or ["unknown error"])[-1][:300]
 
 
 def ai_settings(env):
     """The provider settings from .env if one small test call works, else offline mode."""
     offline = {"AI_MODE": "mock", "EMBEDDINGS": "local"}
-    live = {**offline, **read_env_file(), "AI_TIMEOUT_S": "15"}
+    live = {**offline, **read_env_file(), "AI_TIMEOUT_S": "25",
+            "AI_CACHE_DIR": str(RUNS / "ai-cache")}  # rehearsing once saves quota and time on stage
+    if live["AI_MODE"] not in ("claude", "openai"):
+        print("No AI provider is set in .env, so this runs offline and the chat is off.")
+        return offline
     print("Testing the AI provider...", flush=True)
     try:
         r = subprocess.run([str(PY), "-c", AI_PROBE], cwd=str(ROOT), env={**env, **live}, capture_output=True,
                            text=True, encoding="utf-8", errors="replace", timeout=90)
-        problem = None if r.returncode == 0 else (r.stderr.strip().splitlines() or ["unknown error"])[-1][:200]
+        problem = None if r.returncode == 0 else explain(r.stderr)
     except subprocess.TimeoutExpired:
         problem = "it did not answer in time"
     if problem:
-        print(f"The AI provider did not work ({problem}).\nUsing offline mode instead.")
+        print(f"\n  WARNING: the AI provider did not work: {problem}\n  Starting in offline mode. The chat is off.\n")
         return offline
     return live
 
@@ -192,7 +204,8 @@ def main():
     ap = argparse.ArgumentParser(description="Start the ClaimLens demo without Docker.")
     ap.add_argument("--prepare", action="store_true", help="install and build only")
     ap.add_argument("--security", action="store_true", help="run the live security check")
-    ap.add_argument("--ai", action="store_true", help="use the AI provider in .env")
+    ap.add_argument("--offline", action="store_true", help="make no AI calls (the chat is off)")
+    ap.add_argument("--ai", action="store_true", help=argparse.SUPPRESS)  # now the default
     ap.add_argument("--streamlit", action="store_true", help="also start the Streamlit dashboard")
     ap.add_argument("--keep", action="store_true", help="reopen the last run's data")
     ap.add_argument("--no-browser", action="store_true", help="do not open a browser")
@@ -213,7 +226,7 @@ def main():
            "JWT_SECRET": secrets.token_hex(32), "AI_MODE": "mock", "EMBEDDINGS": "local",
            "ANONYMIZED_TELEMETRY": "False", "PYTHONUTF8": "1",
            "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}  # local calls skip any proxy
-    if args.ai:
+    if not args.offline:
         env.update(ai_settings(env))
 
     port = pick_port(8000)
@@ -231,7 +244,7 @@ def main():
                 print(log_path.read_text(encoding="utf-8", errors="replace")[-2000:])
                 fail(f"the server did not start. Full log: {log_path}")
             print(f"\n  ClaimLens is ready:  {url}")
-            print(f"  AI mode:             {'offline' if env['AI_MODE'] == 'mock' else env['AI_MODE'] + ' (live)'}")
+            print(f"  AI mode:             {'offline' if env['AI_MODE'] == 'mock' else 'live, ' + env.get('OPENAI_MODEL' if env['AI_MODE'] == 'openai' else 'EXTRACT_MODEL', env['AI_MODE'])}")
             if args.streamlit:
                 st_port = pick_port(8501)
                 procs.append(subprocess.Popen(

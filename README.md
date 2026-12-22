@@ -64,7 +64,9 @@ macOS or Linux:
 python3 start.py
 ```
 
-The first run installs everything into `.venv` and builds the UI. After that it starts in seconds and works offline.
+The first run installs everything into `.venv` and builds the UI. After that it needs no internet unless you use live AI.
+With an AI provider in `.env` it uses live AI, including the **Ask this case** chat. The provider is tested first; if it fails, you get a
+clear warning and the demo starts offline without the chat.
 It opens the browser, starts with a clean database each time, picks a free port if 8000 is taken, and listens on this computer only.
 The app runs on Python 3.11 to 3.13. If you have [uv](https://docs.astral.sh/uv/), the right version is downloaded for you.
 
@@ -72,7 +74,7 @@ The app runs on Python 3.11 to 3.13. If you have [uv](https://docs.astral.sh/uv/
 |---|---|
 | `--prepare` | Install and build only. Do this before an event, while you are online. |
 | `--security` | Run the live security check (see [Security](#security)). |
-| `--ai` | Use the AI provider in `.env`. It is tested first; if the call fails, the demo starts in offline mode. |
+| `--offline` | Make no AI calls: rules only, and the chat is off. |
 | `--streamlit` | Also start the Streamlit dashboard. |
 | `--keep` | Reopen the last run's data instead of starting clean. |
 
@@ -169,10 +171,14 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
   (`01 Claim received` → `07 Actions / Decision`), and inline **late-evidence demo buttons**. The React UI (`:8000`) also includes the
   **`4. Policy & AI`** tab (6-node LangGraph trace, cited policy clauses, hybrid RAG search, and similar past claims).
 - **Gemini via OpenAI-compatible gateway.** Set `AI_MODE=openai`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`,
-  `OPENAI_API_KEY=<your-gemini-key>`, `OPENAI_MODEL=gemini-2.5-flash`, `EMBEDDINGS=openai`, and `OPENAI_EMBED_MODEL=gemini-embedding-001`
+  `OPENAI_API_KEY=<your-gemini-key>`, `OPENAI_MODEL=gemini-3.5-flash-lite`, `EMBEDDINGS=openai`, and `OPENAI_EMBED_MODEL=gemini-embedding-001`
   (now forwarded by `docker-compose.yml` and compatible with responses that omit item `index`).
 - **Search.** `POST /cases/{id}/search` with scope `case`, `policy` or `history`. Superseded and duplicate files are never cited as current,
   and a case's search never returns another case's text. `GET /cases/{id}/similar-claims` returns past synthetic claims as context only.
+- **Ask this case (chat).** `POST /cases/{id}/chat` answers questions about one claim. Each question runs the hybrid search over that
+  claim's current files and similar past claims in ChromaDB, adds the case's current findings from the event log, and sends only those
+  sources to the model. Every quote in the answer is checked against its source, and an answer with none that match is withheld.
+  The model has no tools, so it cannot approve, decide or pay. Questions and answers are recorded in the audit trail.
 - **Agents are advisers.** They write findings as `AI_INFERENCE` events (`agents.ran`). They cannot send, approve or decide;
   actions still go through the gateway. With PostgreSQL, LangGraph checkpoints each run to the same database.
   Use `app.agents.prune_checkpoints(older_than_days=30)` to prune old checkpoint rows.
@@ -205,6 +211,7 @@ It talks to the API at `API_URL` (default http://127.0.0.1:8000). `docker compos
 | Human decision | `POST /cases/{id}/decisions` |
 | Audit and replay | `GET /cases/{id}?as_of=…`, `GET /cases/{id}/audit`, `GET /cases/{id}/audit/verify` |
 | Retrieval and agents | `POST /cases/{id}/search`, `GET /cases/{id}/policy-clauses`, `GET /cases/{id}/agent-run`, `GET /cases/{id}/similar-claims` |
+| Chat | `POST /cases/{id}/chat` (`question`, optional `history`; `?as_of=…` asks about an earlier point) |
 | Hypotheses | `GET /cases/{id}/hypotheses`, `POST /cases/{id}/hypotheses/{hid}/review` |
 | Partial failure demo | `POST /admin/faults`, `POST /actions/{id}/resume`, `GET /admin/deliveries` |
 | UI helpers | `GET /approvals` (pending across cases), `GET /evidence/{id}/file`, `POST /admin/load-sample`, `POST /cases/{id}/sample-evidence` |
@@ -271,6 +278,7 @@ This attacks the real application code on a throwaway database and shows what st
 |---|---|
 | Identity | No sign-in, a forged token with a promoted role, an unsigned token |
 | AI cannot decide | The automation account decides directly or through an action, instructions hidden in a witness statement, a model that invents quotes and fields |
+| Chatbot | No sign-in, a hijacked model claiming it approved and paid, reading another claim's document |
 | Human authority | Over the limit, a blank settlement amount, fraud by a non-SIU role, an action by the auditor, approving your own proposal |
 | Money | Payment with no settlement, split payments over the settlement, a lost bank reply that causes retries |
 | Audit trail | A decision edited directly in the database |

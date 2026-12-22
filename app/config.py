@@ -19,6 +19,8 @@ class Settings:
     ai_timeout_s: float = field(default_factory=lambda: float(os.getenv("AI_TIMEOUT_S", "60")))
     # "local" = built-in hashing embeddings (no key, no download). "openai" = a hosted embedding model.
     embeddings: str = field(default_factory=lambda: os.getenv("EMBEDDINGS", "local"))
+    # Optional folder that keeps model results (extracted facts, vectors) when the database is replaced.
+    ai_cache_dir: str = field(default_factory=lambda: os.getenv("AI_CACHE_DIR", ""))
     openai_embed_model: str = field(default_factory=lambda: os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small"))
     openai_model: str = field(default_factory=lambda: os.getenv("OPENAI_MODEL", "gpt-4.1-mini"))
     openai_base_url: str = field(default_factory=lambda: os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"))

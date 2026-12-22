@@ -5,8 +5,11 @@ by (file hash, prompt version, model), so re-running the demo makes no new calls
 (the default) makes no calls at all and uses a small regex extractor instead.
 """
 import hashlib
+import json
 import os
 import re
+import time
+from pathlib import Path
 
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -113,12 +116,21 @@ def _openai_client():
                         headers={"Authorization": f"Bearer {key}"})
 
 
+def _openai_post(http, path: str, body: dict, attempts: int = 3):
+    """POST, trying again after a short wait when the provider is briefly overloaded. Quota errors (429) are not retried."""
+    for n in range(attempts):
+        r = http.post(path, json=body)
+        if r.status_code not in (500, 502, 503, 504) or n == attempts - 1:
+            return r
+        time.sleep(1.5 * (n + 1))
+
+
 OPENAI_SHAPE = (' Reply with one JSON object of the form {"facts": [{"field": "...", "value": "...", "quote": "..."}]} '
                 'and nothing else. Use {"facts": []} if there are none.')
 
 
 def _openai_extract(text: str) -> tuple[list[dict], int, int]:
-    r = _openai_client().post("/chat/completions", json={
+    r = _openai_post(_openai_client(), "/chat/completions", {
         "model": settings.openai_model,
         "messages": [{"role": "system", "content": SYSTEM_PROMPT + OPENAI_SHAPE},
                      {"role": "user", "content": f"<document>\n{text}\n</document>"}],
@@ -135,6 +147,50 @@ def _openai_extract(text: str) -> tuple[list[dict], int, int]:
     return [f.model_dump() for f in parsed.facts], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
 
 
+class Citation(BaseModel):
+    source: int
+    quote: str
+
+
+class ChatReply(BaseModel):
+    found: bool
+    answer: str
+    citations: list[Citation] = []
+
+
+CHAT_SHAPE = (' Reply with one JSON object of the form {"found": true, "answer": "...", '
+              '"citations": [{"source": 1, "quote": "..."}]} and nothing else.')
+
+
+def chat(system: str, message: str) -> tuple[ChatReply, str]:
+    """One read-only question to the configured model. No tools are passed, so text is all it can return."""
+    if settings.ai_mode == "claude":
+        resp = _client().messages.parse(model=settings.extract_model, max_tokens=4000, system=system,
+                                        messages=[{"role": "user", "content": message}], output_format=ChatReply)
+        if resp.stop_reason == "refusal" or resp.parsed_output is None:
+            raise RuntimeError("the model returned no answer")
+        return resp.parsed_output, settings.extract_model
+    with _openai_client() as http:
+        r = _openai_post(http, "/chat/completions", {
+            "model": settings.openai_model, "response_format": {"type": "json_object"},
+            "messages": [{"role": "system", "content": system + CHAT_SHAPE}, {"role": "user", "content": message}]})
+    if r.status_code >= 400:
+        raise RuntimeError(f"OpenAI request failed ({r.status_code}): {r.text[:300]}")
+    content = r.json()["choices"][0]["message"].get("content")
+    if not content:
+        raise RuntimeError("the model returned no answer")
+    return ChatReply.model_validate_json(content), settings.openai_model
+
+
+def _read_kept(key: str) -> list[dict] | None:
+    if not settings.ai_cache_dir:
+        return None
+    try:
+        return json.loads((Path(settings.ai_cache_dir) / f"facts-{key}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def extract_text_facts(s: Session, text: str, sha256: str) -> tuple[list[dict], dict]:
     """Return verified facts and a provenance dict. Facts whose quote is not in the text are dropped."""
     model = {"claude": settings.extract_model, "openai": settings.openai_model}.get(settings.ai_mode, "mock-regex")
@@ -142,6 +198,9 @@ def extract_text_facts(s: Session, text: str, sha256: str) -> tuple[list[dict], 
     cached = s.get(AiCache, key)
     if cached:
         raw, cache_hit = cached.result["facts"], True
+    elif (kept := _read_kept(key)) is not None:
+        raw, cache_hit = kept, True
+        s.add(AiCache(key=key, model=model, result={"facts": raw}, input_tokens=0, output_tokens=0))
     else:
         if settings.ai_mode == "claude":
             raw, tin, tout = _claude_extract(text)
@@ -151,6 +210,9 @@ def extract_text_facts(s: Session, text: str, sha256: str) -> tuple[list[dict], 
             raw, tin, tout = _mock_extract(text), 0, 0
         s.add(AiCache(key=key, model=model, result={"facts": raw}, input_tokens=tin, output_tokens=tout))
         cache_hit = False
+        if settings.ai_cache_dir and settings.ai_mode != "mock":
+            Path(settings.ai_cache_dir).mkdir(parents=True, exist_ok=True)
+            (Path(settings.ai_cache_dir) / f"facts-{key}.json").write_text(json.dumps(raw), encoding="utf-8")
 
     verified = []
     for f in raw:
