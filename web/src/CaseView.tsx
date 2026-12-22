@@ -471,7 +471,7 @@ function DecisionsTab({ st, caseId, readOnly, run, user, nameOf }:
             <label>Decision<select name="kind"><option value="liability">Liability</option><option value="coverage">Coverage</option>
               <option value="settlement">Settlement</option><option value="fraud">Fraud (SIU only)</option></select></label>
             <label>Outcome<input name="outcome" required placeholder="e.g. accept 100% liability" /></label>
-            <label>Amount (£, if any)<input name="amount" type="number" min={0} step="0.01" /></label>
+            <label>Amount (£, required for a settlement)<input name="amount" type="number" min={0} step="0.01" /></label>
             <label>Rationale<textarea name="rationale" rows={3} required /></label>
             <fieldset><legend>Evidence relied on</legend>
               {active.map((e) => <label key={e.evidence_id} className="check"><input type="checkbox" name="evidence" value={e.evidence_id} />{e.filename}</label>)}

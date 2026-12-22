@@ -115,8 +115,8 @@ def test_full_journey(client, sample):
                       "params": {"amount": 3150}}, headers=ada).json()
     client.post(f"/actions/{pay['action_id']}/approve", json={}, headers=sam)
     run(client, ada)
-    assert not [x for x in client.get("/admin/deliveries", headers=ada).json()["deliveries"]
-                if x["system"] == "payments"]
+    assert client.get(f"/cases/{case}", headers=ada).json()["actions"][pay["action_id"]]["status"] != "executed"
+    assert pay["action_id"] not in {x["action_id"] for x in client.get("/admin/deliveries", headers=ada).json()["ledger"]}
 
     # Audit: chain verifies, labels are present, and as-of replay shows the earlier state
     assert client.get(f"/cases/{case}/audit/verify", headers=otto).json()["ok"] is True

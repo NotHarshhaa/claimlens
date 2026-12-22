@@ -89,6 +89,8 @@ def _policy_context(st: dict, action_type: str, params: dict) -> dict:
 
 def propose_action(s: Session, case_id: str, action_type: str, params: dict, user: dict) -> dict:
     st = state(s, case_id)
+    if problem := policy.check_params(action_type, params):
+        raise HTTPException(400, problem)
     key = nba.semantic_key(case_id, action_type, params)
     for a in st["actions"].values():
         if a["semantic_key"] == key and a["status"] in nba.IN_FLIGHT:

@@ -8,7 +8,7 @@ from collections import Counter
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -20,7 +20,7 @@ from . import agents, nba, rag, sample, services, worker
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
-from .events import load_events, to_dict, verify_chain
+from .events import InvalidPayload, load_events, to_dict, verify_chain
 from .models import ActionExecution, Case, EvidenceVersion, FaultInjection, Job, MockDelivery
 from .projection import open_issues
 
@@ -54,6 +54,18 @@ READ_ROLES = CASE_ROLES + ("auditor",)
 log = logging.getLogger("claimlens.api")
 
 
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; font-src 'self' data:; "
+                               "style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; "
+                               "frame-ancestors 'none'"}
+
+
+@app.exception_handler(InvalidPayload)
+async def _invalid_payload(_request, exc):
+    return JSONResponse({"detail": str(exc)}, status_code=400)
+
+
 @app.middleware("http")
 async def _count(request, call_next):
     req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
@@ -61,6 +73,9 @@ async def _count(request, call_next):
     resp = await call_next(request)
     dur_ms = round((time.perf_counter() - started) * 1000, 1)
     resp.headers["X-Request-ID"] = req_id
+    for name, value in SECURITY_HEADERS.items():
+        if name != "Content-Security-Policy" or request.url.path not in ("/docs", "/redoc"):  # those load a CDN
+            resp.headers[name] = value
     METRICS[f'http_requests_total{{method="{request.method}",status="{resp.status_code}"}}'] += 1
     log.info(json.dumps({"request_id": req_id, "method": request.method, "path": request.url.path,
                          "status": resp.status_code, "duration_ms": dur_ms}))

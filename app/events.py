@@ -12,6 +12,10 @@ EPISTEMIC_TYPES = {"RECORDED_FACT", "AI_INFERENCE", "USER_INPUT", "AUTOMATED_ACT
 GENESIS = "0" * 64
 
 
+class InvalidPayload(ValueError):
+    """The payload cannot be stored as strict JSON (NaN or infinity), so it would make the case unreadable."""
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
@@ -29,6 +33,10 @@ def append_event(s: Session, case_id: str, type_: str, epistemic_type: str, payl
                  actor: str, valid_time: str | None = None) -> Event:
     if epistemic_type not in EPISTEMIC_TYPES:
         raise ValueError(f"unknown epistemic type {epistemic_type}")
+    try:
+        json.dumps(payload, allow_nan=False, default=str)
+    except ValueError as e:
+        raise InvalidPayload("numbers must be finite") from e
     # Serialize concurrent appends per case on PostgreSQL (SQLite ignores FOR UPDATE).
     s.execute(select(Case.id).where(Case.id == case_id).with_for_update()).scalar_one_or_none()
     last = s.execute(

@@ -1,4 +1,6 @@
 data/
+.venv/
+.env
 *.db
 tests/
 .pytest_cache/

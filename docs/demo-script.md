@@ -5,21 +5,25 @@ The numbers you will see on screen are written in **bold**.
 
 ## Before you present (5 minutes)
 
-1. Start fresh so the claim number is `CLM-2026-0142` with no suffix:
+**The day before, while online:** install and build everything on the laptop you will present from.
 
-   ```bash
-   rm -f claimlens.db && rm -rf data/files
+```powershell
+.\start.cmd --prepare
+```
+
+**At the venue** (no Docker or internet needed):
+
+1. Start the demo. It opens the browser, and each start gets a clean database, so the claim number is `CLM-2026-0142` with no suffix.
+
+   ```powershell
+   .\start.cmd
    ```
 
-   ```bash
-   uvicorn app.main:app
-   ```
-
-   (Build the UI once first: `cd web && npm install && npm run build`.)
-   Background jobs run inside the API process when you use SQLite, so you need nothing else.
-2. Open http://localhost:8000 in a browser window at about 1440 px wide. Zoom to 90% if the projector is small.
-3. Run the whole script once. Then stop the server, delete the database again and restart, so the live run starts clean.
-4. Keep `AI_MODE=mock` (the default) for a free, instant offline demo — or set `AI_MODE=openai`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`, `OPENAI_MODEL=gemini-2.5-flash`, `EMBEDDINGS=openai`, `OPENAI_EMBED_MODEL=gemini-embedding-001`, and `OPENAI_API_KEY` in `.env` for live **Gemini** extraction and semantic RAG vectors.
+   On macOS or Linux use `python3 start.py`. Use the address it prints: the port changes if 8000 is taken.
+2. Make the browser window about 1440 px wide. Zoom to 90% if the projector is small.
+3. Run the whole script once. Then press Ctrl+C and start again, so the live run starts clean.
+4. Open a second terminal in the same folder, ready for the security check at the end.
+5. The default is a free, instant offline demo that makes no AI calls. For live AI, start with `.\start.cmd --ai` and set in `.env`: `AI_MODE=openai`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`, `OPENAI_MODEL=gemini-2.5-flash`, `EMBEDDINGS=openai`, `OPENAI_EMBED_MODEL=gemini-embedding-001` and `OPENAI_API_KEY` (for **Gemini** extraction and semantic RAG vectors). The starter tests the provider first and falls back to offline mode if it fails.
 
 ## The script
 
@@ -52,7 +56,7 @@ Point at:
 Point at **Next best actions**:
 - **#1 Request evidence: video metadata from claimant**, with its reason underneath.
 - **#2** is a corrected estimate from the repairer.
-- **#3** is a weather lookup.
+- **#3** is the missing police report, and **#4** is a weather lookup.
 
 **Click:** **Propose** on #1.
 
@@ -69,7 +73,7 @@ The toast reads **"allowed automatically by policy and sent."** The Actions pane
 > It supports the claimant's time. The two early photos are still flagged:
 > that's for a person to judge, not the system."
 
-**Click:** **`+ Police report`**, then **`+ Expert report`**.
+**Click:** **`+ Police report`**, **`+ Repair invoice`**, then **`+ Expert report`**. Contradictions rise from **5 to 7**.
 
 > "The police report says **4 March**, the claim says 3 March, so a new high-severity contradiction appears. The invoice's
 > registration doesn't match the policy, and the expert finds the front bumper damage **pre-dates the loss**. Pre-existing damage
@@ -86,14 +90,14 @@ The toast reads **"allowed automatically by policy and sent."** The Actions pane
 **Click:** **`+ Revised estimate`** from the Demo walkthrough strip (or **`2. Evidence`** tab).
 
 > "The repairer's corrected estimate replaces the first one. The checks run again on their own:
-> contradictions drop from **5 to 3**. The old estimate is still there, greyed out as superseded."
+> contradictions drop from **7 to 5**. The old estimate is still there, greyed out as superseded."
 
 **Click:** **`3. Hypotheses`** tab.
 
 > "We keep three explanations open side by side: as reported, pre-existing damage, and an overstated repair.
 > Each cell cites the evidence for or against it. The corrected estimate just moved **H3 to Contradicted**,
 > and the change log says which file did it. The early photos still support pre-existing damage,
-> so the next useful step is an expert inspection. These are labels, not probabilities, and fraud is never one of them."
+> and the next best action is now to ask the claimant to clarify the date. These are labels, not probabilities, and fraud is never one of them."
 
 ### 1:40 to 2:00: humans decide, within their authority
 
@@ -133,8 +137,20 @@ While you're Sam, you can record the same £20,000 liability decision. It's acce
 **Click:** **All**, find the `estimate_v2.json` row, press **View as of here** on the row just above it,
 then the **`1. Overview`** tab.
 
-> "This is exactly what the system knew before the revised estimate arrived: **5 contradictions**, read-only.
+> "This is exactly what the system knew before the revised estimate arrived: **7 contradictions**, read-only.
 > When someone asks 'why did you do that?', this is the answer."
+
+### Security proof (30 seconds, if you have time or a judge asks)
+
+In the second terminal:
+
+```powershell
+.\start.cmd --security
+```
+
+> "Instead of telling you it's secure, let me attack it. A forged token, an AI trying to approve a claim, instructions hidden
+> in a witness statement, a payment split to dodge the limit, a record edited in the database. **16 of 16 attacks stopped**.
+> This is the real application code on a throwaway database."
 
 Close:
 
@@ -145,18 +161,23 @@ Close:
 
 | Symptom | Fix |
 |---|---|
-| Claim number is `CLM-2026-0142-2` | You loaded the sample twice. It still works; to reset, stop the server and delete `claimlens.db`. |
+| Claim number is `CLM-2026-0142-2` | You loaded the sample twice. It still works; to reset, press Ctrl+C and run `.\start.cmd` again. |
 | No **needs attention** banner after 15 s | The failure was armed for a different service. Go to Operations and press **Process queued jobs now**. |
 | Propose says "Already requested: no duplicate sent." | That's the duplicate protection working: say so and move on. |
 | A page looks stale | It refreshes every 4 seconds. Switching tab also reloads. |
 
 ## Likely questions
 
+- **Is this production-ready?** The controls are real, the integrations are not. Before real use it needs single sign-on in place of the
+  demo sign-in, access limits per case, encrypted file storage, malware scanning, and the latest audit hash kept outside the database.
+- **Can a document trick the AI?** The model only extracts facts from a fixed list of fields, each with a quote that must appear in the
+  document. It has no way to send, approve, decide or pay.
 - **Is the AI making decisions?** No. The decisions endpoint refuses automation, and payment release needs a recorded human settlement decision.
 - **Where does the AI model (Gemini / Claude / OpenAI) come in?** One API key powers both free-text extraction (witness statements → structured facts, with exact quote verification) and semantic embeddings in ChromaDB (`gemini-embedding-001` or `text-embedding-3-small`). Rules handle dates, maths, and GPS deterministically without a model call.
 - **What stops duplicate requests?** A semantic key per request plus an idempotency key per action.
   Partners store the key, so retries and resumes can't repeat work.
-- **Is the audit tamper-evident?** Each event includes the hash of the one before it. **Verify hash chain** recomputes them.
+- **Is the audit tamper-evident?** Each event includes the hash of the one before it, and **Verify hash chain** recomputes them. Someone with full database
+  access could rebuild the whole chain, so in production the latest hash is also kept in an outside system.
 - **How are hypotheses scored?** By plain rules over extracted facts: each piece of evidence supports or weakens a
   hypothesis, with a reason. The result is a label (Strong support, Some support, Contested, Contradicted, Untested).
   Next best actions get a bonus when they can tell two live hypotheses apart.

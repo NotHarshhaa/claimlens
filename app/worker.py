@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from . import agents, extractors, hypotheses, mocks, rag, rules
+from . import agents, extractors, hypotheses, mocks, policy, rag, rules
 from .config import settings
 from .db import SessionLocal, init_db, session_scope
 from .events import append_event
@@ -109,9 +109,13 @@ def handle_execute_action(s, job: Job) -> None:
     if a["status"] == "executed":
         return
     if a["action_type"] == "payment.release":
-        ok = any(d["kind"] == "settlement" and d["outcome"] == "approve"
-                 and float(d.get("amount") or 0) >= float(a["params"].get("amount", 0)) for d in st["decisions"])
-        if not ok:
+        # Everything already paid counts, so one settlement cannot be spent twice in smaller payments.
+        settled = max((float(d.get("amount") or 0) for d in st["decisions"]
+                       if d["kind"] == "settlement" and d["outcome"] == "approve"), default=0.0)
+        paid = sum(float(x["params"]["amount"]) for x in st["actions"].values()
+                   if x["action_type"] == "payment.release" and x["status"] == "executed")
+        amount = a["params"].get("amount")
+        if not policy.valid_money(amount) or amount <= 0 or paid + amount > settled:
             append_event(s, case_id, "action.refused_by_gateway", "AUTOMATED_ACTION",
                          {"action_id": a["action_id"], "reason": "no human settlement decision covers this amount"},
                          actor="svc:gateway")

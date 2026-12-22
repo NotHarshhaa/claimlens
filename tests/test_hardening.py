@@ -69,3 +69,63 @@ def test_policy_agent_reuses_upstream_issues_and_hypotheses(monkeypatch):
     assert [t["agent"] for t in out["trace"]] == ["evidence", "contradiction", "gap", "hypotheses", "policy", "next_action"]
     assert calls["rules"] == 1
     assert calls["hyp"] == 1
+
+
+# ---------- limits cannot be dodged with odd or missing amounts ----------
+
+@pytest.fixture
+def case(client):
+    return client.post("/admin/load-sample", headers=auth_header(client, "ada")).json()["case_id"]
+
+
+@pytest.mark.parametrize("amount", [None, -5, "NaN", "Infinity", 10_000.01])
+def test_settlement_needs_a_real_amount_within_authority(client, case, amount):
+    ada = auth_header(client, "ada")
+    body = {"kind": "settlement", "outcome": "approve", "rationale": "x", "amount": amount}
+    assert client.post(f"/cases/{case}/decisions", json=body, headers=ada).status_code == 403
+    st = client.get(f"/cases/{case}", headers=ada)
+    assert st.status_code == 200 and st.json()["decisions"] == []
+
+
+@pytest.mark.parametrize("params", [{}, {"cost": -1}, {"cost": "NaN"}, {"cost": "abc"}, {"cost": True}])
+def test_inspection_cost_must_be_a_real_number(client, case, params):
+    r = client.post(f"/cases/{case}/actions", headers=auth_header(client, "ada"),
+                    json={"action_type": "order_expert_inspection", "params": params})
+    assert r.status_code == 400
+
+
+def test_nan_cannot_make_a_case_unreadable(client, case):
+    ada = auth_header(client, "ada")
+    r = client.post(f"/cases/{case}/actions", headers={**ada, "Content-Type": "application/json"},
+                    content='{"action_type": "notify_party", "params": {"x": NaN}}')
+    assert r.status_code == 400
+    assert client.get(f"/cases/{case}", headers=ada).status_code == 200
+
+
+def test_one_settlement_cannot_be_paid_twice_in_parts(client, case):
+    ada, sam = auth_header(client, "ada"), auth_header(client, "sam")
+    assert client.post(f"/cases/{case}/decisions", headers=ada, json={
+        "kind": "settlement", "outcome": "approve", "rationale": "x", "amount": 3000}).status_code == 201
+    status = []
+    for amount in (2000, 1500, 1000):
+        a = client.post(f"/cases/{case}/actions", headers=ada,
+                        json={"action_type": "payment.release", "params": {"amount": amount}}).json()["action_id"]
+        assert client.post(f"/actions/{a}/approve", headers=sam, json={}).status_code == 200
+        client.post("/admin/run-worker", headers=sam)
+        status.append(client.get(f"/cases/{case}", headers=ada).json()["actions"][a]["status"])
+    assert status[0] == "executed" and status[1] != "executed" and status[2] == "executed"
+
+
+def test_security_headers(client):
+    r = client.get("/health")
+    assert r.headers["X-Frame-Options"] == "DENY" and "default-src 'self'" in r.headers["Content-Security-Policy"]
+
+
+def test_security_check_script_passes():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "security_check.py"
+    r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stdout + r.stderr

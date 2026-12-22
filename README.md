@@ -50,6 +50,36 @@ All screens below come from the synthetic sample case, in the order of the [3-mi
 
 ## Run it
 
+**One command, no Docker.** You need Python and, for the first build of the web UI, Node.js 22 or later.
+
+Windows:
+
+```powershell
+.\start.cmd
+```
+
+macOS or Linux:
+
+```bash
+python3 start.py
+```
+
+The first run installs everything into `.venv` and builds the UI. After that it starts in seconds and works offline.
+It opens the browser, starts with a clean database each time, picks a free port if 8000 is taken, and listens on this computer only.
+The app runs on Python 3.11 to 3.13. If you have [uv](https://docs.astral.sh/uv/), the right version is downloaded for you.
+
+| Option | What it does |
+|---|---|
+| `--prepare` | Install and build only. Do this before an event, while you are online. |
+| `--security` | Run the live security check (see [Security](#security)). |
+| `--ai` | Use the AI provider in `.env`. It is tested first; if the call fails, the demo starts in offline mode. |
+| `--streamlit` | Also start the Streamlit dashboard. |
+| `--keep` | Reopen the last run's data instead of starting clean. |
+
+### With Docker
+
+This runs the PostgreSQL setup with a separate worker:
+
 ```bash
 docker compose up --build
 ```
@@ -57,7 +87,9 @@ docker compose up --build
 Then open http://localhost:8000 for the React UI (API docs at /docs) or http://localhost:8501 for the Streamlit dashboard.
 That starts four containers: `app` (API), `worker` (background jobs), `dashboard` (Streamlit) and `db` (PostgreSQL 16).
 
-Without Docker (SQLite, single process; background jobs run inside the API, set `INLINE_WORKER=0` to turn that off):
+### By hand
+
+For development (SQLite, single process; background jobs run inside the API, set `INLINE_WORKER=0` to turn that off):
 
 ```bash
 pip install -r requirements.txt
@@ -158,7 +190,7 @@ hypotheses, next best action, policy and search, and approvals and audit.
 streamlit run streamlit_app.py
 ```
 
-It talks to the API at `API_URL` (default http://localhost:8000). `docker compose up` also serves it at http://localhost:8501.
+It talks to the API at `API_URL` (default http://127.0.0.1:8000). `docker compose up` also serves it at http://localhost:8501.
 
 ## How the journey maps to the API
 
@@ -226,6 +258,26 @@ AI_MODE=claude ANTHROPIC_API_KEY=... uvicorn app.main:app
 
 Then press **Load sample case**. `tests/test_claude_mode.py` checks the Claude path offline: the exact request sent,
 quote verification, value mapping, caching and refusals, using a fake HTTP transport and no key.
+
+## Security
+
+```bash
+python start.py --security
+```
+
+This attacks the real application code on a throwaway database and shows what stopped each attempt:
+
+| Area | Attacks tried |
+|---|---|
+| Identity | No sign-in, a forged token with a promoted role, an unsigned token |
+| AI cannot decide | The automation account decides directly or through an action, instructions hidden in a witness statement, a model that invents quotes and fields |
+| Human authority | Over the limit, a blank settlement amount, fraud by a non-SIU role, an action by the auditor, approving your own proposal |
+| Money | Payment with no settlement, split payments over the settlement, a lost bank reply that causes retries |
+| Audit trail | A decision edited directly in the database |
+
+It also runs as part of the test suite. **Before real use** you would still need single sign-on in place of the demo sign-in,
+access limits per case, encryption of stored files, malware scanning of uploads, and the latest audit hash kept in an
+outside system (someone with full database access could otherwise rebuild the whole chain).
 
 ## Production hardening
 

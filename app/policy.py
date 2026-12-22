@@ -1,4 +1,5 @@
 """Evaluate action boundaries from policy.yaml. Returns a verdict plus the reason, for the audit log."""
+import math
 from functools import lru_cache
 from pathlib import Path
 
@@ -10,6 +11,21 @@ POLICY_PATH = Path(__file__).with_name("policy.yaml")
 @lru_cache
 def policy() -> dict:
     return yaml.safe_load(POLICY_PATH.read_text())
+
+
+def valid_money(value) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value) and value >= 0)
+
+
+def check_params(action_type: str, params: dict) -> str | None:
+    """Why these params are unusable, or None. Limits only mean something when the money is a real number."""
+    rule = policy()["actions"].get(action_type) or {}
+    required = {"cost"} if "tier_by_cost" in rule else {"amount"} if action_type == "payment.release" else set()
+    for name in ("cost", "amount"):
+        if (name in params or name in required) and not valid_money(params.get(name)):
+            return f"{action_type} needs a {name} that is a number, zero or more"
+    return None
 
 
 def evaluate_action(action_type: str, params: dict, context: dict) -> dict:
@@ -53,6 +69,10 @@ def can_decide(user: dict, kind: str, amount: float | None) -> tuple[bool, str]:
     limits = pol["roles"][kind]
     if user["role"] not in limits:
         return False, f"role {user['role']} cannot record {kind} decisions"
+    if amount is not None and not valid_money(amount):
+        return False, "the amount must be a number, zero or more"
+    if kind == "settlement" and amount is None:
+        return False, "a settlement needs an amount, so it can be checked against your authority"
     limit = limits[user["role"]]
     if limit is not None and amount is not None and amount > limit:
         return False, f"amount {amount} is over this role's authority ({limit})"
