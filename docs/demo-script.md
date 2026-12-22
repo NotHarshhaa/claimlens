@@ -48,11 +48,29 @@ Point at:
   > "Two photos were taken two days before the accident."
 - "What we don't know" on the right:
   - **estimate total doesn't match its lines** (£3,810 against £3,710)
-  - **estimate includes parts with no visible damage** (a front bumper in a rear-end crash)
+  - **estimate charges for front bumper damage photographed before the crash**: Gemini looked at the photos, and the rules compared
+    what it saw with the bill and the camera dates
   - **witnesses disagree on the weather** (dry against raining)
   - a **duplicate** photo, kept but not counted twice
 - The badges: **Fact** means read from a document. **Inference** means a rule's conclusion.
   > "You can always tell what the system saw from what it concluded."
+
+### AI investigator: the main moment (45 seconds)
+
+**Click:** **Investigate this claim** in the lime strip on **`1. Overview`**. It opens **`4. AI agents`** and starts.
+
+On a fresh case a run usually takes **30 to 50 seconds**. With all the late evidence added, or when Google is busy, it can take up to a minute and a half. Talk while the steps appear:
+
+> "Nobody scripted these steps. The agent has a goal and read-only tools, and it decides what to open next.
+> Now it's looking at the photos itself. A second agent will challenge what it finds, and code checks that every quote is real."
+
+When the findings appear, point at the one about the front bumper:
+
+> "The repairer is charging for a front bumper in a rear-end crash. The agent saw that same damage in a photo taken two days earlier.
+> It found that by comparing an image, a date and a bill."
+
+If you see **Reviewer sent it back**, point at it: that is the reviewer or the quote check catching a weak finding, live.
+The wording and the number of findings vary between runs. The judge can also type their own goal in the box.
 
 ### 0:50 to 1:10: next best action
 
@@ -82,10 +100,10 @@ The toast reads **"allowed automatically by policy and sent."** The Actions pane
 > registration doesn't match the policy, and the expert finds the front bumper damage **pre-dates the loss**. Pre-existing damage
 > is now the best-supported hypothesis. Each of those is a rule's finding, with the file and line it came from."
 
-**Click:** **`4. Policy & AI`** tab (right inside the React app — no need to switch apps).
+**Click:** **`4. AI agents`** tab and scroll to **Rule checks**.
 
-> "Here's the **6-node LangGraph agent pipeline** (`evidence → contradiction → gap → hypotheses → policy → next_action`) running
-> in a single pass. The policy agent pulled Clause **2.1** for pre-existing damage and **2.3** for the wrong vehicle.
+> "Beside the AI agents there is a **6-step LangGraph rule pipeline** (`evidence → contradiction → gap → hypotheses → policy → next_action`) running
+> in a single pass. The policy step pulled Clause **2.1** for pre-existing damage and **2.3** for the wrong vehicle.
 > Search `'pre-existing damage exclusion'` under **Policy wording** to see hybrid RAG (vector + BM25) cite the exact file, page, and clause."
 
 **Optional (Streamlit, port 8501):** open **Policy and search** → **Knowledge index (RAG)** to show the stored ChromaDB chunks and vector dimensions (`3072`-d with `gemini-embedding-001`, or `384`-d with local hashing).
@@ -165,13 +183,13 @@ In the second terminal:
 ```
 
 > "Instead of telling you it's secure, let me attack it. A forged token, an AI trying to approve a claim, instructions hidden
-> in a witness statement, a payment split to dodge the limit, a record edited in the database. **19 of 19 attacks stopped**.
+> in a witness statement, a payment split to dodge the limit, a record edited in the database. **23 of 23 attacks stopped**, including a hijacked AI agent that tries to approve and pay.
 > This is the real application code on a throwaway database."
 
 Close:
 
 > "AI informs, humans decide, and every step can be replayed. Small stack: one Python app,
-> one database, and a low-cost model only for free-text statements."
+> one database, and one low-cost model that reads, looks and investigates but never decides."
 
 ## If something goes wrong
 
@@ -181,16 +199,24 @@ Close:
 | No **needs attention** banner after 15 s | The failure was armed for a different service. Go to Operations and press **Process queued jobs now**. |
 | Propose says "Already requested: no duplicate sent." | That's the duplicate protection working: say so and move on. |
 | The chat says the AI provider is busy | Ask again. Google has short overloads, and the app has already retried. If Wi-Fi is down, restart with `.\start.cmd --offline` and skip the chat. |
+| The investigation stops with a message | Press **Run again**. If the quota is used up, show the RAG chat or the screenshot in the README instead. |
 | A page looks stale | It refreshes every 4 seconds. Switching tab also reloads. |
 
 ## Likely questions
 
 - **Is this production-ready?** The controls are real, the integrations are not. Before real use it needs single sign-on in place of the
   demo sign-in, access limits per case, encrypted file storage, malware scanning, and the latest audit hash kept outside the database.
-- **Can a document trick the AI?** The model only extracts facts from a fixed list of fields, each with a quote that must appear in the
-  document. It has no way to send, approve, decide or pay.
+- **Which parts are really agentic?** The investigator and the reviewer (`app/investigator.py`). The investigator is a model in a loop: it picks a
+  tool, reads the result and picks again, up to 14 model calls. The reviewer is a separate model call that can send it back. The 6-step rule pipeline is
+  LangGraph too, but it is fixed code with no model, on purpose: dates and sums should give the same answer every time.
+- **How is it multimodal?** Gemini looks at the pixels of every photo (`ai.read_photo`), and the investigator can look again with its own question.
+  Its readings are marked as inferences. They are compared with the bill, the camera date and the witness statements. Video gives file details only.
+- **Does the agent just repeat your rules?** No. It is never told what the rules found, so its report is an independent second look.
+- **Are the photos real?** No. They are drawn pictures of a made-up car, stamped with camera dates. The AI reads them the way it would read a photo.
+- **Can a document trick the AI?** It could mislead what the AI says, so nothing depends on that. Quotes must be found in the source, words that make a
+  judgement are refused, and there is no tool to send, approve, decide or pay. The security check runs exactly this attack.
 - **Is the AI making decisions?** No. The decisions endpoint refuses automation, and payment release needs a recorded human settlement decision.
-- **Where does the AI model (Gemini / Claude / OpenAI) come in?** One API key powers both free-text extraction (witness statements → structured facts, with exact quote verification) and semantic embeddings in ChromaDB (`gemini-embedding-001` or `text-embedding-3-small`). Rules handle dates, maths, and GPS deterministically without a model call.
+- **Where does the AI model (Gemini / Claude / OpenAI) come in?** One API key powers photo analysis, the investigator and reviewer, the chat, free-text extraction (with exact quote verification) and semantic embeddings in ChromaDB (`gemini-embedding-001` or `text-embedding-3-small`). Rules handle dates, maths, and GPS deterministically without a model call.
 - **What stops duplicate requests?** A semantic key per request plus an idempotency key per action.
   Partners store the key, so retries and resumes can't repeat work.
 - **Is the audit tamper-evident?** Each event includes the hash of the one before it, and **Verify hash chain** recomputes them. Someone with full database

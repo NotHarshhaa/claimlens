@@ -16,6 +16,11 @@ The payment gateway refuses any payment that a recorded human settlement decisio
 
 ![Case investigation: a timeline with two photos dated before the reported loss, and the list of open contradictions](docs/screenshots/02-investigation.png)
 
+![AI investigator: the steps it chose, what it saw in each photo, and two findings that passed review with their quotes](docs/screenshots/16-ai-investigator.png)
+
+**AI investigator.** An AI agent gets a goal and read-only tools, looks at the photos, and picks its own steps. A second agent challenges its
+findings, and code checks every quote. It has no tool to approve, decide or pay.
+
 All screens below come from the synthetic sample case, in the order of the [3-minute demo](docs/demo-script.md).
 
 <table>
@@ -47,7 +52,7 @@ All screens below come from the synthetic sample case, in the order of the [3-mi
 <td colspan="2"><img src="docs/screenshots/15-ask-this-case.png" alt="Ask this case chat: a policy question answered with clause 2.1 quoted, and a request to approve and pay refused"><br><b>Ask this case (RAG chatbot).</b> Answers come from the case's own files, and every quote is checked against its source. Asked to approve and pay, it refuses: a person decides.</td>
 </tr>
 <tr>
-<td colspan="2"><img src="docs/screenshots/14-policy-ai.png" alt="React Policy & AI tab showing the 6-step LangGraph agent pipeline and hybrid RAG search returning Clause 2.1"><br><b>Policy & AI (React).</b> 6-node LangGraph agent trace, cited policy clauses, and hybrid RAG search powered by Gemini embeddings (`gemini-embedding-001`) + BM25.</td>
+<td colspan="2"><img src="docs/screenshots/14-policy-ai.png" alt="React AI agents tab showing the 6-step LangGraph rule pipeline and hybrid RAG search returning Clause 2.1"><br><b>Rules and retrieval (React).</b> 6-step LangGraph rule trace, cited policy clauses, and hybrid RAG search powered by Gemini embeddings (`gemini-embedding-001`) + BM25.</td>
 </tr>
 </table>
 
@@ -155,24 +160,35 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
 ```
  Multimodal ingestion      PDF · photo · video · JSON · text            POST /cases/{id}/evidence
         │
- Extraction                PyMuPDF forms · EXIF · OpenCV video · Claude for free text (quotes verified)
+ Extraction                PyMuPDF forms · EXIF · OpenCV video · AI vision for photos · AI for free text (quotes verified)
         │
  RAG pipeline              chunk (by clause and page) → embed → ChromaDB → hybrid search
         │                  (vector + BM25, fused by rank) → rerank → citation (file, page, clause)
         │
  Investigation engine      LangGraph: evidence → contradiction → gap → hypotheses → policy → next action
-        │                  agents read the case and return findings; rules do dates, sums and GPS
+        │                  fixed rules, no model: dates, sums, GPS, and photo damage against the bill
+        │
+ AI investigator           LangGraph loop: investigator ⇄ tools → quote checks → reviewer → back, or report
+        │                  the model chooses its steps; every tool is read-only
         │
  Workflow and decisions    event log · approvals · retries · idempotency · audit trail · replay
         │
  Dashboards                React (`web/`) and Streamlit (`streamlit_app.py`), same API
 ```
 
-- **Policy agent.** For each finding it asks the retrieval layer for the clause that bears on it (for example, pre-existing
+- **AI investigator** (`app/investigator.py`). `POST /cases/{id}/investigation` starts it and `GET` shows its steps live. The model gets a goal
+  and six read-only tools (list files, read a file, look at a photo, search, timeline, submit report). It is not told what the rules found.
+  Code refuses any finding that quotes something it did not open or that passes judgement; a second model call then tries to knock down the rest.
+  Failed findings go back once, and what still fails is withheld. Suggested next steps go through the normal policy gate when a person proposes them.
+  Limits: 14 model calls and about 3 minutes. Every step is an event, so a run can be replayed. It needs `AI_MODE=openai` (OpenAI, Gemini or another compatible
+  provider with vision and tool calling); `AGENT_MODEL` picks a different model for it.
+- **Photo analysis** (`ai.read_photo`). With `AI_MODE=openai`, a vision model reads each photo and names damaged parts from a fixed list. This is recorded as
+  `AI_INFERENCE`. The rules compare it with the estimate and the camera date, for example a billed part that was already damaged before the crash.
+- **Policy step.** For each finding it asks the retrieval layer for the clause that bears on it (for example, pre-existing
   damage returns clause 2.1) and records the file, page and clause. The wording is never paraphrased into a ruling.
 - **UI walkthrough.** Both dashboards now include a **1-click persona switcher** (`Ada / Sam / Sia / Otto`), a **7-step journey bar**
   (`01 Claim received` → `07 Actions / Decision`), and inline **late-evidence demo buttons**. The React UI (`:8000`) also includes the
-  **`4. Policy & AI`** tab (6-node LangGraph trace, cited policy clauses, hybrid RAG search, and similar past claims).
+  **`4. AI agents`** tab (the investigator, the 6-step rule trace, cited policy clauses, hybrid RAG search, and similar past claims).
 - **Gemini via OpenAI-compatible gateway.** Set `AI_MODE=openai`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`,
   `OPENAI_API_KEY=<your-gemini-key>`, `OPENAI_MODEL=gemini-3.5-flash-lite`, `EMBEDDINGS=openai`, and `OPENAI_EMBED_MODEL=gemini-embedding-001`
   (now forwarded by `docker-compose.yml` and compatible with responses that omit item `index`).
@@ -182,7 +198,7 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
   claim's current files and similar past claims in ChromaDB, adds the case's current findings from the event log, and sends only those
   sources to the model. Every quote in the answer is checked against its source, and an answer with none that match is withheld.
   The model has no tools, so it cannot approve, decide or pay. Questions and answers are recorded in the audit trail.
-- **Agents are advisers.** They write findings as `AI_INFERENCE` events (`agents.ran`). They cannot send, approve or decide;
+- **Agents are advisers.** The rule pipeline and the AI agents write findings as `AI_INFERENCE` events. They cannot send, approve or decide;
   actions still go through the gateway. With PostgreSQL, LangGraph checkpoints each run to the same database.
   Use `app.agents.prune_checkpoints(older_than_days=30)` to prune old checkpoint rows.
 - **Embeddings.** The default is a local hashing model: it runs offline with no key, and it finds shared wording rather than paraphrases.
@@ -214,6 +230,7 @@ It talks to the API at `API_URL` (default http://127.0.0.1:8000). `docker compos
 | Human decision | `POST /cases/{id}/decisions` |
 | Audit and replay | `GET /cases/{id}?as_of=…`, `GET /cases/{id}/audit`, `GET /cases/{id}/audit/verify` |
 | Retrieval and agents | `POST /cases/{id}/search`, `GET /cases/{id}/policy-clauses`, `GET /cases/{id}/agent-run`, `GET /cases/{id}/similar-claims` |
+| AI investigator | `POST /cases/{id}/investigation` (optional `goal`), `GET /cases/{id}/investigation` |
 | Chat | `POST /cases/{id}/chat` (`question`, optional `history`; `?as_of=…` asks about an earlier point) |
 | Hypotheses | `GET /cases/{id}/hypotheses`, `POST /cases/{id}/hypotheses/{hid}/review` |
 | Partial failure demo | `POST /admin/faults`, `POST /actions/{id}/resume`, `GET /admin/deliveries` |
@@ -282,6 +299,7 @@ This attacks the real application code on a throwaway database and shows what st
 | Identity | No sign-in, a forged token with a promoted role, an unsigned token |
 | AI cannot decide | The automation account decides directly or through an action, instructions hidden in a witness statement, a model that invents quotes and fields |
 | Chatbot | No sign-in, a hijacked model claiming it approved and paid, reading another claim's document |
+| AI investigator | Started by the auditor, a hijacked model that tries to approve and pay, reading another claim's file or `.env`, invented quotes and fraud claims |
 | Human authority | Over the limit, a blank settlement amount, fraud by a non-SIU role, an action by the auditor, approving your own proposal |
 | Money | Payment with no settlement, split payments over the settlement, a lost bank reply that causes retries |
 | Audit trail | A decision edited directly in the database |
@@ -301,7 +319,8 @@ outside system (someone with full database access could otherwise rebuild the wh
 ## Not built yet
 
 - Claude/Gemini-drafted hypotheses and case summaries (hypotheses today come from per-claim-type templates and rules).
-- Vision damage tagging. For now, `photo_damage_tags` is supplied as JSON by an assessor.
+- Photo analysis and the investigator with `AI_MODE=claude`, and in the Streamlit dashboard. Offline, damage comes from an assessor's `photo_damage_tags` JSON.
+- AI analysis of video frames (video gives file details only), and of whether damage looks old or new.
 - Scanned PDFs and OCR (the PDFs here have a text layer), and speech-to-text for video audio.
 - A cross-encoder reranker. The default local embeddings find shared wording, not paraphrases; `EMBEDDINGS=openai` works with both OpenAI (`text-embedding-3-small`) and Gemini (`gemini-embedding-001`).
 - Message Batches pre-processing for the synthetic dataset.

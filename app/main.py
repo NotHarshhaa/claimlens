@@ -16,13 +16,13 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, chat, nba, rag, sample, services, worker
+from . import agents, ai, chat, investigator, nba, rag, sample, services, worker
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
 from .events import InvalidPayload, load_events, to_dict, verify_chain
 from .models import ActionExecution, Case, EvidenceVersion, FaultInjection, Job, MockDelivery
-from .projection import open_issues
+from .projection import open_issues, photo_damage
 
 logging.basicConfig(level=logging.INFO)
 
@@ -220,7 +220,8 @@ def reindex(case_id: str, user=Depends(require_role(*CASE_ROLES)), s: Session = 
         ev = s.get(EvidenceVersion, e["evidence_id"])
         facts = [f for f in st["facts"] if f["evidence_id"] == ev.id]
         try:
-            results.append({"filename": ev.filename, "chunks": worker.index_one(ev, facts), "error": None})
+            seen = photo_damage(st).get(ev.id, {}).get("damage")
+            results.append({"filename": ev.filename, "chunks": worker.index_one(ev, facts, seen), "error": None})
         except Exception as ex:  # report, do not hide
             results.append({"filename": ev.filename, "chunks": 0, "error": f"{type(ex).__name__}: {ex}"[:300]})
     return {"files": results, "errors": sum(r["error"] is not None for r in results)}
@@ -248,6 +249,23 @@ def ask_case(case_id: str, body: chat.ChatIn, as_of: str | None = None, user=Dep
              s: Session = Depends(get_session)):
     """Ask a question about this case. The answer comes from retrieved sources, each quote checked. Read-only."""
     return chat.ask(s, case_id, body, user, as_of)
+
+
+class InvestigateIn(BaseModel):
+    goal: str = Field(investigator.DEFAULT_GOAL, min_length=5, max_length=300)
+
+
+@app.post("/cases/{case_id}/investigation", status_code=202)
+def investigate(case_id: str, body: InvestigateIn, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    """Start the AI investigator. It plans its own steps with read-only tools; watch them with the GET below."""
+    return investigator.start(s, case_id, body.goal, user)
+
+
+@app.get("/cases/{case_id}/investigation")
+def investigation(case_id: str, as_of: str | None = None, user=Depends(require_role(*READ_ROLES)),
+                  s: Session = Depends(get_session)):
+    """The latest investigation: every step so far, the reviewer's verdicts and the findings that survived."""
+    return investigator.view(services.state(s, case_id, as_of), live=as_of is None)
 
 
 @app.get("/cases/{case_id}/similar-claims")
@@ -414,6 +432,8 @@ def load_sample(user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(ge
         fnol["claim_number"] = f"{fnol['claim_number']}-{n + 1}"
     case_id = services.create_case(s, fnol, user)
     for kind, name in sample.UPLOADS:
+        if kind == "photo_damage_tags" and ai.can_see():
+            continue  # the vision model looks at the photos itself, so no typed-in damage list is needed
         services.ingest_evidence(s, case_id, kind, name, (folder / name).read_bytes(), user, "portal", name)
     s.commit()
     worker.run_until_idle()

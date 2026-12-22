@@ -12,6 +12,9 @@ IN_FLIGHT = {"proposed", "pending_approval", "approved", "executing", "executed"
 COST = {"request_evidence": 1, "run_analysis": 1, "order_expert_inspection": 4, "escalate_to_siu_review": 2}
 
 
+INSPECTION = {"scope": "pre-existing vs new damage; repair scope", "cost": 350}
+
+
 def semantic_key(case_id: str, action_type: str, params: dict) -> str:
     """Same case, action and meaning -> same key. Used to stop duplicate requests."""
     core = {k: v for k, v in params.items() if k not in ("reason",)}
@@ -40,7 +43,7 @@ def rank(case_id: str, st: dict, now: datetime | None = None) -> list[dict]:
     live = {hid: h for hid, h in st.get("hypotheses", {}).items() if h["level"] != "contradicted"}
     # Evidence for pre-existing damage or an overstated scope: an independent inspection can settle both.
     if any(live.get(hid, {}).get("level") in ("contested", "some_support", "strong_support") for hid in ("H2", "H3")):
-        params = {"scope": "pre-existing vs new damage; repair scope", "cost": 350}
+        params = dict(INSPECTION)
         key = semantic_key(case_id, "order_expert_inspection", params)
         candidates.setdefault(key, {"semantic_key": key, "action_type": "order_expert_inspection", "params": params,
                                     "addresses": [], "severity": 2})

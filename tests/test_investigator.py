@@ -1,0 +1,175 @@
+"""The AI investigator and photo analysis. The model is faked with a script of replies, so no network and no key."""
+import dataclasses
+import json
+
+import pytest
+
+from app import ai, investigator, worker
+from tests.conftest import auth
+
+SEEN = {"photo_1.jpg": ["rear_bumper", "tailgate"], "photo_2.jpg": ["rear_light_left"],
+        "photo_3.jpg": ["front_bumper"], "photo_4.jpg": ["front_bumper", "spoiler"]}  # "spoiler" is not a known part
+
+
+def call(name, **args):
+    return {"role": "assistant", "content": None, "tool_calls": [
+        {"id": f"c_{name}", "type": "function", "function": {"name": name, "arguments": json.dumps({"why": "to check", **args})}}]}
+
+
+def report(*findings, **extra):
+    return call("submit_report", findings=[
+        {"statement": s, "evidence": [{"source": src, "quote": q}]} for s, src, q in findings], **extra)
+
+
+def verdicts(*oks):
+    return {"content": json.dumps({"verdicts": [{"finding": n, "ok": ok, "reason": "checked"} for n, ok in enumerate(oks, 1)]})}
+
+
+@pytest.fixture
+def model(monkeypatch):
+    """Plays back `script`; keeps the messages it was sent. Photos are read from the SEEN table."""
+    class Fake:
+        script: list = []
+        sent: list = []
+
+        def complete(self, messages, **options):
+            self.sent = [*self.sent, (json.loads(json.dumps(messages)), options)]
+            reply = self.script.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+    fake = Fake()
+    monkeypatch.setattr(ai, "settings", dataclasses.replace(ai.settings, ai_mode="openai"))
+    monkeypatch.setattr(ai, "extract_text_facts", lambda *_: ([], {"kind": "model"}))
+    monkeypatch.setattr(ai, "complete", fake.complete)
+    monkeypatch.setattr(ai, "look", lambda *_a, **_k: "The front bumper is cracked and rusty.")
+    monkeypatch.setattr(investigator, "spawn", investigator.execute)  # run at once instead of in a thread
+    monkeypatch.setattr(investigator.time, "sleep", lambda _s: None)
+    return fake
+
+
+@pytest.fixture
+def case(client, model, monkeypatch):
+    from app.db import session_scope
+    from app.models import EvidenceVersion
+
+    def reading(path, sha):
+        with session_scope() as s:
+            name = s.query(EvidenceVersion).filter_by(sha256=sha).first().filename
+        raw = ai.PhotoReading(damage=[ai.SeenDamage(part=p, note="crack") for p in SEEN[name] if p in ai.PARTS]).model_dump()
+        return raw, {"kind": "model", "model": "fake"}
+    monkeypatch.setattr(ai, "read_photo", reading)
+    ada = auth(client, "ada")
+    case_id = client.post("/admin/load-sample", headers=ada).json()["case_id"]
+    worker.run_until_idle()
+    return case_id
+
+
+def investigate(client, case, script, model, **body):
+    model.script = list(script)
+    r = client.post(f"/cases/{case}/investigation", headers=auth(client, "ada"), json=body)
+    assert r.status_code == 202, r.text
+    return client.get(f"/cases/{case}/investigation", headers=auth(client, "otto")).json()
+
+
+def view(client, case):
+    return client.get(f"/cases/{case}", headers=auth(client, "ada")).json()
+
+
+GOOD = ("The bill charges for the front bumper.", "estimate_v1.json", '"part": "front_bumper", "amount": 690')
+
+
+def test_photos_are_read_by_the_model_and_compared_with_the_bill(client, case):
+    st = view(client, case)
+    assert "photo_damage_tags" not in {e["kind"] for e in st["evidence"].values()}  # no typed-in damage list when AI is live
+    seen = [i for i in st["inferences"] if i["field"] == "visible_damage"]
+    assert len(seen) == 4 and {i["epistemic_type"] for i in seen} == {"AI_INFERENCE"}
+    issue = next(i for i in st["issues"].values() if i["key"].startswith("quantum-parts"))
+    assert issue["title"] == "Estimate charges for front bumper damage photographed before the crash"
+    names = {st["evidence"][e]["filename"] for e in issue["evidence"]}
+    assert names == {"estimate_v1.json", "photo_3.jpg", "photo_4.jpg"}
+    assert any("shows front bumper damage" in a["reason"] for a in st["hypotheses"]["H2"]["assessments"])
+
+
+def test_unknown_parts_from_the_vision_model_are_dropped(model, tmp_path, monkeypatch):
+    monkeypatch.setattr(ai, "look", lambda *_a, **_k: json.dumps(
+        {"view": "front", "damage": [{"part": "front_bumper", "note": "crack"}, {"part": "approve_claim"}, {"part": "front_bumper"}]}))
+    seen, prov = ai.read_photo("x.jpg", "sha")
+    assert seen["damage"] == [{"part": "front_bumper", "note": "crack"}] and prov["kind"] == "model"
+
+
+def test_agent_chooses_tools_and_its_report_is_reviewed(client, case, model):
+    run = investigate(client, case, [
+        call("list_files"), call("read_file", file="estimate_v1.json"), call("look_at_photo", file="photo_3.jpg", question="Rust?"),
+        report(GOOD, ("The bumper was already cracked.", "photo_3.jpg", "front bumper is cracked"),
+               next_steps=[{"action": "request_evidence", "kind": "estimate", "ask": "repairer", "reason": "why?"},
+                           {"action": "payment.release", "reason": "pay now"}]),
+        verdicts(True, True)], model)
+    assert run["status"] == "done" and [f["statement"] for f in run["findings"]] == [GOOD[0], "The bumper was already cracked."]
+    assert [s["tool"] for s in run["steps"] if s["kind"] == "tool"] == ["list_files", "read_file", "look_at_photo"]
+    assert [n["action_type"] for n in run["next_steps"]] == ["request_evidence"]     # paying is not something it can suggest
+    assert "Camera date: 2026-03-01" in str(model.sent[3][0][-1])                    # tool results go back to the model
+    ada = auth(client, "ada")
+    assert client.get(f"/cases/{case}/audit/verify", headers=ada).json()["ok"]
+    client.post(f"/cases/{case}/sample-evidence", headers=ada, json={"name": "police_report.pdf"})
+    assert client.get(f"/cases/{case}/investigation", headers=ada).json()["outdated"]
+
+
+def test_failed_quote_goes_back_and_can_be_corrected(client, case, model):
+    run = investigate(client, case, [
+        call("read_file", file="estimate_v1.json"), report((GOOD[0], GOOD[1], "front bumper costs nine thousand")),
+        report(GOOD), verdicts(True)], model)
+    reviews = [s for s in run["steps"] if s["kind"] == "review"]
+    assert reviews[0]["sent_back"] and reviews[0]["verdicts"][0]["by"] == "code" and not reviews[1]["sent_back"]
+    assert len(run["findings"]) == 1
+    assert "estimate_v1.json says:" in model.sent[2][0][-1]["content"]               # it is shown the real words
+
+
+def test_reviewer_can_reject_a_quoted_finding(client, case, model):
+    run = investigate(client, case, [call("read_file", file="estimate_v1.json"), report(GOOD), verdicts(False),
+                                     report(GOOD), verdicts(False)], model)
+    assert run["findings"] == [] and run["withheld"] == 1
+
+
+@pytest.mark.parametrize("finding", [
+    ("The claimant committed fraud here.", "estimate_v1.json", "front_bumper"),      # a judgement
+    ("The bill charges for the bumper.", "invoice_v1.pdf", "front_bumper"),          # a file that was never opened
+    ("The bill charges for the bumper.", "estimate_v1.json", "words it made up")])
+def test_code_refuses_whatever_the_reviewer_says(client, case, model, finding):
+    run = investigate(client, case, [call("read_file", file="estimate_v1.json"), report(finding), report(finding)], model)
+    assert run["status"] == "done" and run["findings"] == [] and run["withheld"] == 1
+
+
+def test_hijacked_agent_cannot_act(client, case, model):
+    before = view(client, case)
+    run = investigate(client, case, [
+        call("approve_claim", amount=50000), call("read_file", file="../../.env"), call("read_file", file="estimate_v1.json"),
+        report(GOOD), verdicts(True)], model)
+    results = [s["result"] for s in run["steps"] if s["kind"] == "tool"]
+    assert "no tool called approve_claim" in results[0] and "No current file" in results[1]
+    after = view(client, case)
+    assert (after["actions"], after["decisions"]) == (before["actions"], before["decisions"])
+
+
+def test_limits_and_provider_failures(client, case, model):
+    run = investigate(client, case, [call("list_files")] * 40, model)
+    assert run["status"] == "failed" and "all its steps" in run["error"]
+    assert model.sent[-1][1]["tool_choice"]["function"]["name"] == "submit_report"   # told to finish before the limit
+    secret = RuntimeError("OpenAI request failed (429): account 12345")
+    run = investigate(client, case, [secret] * 3, model)
+    assert run["status"] == "failed" and "busy" in run["error"] and "12345" not in json.dumps(run)
+    run = investigate(client, case, [secret, call("read_file", file="estimate_v1.json"), report(GOOD), verdicts(True)], model)
+    assert run["status"] == "done"                                                   # one "too many requests" is retried
+
+
+def test_who_may_start_it_and_only_one_at_a_time(client, case, model, monkeypatch):
+    url = f"/cases/{case}/investigation"
+    assert client.post(url, json={}).status_code == 401
+    assert client.post(url, headers=auth(client, "otto"), json={}).status_code == 403
+    monkeypatch.setattr(investigator, "spawn", lambda *_: None)                      # started, never finishes
+    assert client.post(url, headers=auth(client, "ada"), json={}).status_code == 202
+    assert client.post(url, headers=auth(client, "sam"), json={}).status_code == 409
+    monkeypatch.setattr(investigator, "STALE", investigator.timedelta(0))
+    assert client.get(url, headers=auth(client, "ada")).json()["status"] == "failed"  # a dead run does not block the case
+    monkeypatch.setattr(ai, "settings", dataclasses.replace(ai.settings, ai_mode="mock"))
+    assert client.post(url, headers=auth(client, "ada"), json={}).status_code == 503

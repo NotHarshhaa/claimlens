@@ -6,7 +6,7 @@ resolves ones that no longer hold. Issues are inferences, never decisions.
 import math
 from datetime import datetime, timedelta
 
-from .projection import current_facts
+from .projection import current_facts, photo_damage
 
 SEVERITY = {"high": 3, "medium": 2, "low": 1}
 REQUIRED_KINDS = {
@@ -32,6 +32,22 @@ def _km(a, b) -> float:
 def _issue(key, type_, severity, title, evidence, remedy=None, **detail):
     return {"key": key, "type": type_, "severity": severity, "title": title,
             "evidence": evidence, "remedy": remedy, "detail": detail}
+
+
+def damaged_parts(st: dict) -> tuple[set[str], dict[str, list[str]]]:
+    """Parts seen damaged after the loss (assessor tags and photos), and parts seen damaged before it: part -> photo ids."""
+    loss = _dt(st["case"].get("loss_time"))
+    taken = {f["evidence_id"]: _dt(f["value"]) for f in current_facts(st, "capture_time")}
+    after = {p for f in current_facts(st, "visible_damage_parts") for p in f["value"]}
+    before: dict[str, list[str]] = {}
+    for eid, seen in photo_damage(st).items():
+        t = taken.get(eid)
+        for part in seen["value"]:
+            if loss and t and t < loss - timedelta(hours=1):
+                before.setdefault(part, []).append(eid)
+            else:
+                after.add(part)
+    return after, before
 
 
 def evaluate(st: dict) -> dict[str, dict]:
@@ -79,16 +95,17 @@ def evaluate(st: dict) -> dict[str, dict]:
                     {"action_type": "request_evidence", "params": {"kind": kind, "from": "repairer",
                      "reason": "corrected document"}}, stated_total=total, line_sum=f["value"])
 
-    visible = set()
-    for f in current_facts(st, "visible_damage_parts"):
-        visible |= set(f["value"])
+    visible, before = damaged_parts(st)
     if visible:
         for f in current_facts(st, "estimate_parts"):
             extra = sorted(set(f["value"]) - visible)
             if extra:
+                old = [p for p in extra if p in before]  # a photo from before the crash already shows this damage
+                photos = sorted({e for p in old for e in before[p]})
                 out[f"quantum-parts:{f['evidence_id']}"] = _issue(
-                    f"quantum-parts:{f['evidence_id']}", "contradiction.quantum", "medium",
-                    "Estimate includes parts with no visible damage", [f["evidence_id"]],
+                    f"quantum-parts:{f['evidence_id']}", "contradiction.quantum", "high" if old else "medium",
+                    f"Estimate charges for {', '.join(p.replace('_', ' ') for p in old)} damage photographed before the crash"
+                    if old else "Estimate includes parts with no visible damage", [f["evidence_id"], *photos],
                     {"action_type": "request_evidence", "params": {"kind": "estimate", "from": "repairer",
                      "reason": f"justify or remove: {', '.join(extra)}"}}, parts=extra)
 

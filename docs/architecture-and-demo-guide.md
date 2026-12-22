@@ -19,7 +19,7 @@ A plain-English guide you can use to explain **what ClaimLens is**, **how it wor
 ```mermaid
 flowchart TB
     subgraph UI["Two Thin Clients (Same API)"]
-        R["React 19 Web UI (:8000)\n1. Overview · 2. Evidence · 3. Hypotheses\n4. Policy & AI · 5. Decisions · 6. Audit"]
+        R["React 19 Web UI (:8000)\n1. Overview · 2. Evidence · 3. Hypotheses\n4. AI agents · 5. Decisions · 6. Audit"]
         S["Streamlit Dashboard (:8501)\nEvent Map · Hypotheses · RAG Vector Inspector"]
     end
 
@@ -78,6 +78,7 @@ flowchart TB
 4. **6-Node LangGraph Investigation Engine (`app/agents.py`)**
    - Runs automatically after every extraction in a single pass:
      `evidence → contradiction → gap → hypotheses → policy → next_action`
+   - These six steps are fixed rules with no AI model. The model-driven agents (investigator and reviewer) are in `app/investigator.py`.
    - Agents are **advisers only** — they record `AI_INFERENCE` events and cannot approve actions or make claim decisions.
 5. **Policy-as-Code & Exactly-Once Execution (`app/policy.yaml`, `app/worker.py`)**
    - Policy checks every proposed action: `auto`, `needs_approval` (Tier 1 or Tier 2), or `forbidden`.
@@ -111,7 +112,7 @@ flowchart TB
 | **Journey & Contradictions** | 7-step journey bar + KPI tiles + Timeline | "It tracks where we are in the 7-step journey, shows open contradictions, and separates **Fact** from **Inference**." |
 | **Late Evidence** | Click `+ Police report`, `+ Expert report`, `+ Revised estimate` | "When new or corrected files arrive, affected checks re-run automatically. Old files stay greyed out as `superseded` — nothing is lost." |
 | **Hypotheses** | **`3. Hypotheses`** tab | "We keep 3 explanations open side by side with qualitative support labels and citations — never a hidden fraud score." |
-| **Policy & RAG** | **`4. Policy & AI`** tab → search `"pre-existing damage exclusion"` | "One Gemini key powers free-text extraction and 3072-d vector search. Hybrid RAG cites exact file, page, and **Clause 2.1**." |
+| **Policy & RAG** | **`4. AI agents`** tab → search `"pre-existing damage exclusion"` | "One Gemini key powers free-text extraction and 3072-d vector search. Hybrid RAG cites exact file, page, and **Clause 2.1**." |
 | **Human Authority** | **`5. Decisions`** tab → Ada tries £20,000 | "Over-limit decisions are refused with `403`, and even the refusal is written to the hash-chained audit log." |
 | **Partial Failure** | Switch to **Sam** → Operations → arm `lost_response` → Resume | "Even when a partner drops its reply 3 times, **Resume** reuses the same idempotency key — zero duplicate actions." |
 | **Audit & Replay** | **`6. Audit`** tab → **Verify hash chain** → **View as of here** | "Every event is SHA-256 chained. One click proves integrity and replays exactly what the system knew before any change." |

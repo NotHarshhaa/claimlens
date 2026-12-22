@@ -35,7 +35,11 @@ export type Hypothesis = {
   review?: { status: string; reason: string; actor: string } | null
   awaiting?: { action_id: string; action_type: string; params: Record<string, unknown>; status: string }[]
 }
+export type Inference = {
+  evidence_id: string; field: string; value: unknown; view?: string; damage?: { part: string; note: string }[]; derivation?: Record<string, unknown>
+}
 export type CaseState = {
+  inferences: Inference[]
   case: Record<string, any>; hypotheses: Record<string, Hypothesis>; evidence: Record<string, Evidence>; facts: Fact[]; issues: Record<string, Issue>
   actions: Record<string, Action>; decisions: Decision[]; review_required: any[]; notes: any[]
   as_of_seq: number; what_we_dont_know: { open_gaps: number; open_contradictions: number }

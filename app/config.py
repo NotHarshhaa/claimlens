@@ -23,6 +23,8 @@ class Settings:
     ai_cache_dir: str = field(default_factory=lambda: os.getenv("AI_CACHE_DIR", ""))
     openai_embed_model: str = field(default_factory=lambda: os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small"))
     openai_model: str = field(default_factory=lambda: os.getenv("OPENAI_MODEL", "gpt-4.1-mini"))
+    # Model for photo analysis and the investigator. Empty = the same as OPENAI_MODEL.
+    agent_model: str = field(default_factory=lambda: os.getenv("AGENT_MODEL", ""))
     openai_base_url: str = field(default_factory=lambda: os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"))
     extract_model: str = field(default_factory=lambda: os.getenv("EXTRACT_MODEL", "claude-haiku-5-5"))
     reasoning_model: str = field(default_factory=lambda: os.getenv("REASONING_MODEL", "claude-opus-5-5"))

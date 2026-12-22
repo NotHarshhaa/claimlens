@@ -6,6 +6,7 @@ def project(events: list[Event]) -> dict:
     st: dict = {
         "case": {}, "evidence": {}, "facts": [], "inferences": [], "issues": {},
         "actions": {}, "decisions": [], "notes": [], "review_required": [], "hypotheses": {}, "agents": {},
+        "investigation": {},
         "as_of_seq": 0,
     }
     for ev in events:
@@ -56,6 +57,17 @@ def project(events: list[Event]) -> dict:
         elif t == "agents.ran":
             st["agents"] = {**{k: v for k, v in p.items() if k != "derivation"}, "seq": ev.seq,
                             "recorded_at": ev.recorded_at}
+        elif t == "agent.started":
+            st["investigation"] = {**p, "status": "running", "steps": [], "by": ev.actor, "seq": ev.seq,
+                                   "last_at": ev.recorded_at}
+        elif t in ("agent.step", "agent.finished"):
+            run = st["investigation"]
+            if run.get("run_id") == p["run_id"]:
+                run["last_at"] = ev.recorded_at
+                if t == "agent.step":
+                    run["steps"].append({**{k: v for k, v in p.items() if k not in ("run_id", "derivation")}, "seq": ev.seq})
+                else:
+                    run.update(p)
         elif t == "hypothesis.reviewed":
             if p["id"] in st["hypotheses"]:
                 st["hypotheses"][p["id"]]["review"] = {**p, "actor": ev.actor, "seq": ev.seq}
@@ -73,6 +85,12 @@ def project(events: list[Event]) -> dict:
 
 def current_facts(st: dict, field: str | None = None) -> list[dict]:
     return [f for f in st["facts"] if f["status"] == "current" and (field is None or f["field"] == field)]
+
+
+def photo_damage(st: dict) -> dict[str, dict]:
+    """What the vision model saw in each current photo: evidence id -> its reading. AI inferences, not facts."""
+    return {i["evidence_id"]: i for i in st["inferences"] if i.get("field") == "visible_damage"
+            and st["evidence"].get(i["evidence_id"], {}).get("status") == "active"}
 
 
 def open_issues(st: dict) -> list[dict]:

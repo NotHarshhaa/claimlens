@@ -1,12 +1,11 @@
 """Synthetic hero case CLM-2026-0142 (motor rear-end collision). Everything here is invented for the demo."""
 import json
-import random
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pymupdf
-from PIL import Image, ImageDraw
+from PIL import Image
 
 OUT = Path("data/sample/CLM-2026-0142")
 LOSS_GPS = (51.5072, -0.1276)
@@ -20,14 +19,12 @@ def _deg(v: float):
     return (float(d), float(m), float(s))
 
 
-def photo(name: str, taken: str, gps=LOSS_GPS, seed: int = 0, software: str | None = None) -> None:
-    rnd = random.Random(seed)  # each photo gets its own random blocks, so they don't look alike
-    im = Image.new("RGB", (320, 240), (40, 60, 90))
-    dr = ImageDraw.Draw(im)
-    for _ in range(12):
-        x, y = rnd.randrange(0, 280), rnd.randrange(0, 200)
-        dr.rectangle([x, y, x + rnd.randrange(30, 120), y + rnd.randrange(30, 120)],
-                     fill=tuple(rnd.randrange(0, 256) for _ in range(3)))
+PHOTOS = Path(__file__).with_name("sample_photos")
+
+
+def photo(name: str, taken: str, gps=LOSS_GPS, software: str | None = None) -> None:
+    """A drawn picture of the insured car, stamped with camera metadata. Replace the files in sample_photos to change it."""
+    im = Image.open(PHOTOS / name).convert("RGB")
     exif = Image.Exif()
     exif.get_ifd(0x8769)[36867] = taken.replace("-", ":").replace("T", " ")
     if software:
@@ -35,7 +32,7 @@ def photo(name: str, taken: str, gps=LOSS_GPS, seed: int = 0, software: str | No
     g = exif.get_ifd(0x8825)
     g[1], g[2] = ("N" if gps[0] >= 0 else "S"), _deg(gps[0])
     g[3], g[4] = ("E" if gps[1] >= 0 else "W"), _deg(gps[1])
-    im.save(OUT / name, "JPEG", exif=exif)
+    im.save(OUT / name, "JPEG", quality=88, exif=exif)
 
 
 def write(name: str, obj) -> None:
@@ -152,10 +149,10 @@ def generate(out: Path | None = None) -> Path:
         "loss_time": "2026-03-03T18:40:00", "loss_location": "Junction of Mill Rd and Station St",
         "loss_gps": list(LOSS_GPS), "sla_days": 14,
         "description": "Stationary at junction, hit from behind by a white van."})
-    photo("photo_1.jpg", "2026-03-03T18:52:10", seed=0)
-    photo("photo_2.jpg", "2026-03-03T18:53:40", seed=1)
-    photo("photo_3.jpg", "2026-03-01T10:12:00", seed=2)  # two days BEFORE the loss
-    photo("photo_4.jpg", "2026-03-01T10:13:30", seed=3)
+    photo("photo_1.jpg", "2026-03-03T18:52:10")               # the back, after the crash
+    photo("photo_2.jpg", "2026-03-03T18:53:40")
+    photo("photo_3.jpg", "2026-03-01T10:12:00")  # two days BEFORE the loss: a worn front bumper
+    photo("photo_4.jpg", "2026-03-01T10:13:30")
     write("damage_tags.json", {"parts": ["rear_bumper", "tailgate", "rear_light_left"], "source": "assessor"})
     write("dashcam_meta.json", {"creation_time": "2026-03-03T18:39:20", "duration_s": 180,
                                 "device": "DashCam X2", "gps": list(LOSS_GPS)})

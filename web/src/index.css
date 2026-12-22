@@ -386,6 +386,34 @@ input[type=file]::file-selector-button { font: inherit; font-size: 13px; border:
 .search-bar input { flex: 1; min-width: 200px; }
 .hit-card { border: 1px solid var(--line); border-radius: var(--r-card); padding: 12px 16px; }
 
+/* ---------- AI investigator ---------- */
+.inv-call { background: var(--lime); border-radius: var(--r-feature); padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.inv-call b { display: block; font-size: 20px; }
+.inv-call button.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+.inv-goal { display: flex; gap: 8px; margin: 14px 0; flex-wrap: wrap; }
+.inv-goal input { flex: 1; min-width: 240px; }
+.inv-cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; margin-top: 20px; }
+.investigator h3 { font-size: 16px; font-weight: 550; margin: 0 0 12px; }
+.investigator h3:not(:first-child) { margin-top: 24px; }
+.investigator q { color: rgba(255, 255, 255, .85); overflow-wrap: anywhere; }
+.inv-steps { list-style: none; margin: 0; padding: 0 8px 0 0; max-height: 520px; overflow-y: auto; }
+.inv-steps > li { position: relative; padding: 0 0 16px 24px; border-left: 1px solid rgba(255, 255, 255, .35); margin-left: 6px; }
+.inv-steps > li::before { content: ''; position: absolute; left: -6px; top: 6px; width: 11px; height: 11px; border-radius: 50%; background: #fff; }
+.inv-steps > .inv-review::before, .inv-steps > .inv-busy::before { background: var(--lime); }
+.inv-steps q { display: block; margin-top: 4px; }
+.inv-review ul { margin: 6px 0 0; padding-left: 18px; }
+.inv-findings { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.inv-findings li { background: #fff; color: var(--ink); border-radius: var(--r-card); padding: 14px 16px; }
+.inv-findings p { margin: 0 0 8px; font-weight: 550; }
+.inv-findings q { color: var(--graphite); }
+.inv-findings .small + .small { margin-top: 6px; }
+.inv-next { list-style: none; margin: 0 0 16px; padding: 0; }
+.inv-next li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, .2); }
+.seen { background: var(--gray); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.seen ul { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.seen p { margin: 4px 0 0; }
+@media (max-width: 860px) { .inv-cols { grid-template-columns: 1fr; } }
+
 /* ---------- smaller screens ---------- */
 /* ---------- ask this case ---------- */
 .chat-open { position: fixed; right: 24px; bottom: 24px; z-index: 8; background: var(--ink); border: 2px solid var(--lime); color: #fff; font-size: 15px; padding: 11px 22px; display: inline-flex; align-items: center; gap: 9px; }

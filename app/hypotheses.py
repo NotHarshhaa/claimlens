@@ -7,8 +7,8 @@ never a probability, and never a decision: a hypothesis is a working explanation
 """
 from datetime import timedelta
 
-from .projection import current_facts
-from .rules import _dt, _km
+from .projection import current_facts, photo_damage
+from .rules import _dt, _km, damaged_parts
 
 _COMMON = [
     {"id": "H1", "title": "As reported",
@@ -63,6 +63,7 @@ def _assessments(st: dict) -> list[dict]:
     loss, loss_gps = _dt(case.get("loss_time")), case.get("loss_gps")
     kind = {e["evidence_id"]: e["kind"] for e in st["evidence"].values()}
     out: list[dict] = []
+    seen = photo_damage(st)
 
     for f in current_facts(st, "capture_time"):
         t, e = _dt(f["value"]), f["evidence_id"]
@@ -71,8 +72,11 @@ def _assessments(st: dict) -> list[dict]:
         if t < loss - timedelta(hours=1):
             days = (loss - t).days
             when = f"{days} day{'s' * (days != 1)} before" if days else f"{int((loss - t).seconds / 3600)} h before"
-            out.append(_a("H2", "supports", e, f"Photo taken {when} the reported loss"))
-            out.append(_a("H1", "weakens", e, f"Photo of the damage taken {when} the reported loss"))
+            if e in seen and not seen[e]["value"]:
+                continue  # the AI looked and saw no damage, so an early photo says nothing about earlier damage
+            parts = " and ".join(p.replace("_", " ") for p in seen[e]["value"]) if e in seen else ""
+            out.append(_a("H2", "supports", e, f"Photo taken {when} the reported loss" + (f" shows {parts} damage" if parts else "")))
+            out.append(_a("H1", "weakens", e, f"Photo of {parts + ' damage' if parts else 'the damage'} taken {when} the reported loss"))
         elif t <= loss + timedelta(hours=24):
             out.append(_a("H1", "supports", e, f"Photo taken {_rel(t, loss)} the reported loss"))
 
@@ -127,9 +131,7 @@ def _assessments(st: dict) -> list[dict]:
             else:
                 out.append(_a("H1", "weakens", f["evidence_id"], f"Police report gives a different date ({f['value']})"))
 
-    visible: set = set()
-    for f in current_facts(st, "visible_damage_parts"):
-        visible |= set(f["value"])
+    visible, _ = damaged_parts(st)
     for doc in ("estimate", "invoice"):
         totals = {f["evidence_id"]: f["value"] for f in current_facts(st, f"{doc}_total")}
         sums = {f["evidence_id"]: f["value"] for f in current_facts(st, f"{doc}_line_sum")}

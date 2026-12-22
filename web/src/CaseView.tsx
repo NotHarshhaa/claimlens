@@ -3,6 +3,7 @@ import { api, fileUrl, type AuditEvent, type CaseState, type Epistemic, type Hyp
 import { EPI_TYPES, Empty, EpiBadge, Panel, Pill, Severity, Status, actionLabel, askReason, epiLabel, fmtTime, fmtValue, shortId } from './ui'
 import { TimelinePlan } from './drawings'
 import { Chat } from './Chat'
+import { Investigator } from './Investigator'
 
 type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'policy' | 'decisions' | 'audit'
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
@@ -24,6 +25,8 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
   const [hyps, setHyps] = useState<Hypothesis[]>([])
   const [events, setEvents] = useState<AuditEvent[]>([])
   const [asOfSeq, setAsOfSeq] = useState<number | null>(null)
+  const [startAgent, setStartAgent] = useState(false)
+  const agentStarted = useCallback(() => setStartAgent(false), [])
   const [toast, setToast] = useState<{ tone: string; text: string } | null>(null)
 
   const asOf = asOfSeq ? events.find((e) => e.seq === asOfSeq)?.recorded_at : undefined
@@ -103,7 +106,7 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
 
       <div className="tabs" role="tablist">
         {([['investigate', '1. Overview'], ['evidence', `2. Evidence (${Object.keys(st.evidence).length})`],
-          ['hypotheses', `3. Hypotheses (${hyps.length})`], ['policy', '4. Policy & AI'],
+          ['hypotheses', `3. Hypotheses (${hyps.length})`], ['policy', '4. AI agents'],
           ['decisions', `5. Decisions (${st.decisions.length})`], ['audit', `6. Audit (${events.length})`]] as [Tab, string][]).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>))}
       </div>
@@ -111,10 +114,14 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
       {toast && <p className={`toast ${toast.tone}`} role="status" onClick={() => setToast(null)}>{toast.text}</p>}
 
       {tab === 'investigate' && <Investigate st={st} timeline={timeline} ranked={ranked} user={user} readOnly={readOnly}
-        caseId={caseId} run={run} nameOf={nameOf} />}
+        caseId={caseId} run={run} nameOf={nameOf} onInvestigate={() => { setStartAgent(true); setTab('policy') }} />}
       {tab === 'hypotheses' && <HypothesesTab hyps={hyps} caseId={caseId} readOnly={readOnly} run={run} nameOf={nameOf} />}
       {tab === 'evidence' && <EvidenceTab st={st} caseId={caseId} readOnly={readOnly} run={run} nameOf={nameOf} />}
-      {tab === 'policy' && <PolicyAgentsTab caseId={caseId} nameOf={nameOf} />}
+      {tab === 'policy' && (
+        <div className="stack">
+          <Investigator caseId={caseId} asOf={asOf} readOnly={readOnly} autoStart={startAgent} onStarted={agentStarted} run={run} />
+          <PolicyAgentsTab caseId={caseId} nameOf={nameOf} />
+        </div>)}
       {tab === 'decisions' && <DecisionsTab st={st} caseId={caseId} readOnly={readOnly} run={run} user={user} nameOf={nameOf} />}
       {tab === 'audit' && <AuditTab events={events} caseId={caseId} onReplay={(s) => setAsOfSeq(s)} />}
 
@@ -176,8 +183,8 @@ function TimeTravel({ events, seq, onChange }: { events: AuditEvent[]; seq: numb
 
 type RunFn = (fn: () => Promise<unknown>, ok?: string | ((r: any) => string)) => Promise<any>
 
-function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf }:
-  { st: CaseState; timeline: TimelineItem[]; ranked: Ranked[]; user: User; readOnly: boolean; caseId: string; run: RunFn; nameOf: (id: string) => string }) {
+function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf, onInvestigate }:
+  { st: CaseState; timeline: TimelineItem[]; ranked: Ranked[]; user: User; readOnly: boolean; caseId: string; run: RunFn; nameOf: (id: string) => string; onInvestigate: () => void }) {
   const [showResolved, setShowResolved] = useState(false)
   const [note, setNote] = useState('')
   const issues = Object.values(st.issues)
@@ -214,6 +221,11 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
           </div>
         </div>
       )}
+      {!readOnly && (
+        <div className="inv-call span-12">
+          <div><b>AI investigator</b><span>Give the claim to an AI agent. It looks at the photos, reads the files and chooses its own steps.</span></div>
+          <button className="primary" onClick={onInvestigate}>Investigate this claim</button>
+        </div>)}
       <Panel title="Timeline" className="span-12 module-blue" actions={<span className="small">In time order, not to scale</span>}>
         {timeline.length === 0 ? <Empty>No dated evidence yet.</Empty> : <TimelinePlan items={timeline} nameOf={nameOf} />}
       </Panel>
@@ -418,6 +430,7 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
       <div className="ev-grid">
         {list.map((e) => {
           const facts = st.facts.filter((f) => f.evidence_id === e.evidence_id && f.field !== 'phash')
+          const seen = st.inferences.find((i) => i.evidence_id === e.evidence_id && i.field === 'visible_damage')
           return (
             <article key={e.evidence_id} className={`ev-card ${e.status !== 'active' ? 'old' : ''}`}>
               {e.kind === 'photo' ? <Thumb id={e.evidence_id} alt={`Claim photo ${e.filename}`} /> : <div className="ev-icon"><span>{e.filename.split('.').pop()}</span></div>}
@@ -427,6 +440,10 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
                 {e.superseded_by && <div className="small">Replaced by {nameOf(e.superseded_by)}</div>}
                 {e.supersedes && <div className="small">Corrects {nameOf(e.supersedes)}</div>}
                 {e.duplicate_of && <div className="small">Same file as {nameOf(e.duplicate_of)}: kept, not counted twice</div>}
+                {seen && (
+                  <div className="seen"><div className="label">What the AI sees <EpiBadge type="AI_INFERENCE" /></div>
+                    {seen.damage?.length ? <ul>{seen.damage.map((d) => <li key={d.part}><b>{d.part.replace(/_/g, ' ')}</b>{d.note && `: ${d.note}`}</li>)}</ul> : <p className="small">No damage visible.</p>}
+                  </div>)}
                 {facts.length > 0 && (
                   <dl className="facts">{facts.map((f, i) => (
                     <div key={i}><dt>{f.field.replace(/_/g, ' ')}</dt>
@@ -539,7 +556,7 @@ function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: stri
 
   return (
     <div className="stack">
-      <Panel title="LangGraph agent pipeline (latest run)" className="module-dark">
+      <Panel title="Rule checks (LangGraph pipeline, latest run)" className="module-dark">
         {trace.length === 0 ? <Empty>No agent run recorded yet.</Empty> : (
           <ol className="agent-flow">
             {trace.map((t, i) => (
@@ -553,7 +570,7 @@ function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: stri
             ))}
           </ol>
         )}
-        <p className="muted small">Agents are advisers only: they record <EpiBadge type="AI_INFERENCE" /> findings and cannot approve or decide.</p>
+        <p className="muted small">These steps are fixed rules with no AI model, so the same evidence always gives the same result. They record <EpiBadge type="AI_INFERENCE" /> findings and cannot approve or decide.</p>
       </Panel>
 
       <div className="cols-2">
@@ -653,6 +670,10 @@ function summarise(e: AuditEvent): string {
     case 'issue.resolved': return `Resolved ${p.key}`
     case 'action.proposed': return `${actionLabel(p.action_type)} · policy: ${p.policy.verdict}`
     case 'decision.recorded': return `${p.kind}: ${p.outcome}`
+    case 'agent.started': return p.goal
+    case 'agent.step': return p.kind === 'tool' ? `${p.tool} ${p.args?.file || p.args?.query || ''}${p.why ? `: ${p.why}` : ''}`
+      : `${p.verdicts.filter((v: any) => v.ok).length} of ${p.verdicts.length} findings passed${p.sent_back ? ', sent back' : ''}`
+    case 'agent.finished': return p.error || `${p.findings.length} findings kept, ${p.withheld} withheld`
     case 'chat.asked': return p.question
     case 'chat.answered': return p.answer
     default: return p.reason || p.error || p.external_ref || p.note || ''

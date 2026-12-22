@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from . import agents, extractors, hypotheses, mocks, policy, rag, rules
+from . import agents, ai, extractors, hypotheses, mocks, policy, rag, rules
 from .config import settings
 from .db import SessionLocal, init_db, session_scope
 from .events import append_event
@@ -31,11 +31,12 @@ def idempotency_key(case_id: str, action_type: str, params: dict, action_id: str
 
 # ---------- handlers ----------
 
-def index_one(ev, facts: list[dict]) -> int:
-    """Chunk, embed and store one file. Photos and videos contribute what was read from them."""
+def index_one(ev, facts: list[dict], seen: list[dict] | None = None) -> int:
+    """Chunk, embed and store one file. Photos and videos contribute what was read from them and what the AI saw."""
     text = extractors.document_text(ev.kind, ev.path)
     if not text:
-        text = "\n".join(f"{f['field']}: {f['value']}" for f in facts)
+        text = "\n".join([f"{f['field']}: {f['value']}" for f in facts if f["field"] != "phash"]
+                         + [f"Visible damage: {d['part'].replace('_', ' ')}: {d['note']}" for d in seen or []])
     return rag.index_evidence(ev.case_id, ev.id, ev.kind, ev.filename, text)
 
 
@@ -51,6 +52,8 @@ def handle_extract(s, job: Job) -> None:
     except Exception:  # search is an aid: a failed index never blocks extraction (Reindex on the case shows the error)
         log.exception("indexing failed for %s", ev.id)
     if ev.kind == "photo":
+        if ai.can_see():
+            enqueue(s, "vision", ev.case_id, {"evidence_id": ev.id}, dedupe_key=f"vision:{ev.id}")
         mine = next((f["value"] for f in facts if f["field"] == "phash"), None)
         st = state(s, ev.case_id)
         for other in st["facts"]:
@@ -63,6 +66,20 @@ def handle_extract(s, job: Job) -> None:
     enqueue(s, "evaluate", ev.case_id, {"trigger": ev.id})
 
 
+def handle_vision(s, job: Job) -> None:
+    """A vision model looks at the photo itself. Its reading is an inference, never a recorded fact."""
+    ev = s.get(EvidenceVersion, job.payload["evidence_id"])
+    seen, prov = ai.read_photo(ev.path, ev.sha256)  # before any write, so no transaction waits for the model
+    append_event(s, ev.case_id, "inference.recorded", "AI_INFERENCE",
+                 {"evidence_id": ev.id, "field": "visible_damage", "value": [d["part"] for d in seen["damage"]],
+                  "view": seen["view"], "damage": seen["damage"], "derivation": prov}, actor="svc:vision")
+    try:
+        index_one(ev, [f for f in state(s, ev.case_id)["facts"] if f["evidence_id"] == ev.id], seen["damage"])
+    except Exception:
+        log.exception("indexing failed for %s", ev.id)
+    enqueue(s, "evaluate", ev.case_id, {"trigger": ev.id})
+
+
 def handle_evaluate(s, job: Job) -> None:
     """Targeted re-evaluation: raise new issues, resolve ones that no longer hold, flag affected decisions."""
     case_id = job.case_id
@@ -70,7 +87,8 @@ def handle_evaluate(s, job: Job) -> None:
     run = agents.investigate(case_id, st, str(job.id))
     found = run["issues"]
     for key, issue in found.items():
-        if st["issues"].get(key, {}).get("status") != "open":
+        old = st["issues"].get(key, {})
+        if old.get("status") != "open" or (old["title"], old["evidence"]) != (issue["title"], issue["evidence"]):
             append_event(s, case_id, "issue.raised", "AI_INFERENCE",
                          {**issue, "derivation": {"kind": "rule", "id": key.split(":")[0], "version": "1"}},
                          actor=ACTOR)
@@ -144,7 +162,7 @@ def handle_execute_action(s, job: Job) -> None:
                   "attempts": ledger.attempts}, actor="svc:gateway")
 
 
-HANDLERS = {"extract": handle_extract, "evaluate": handle_evaluate, "execute_action": handle_execute_action}
+HANDLERS = {"extract": handle_extract, "vision": handle_vision, "evaluate": handle_evaluate, "execute_action": handle_execute_action}
 
 
 # ---------- loop ----------
