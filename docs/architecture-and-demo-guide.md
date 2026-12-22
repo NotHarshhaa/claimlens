@@ -99,7 +99,7 @@ flowchart TB
 | **Otto** | Auditor | None | Read-only | Replays case history and verifies SHA-256 hash chain. |
 | `svc-nba` | Service | None | **Forbidden** | Shows automation can propose actions but can never decide. |
 
-*(Use the **1-click persona switcher** in the sidebar of either UI to switch roles instantly during the demo.)*
+*(Use the **1-click persona switcher** at the top right of the React UI, or in the Streamlit sidebar, to switch roles instantly during the demo.)*
 
 ---
 

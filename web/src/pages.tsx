@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, type Action, type User } from './api'
-import { Empty, Panel, Status, actionLabel, fmtValue } from './ui'
+import { Empty, Panel, Status, actionLabel, askReason, fmtValue } from './ui'
 
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
 
@@ -32,9 +32,11 @@ export function CasesPage({ user }: { user: User }) {
 
   return (
     <div className="page">
-      <div className="page-head"><h1>Cases</h1>
+      <div className="stage">
+        <div><h1 className="display">Cases</h1>
+          <p>Each case joins its photos, documents, video and statements, and shows where they disagree.</p></div>
         {canWork(user) && <button className="primary" disabled={busy} onClick={loadSample}>
-          {busy ? 'Loading…' : 'Load sample case CLM-2026-0142'}</button>}
+          {busy ? 'Loading…' : 'Load sample case'}</button>}
       </div>
       {err && <p className="error">{err}</p>}
       <div className="cols-2">
@@ -42,7 +44,7 @@ export function CasesPage({ user }: { user: User }) {
           {cases.length === 0 ? <Empty>No cases yet. Load the sample case to start the demo.</Empty> : (
             <ul className="case-list">
               {cases.map((c) => (
-                <li key={c.case_id}><a href={`#/case/${c.case_id}`}><b>{c.claim_number}</b><span>{c.case_id}</span></a></li>
+                <li key={c.case_id}><a href={`#/case/${c.case_id}`}><b>{c.claim_number}</b><span className="mono">{c.case_id}</span></a></li>
               ))}
             </ul>)}
         </Panel>
@@ -72,7 +74,7 @@ export function ApprovalsPage({ user }: { user: User }) {
   useEffect(() => { load() }, [load])
 
   async function decide(a: Action, approve: boolean) {
-    const reason = approve ? undefined : window.prompt('Reason for rejecting (required)') || ''
+    const reason = approve ? undefined : await askReason(`Reject: ${actionLabel(a.action_type)}`)
     if (!approve && !reason) return
     try {
       await api(`/actions/${a.action_id}/${approve ? 'approve' : 'reject'}`, { body: { reason } })
@@ -83,7 +85,8 @@ export function ApprovalsPage({ user }: { user: User }) {
 
   return (
     <div className="page">
-      <div className="page-head"><h1>Approvals</h1></div>
+      <div className="stage"><div><h1 className="display">Approvals</h1>
+        <p>Actions that policy will not send without a person. You can't approve your own.</p></div></div>
       {msg && <p className="notice">{msg}</p>}
       <Panel title="Waiting for approval">
         {items.length === 0 ? <Empty>Nothing is waiting for approval.</Empty> : (
@@ -131,8 +134,9 @@ export function OpsPage({ user }: { user: User }) {
 
   return (
     <div className="page">
-      <div className="page-head"><h1>Operations</h1>
-        {canWork(user) && <button onClick={runJobs}>Process queued jobs now</button>}</div>
+      <div className="stage"><div><h1 className="display">Operations</h1>
+        <p>Break a partner on purpose, then check that each one still acted only once.</p></div>
+        {canWork(user) && <button className="on-dark" onClick={runJobs}>Process queued jobs now</button>}</div>
       {msg && <p className="notice">{msg}</p>}
       <div className="cols-2">
         <Panel title="Failure drill">

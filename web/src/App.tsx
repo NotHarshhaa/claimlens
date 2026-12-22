@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { api, parseUser, setToken, currentToken, type User } from './api'
 import { CaseView } from './CaseView'
 import { CasesPage, ApprovalsPage, OpsPage } from './pages'
+import { CollisionPlan, LensMark } from './drawings'
+import { ReasonDialog } from './ui'
 
 const DEMO_USERS = [
   { id: 'ada', name: 'Ada', role: 'Claims handler', note: 'Investigates, requests evidence, approves tier 1, decides up to £10,000' },
@@ -40,45 +42,78 @@ export default function App() {
   const nav = (to: string) => () => { location.hash = to }
   return (
     <div className="shell">
-      <aside className="side">
-        <div className="brand"><span className="lens" aria-hidden />ClaimLens</div>
-        <nav>
-          <button className={route.page === 'cases' || route.page === 'case' ? 'on' : ''} onClick={nav('/')}>Cases</button>
-          <button className={route.page === 'approvals' ? 'on' : ''} onClick={nav('/approvals')}>Approvals</button>
-          <button className={route.page === 'ops' ? 'on' : ''} onClick={nav('/ops')}>Operations</button>
-        </nav>
-        <div className="who">
-          <div className="who-name">{user.name}</div>
-          <div className="who-role">{user.role.replace('_', ' ')}</div>
-          <div className="quick-switch" aria-label="Quick switch demo user">
+      <Strip />
+      <header className="top">
+        <div className="utility">
+          <span className="util-note">{user.name}</span>
+          <div className="quick-switch" role="group" aria-label="Quick switch demo user">
             {DEMO_USERS.map((u) => (
-              <button key={u.id} className={`chip-btn ${user.id === u.id ? 'on' : ''}`}
-                title={`${u.name} — ${u.role}`} onClick={() => signIn(u.id).catch(() => {})}>
+              <button key={u.id} className={user.id === u.id ? 'on' : ''} aria-pressed={user.id === u.id}
+                title={`${u.name}: ${u.role}`} onClick={() => signIn(u.id).catch(() => {})}>
                 {u.name}
               </button>
             ))}
           </div>
           <button className="link" onClick={() => { setToken(''); setUser(null) }}>Sign out</button>
         </div>
-        <p className="side-note">AI informs. Humans decide coverage, liability, settlement and fraud.</p>
-      </aside>
+        <div className="primary-nav">
+          <a className="brand" href="#/"><LensMark />ClaimLens</a>
+          <nav aria-label="Main">
+            <button className={route.page === 'cases' || route.page === 'case' ? 'on' : ''} onClick={nav('/')}>Cases</button>
+            <button className={route.page === 'approvals' ? 'on' : ''} onClick={nav('/approvals')}>Approvals</button>
+            <button className={route.page === 'ops' ? 'on' : ''} onClick={nav('/ops')}>Operations</button>
+          </nav>
+        </div>
+      </header>
       <main className="main">
         {route.page === 'cases' && <CasesPage user={user} />}
         {route.page === 'case' && <CaseView key={route.id} caseId={route.id} user={user} />}
         {route.page === 'approvals' && <ApprovalsPage user={user} />}
         {route.page === 'ops' && <OpsPage user={user} />}
       </main>
+      <Footer />
+      <ReasonDialog />
     </div>
+  )
+}
+
+function Strip() {
+  return <p className="strip"><b>Demo</b>Synthetic data only. No real people or claims.</p>
+}
+
+function Footer() {
+  return (
+    <footer className="foot">
+      <p className="foot-line">AI informs. <em>Humans decide.</em></p>
+      <p>Coverage, liability, settlement and fraud decisions always belong to a person.</p>
+    </footer>
   )
 }
 
 function Login({ onPick }: { onPick: (id: string) => Promise<void> }) {
   const [err, setErr] = useState('')
   return (
-    <div className="login">
-      <div className="login-card">
-        <div className="brand big"><span className="lens" aria-hidden />ClaimLens</div>
-        <p className="lede">Multimodal claims investigation. Pick a demo user to sign in.</p>
+    <div className="shell">
+      <Strip />
+      <main className="login">
+        <div className="login-split">
+          <section className="login-say">
+            <div className="brand"><LensMark size={30} />ClaimLens</div>
+            <div>
+              <h1 className="display">Find where the evidence disagrees</h1>
+              <p>Photos, documents, video and statements become one claim file. ClaimLens marks each contradiction, cites its source and suggests the next step.</p>
+            </div>
+          </section>
+          <section className="login-show">
+            <CollisionPlan />
+            <div className="float-card">
+              <span className="pill pill-look">Contradiction</span>
+              <b>Two photos predate the crash</b>
+              <span className="mono">1 Mar 10:12 / loss 3 Mar 18:40</span>
+            </div>
+          </section>
+        </div>
+        <h2 className="pick">Choose who you are for this demo</h2>
         <div className="users">
           {DEMO_USERS.map((u) => (
             <button key={u.id} className="user-tile" onClick={() => onPick(u.id).catch((e) => setErr(e.message))}>
@@ -89,8 +124,8 @@ function Login({ onPick }: { onPick: (id: string) => Promise<void> }) {
           ))}
         </div>
         {err && <p className="error">Sign-in failed: {err}. Is the API running?</p>}
-        <p className="fine">Demo sign-in only. Synthetic data; no real claims.</p>
-      </div>
+      </main>
+      <Footer />
     </div>
   )
 }

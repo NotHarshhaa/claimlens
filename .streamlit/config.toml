@@ -1,10 +1,10 @@
 [theme]
 base = "light"
-primaryColor = "#1F7A70"
-backgroundColor = "#F6F5F0"
-secondaryBackgroundColor = "#FFFEFA"
-textColor = "#14213D"
-font = "sans serif"
+primaryColor = "#0a1217"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f1f1"
+textColor = "#0a1217"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap"
 
 [browser]
 gatherUsageStats = false

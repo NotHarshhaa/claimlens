@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api, fileUrl, type AuditEvent, type CaseState, type Epistemic, type Hypothesis, type Ranked, type TimelineItem, type User } from './api'
-import { EPI_TYPES, Empty, EpiBadge, Panel, Pill, Severity, Status, actionLabel, epiLabel, fmtTime, fmtValue, shortId } from './ui'
+import { EPI_TYPES, Empty, EpiBadge, Panel, Pill, Severity, Status, actionLabel, askReason, epiLabel, fmtTime, fmtValue, shortId } from './ui'
+import { TimelinePlan } from './drawings'
 
 type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'policy' | 'decisions' | 'audit'
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
@@ -42,6 +43,12 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
     return () => clearInterval(id)
   }, [load, asOf])
 
+  useEffect(() => {
+    if (!toast) return
+    const id = setTimeout(() => setToast(null), 6000)
+    return () => clearTimeout(id)
+  }, [toast])
+
   const run = useCallback(async (fn: () => Promise<unknown>, ok?: string | ((r: any) => string)) => {
     try {
       const r: any = await fn()
@@ -59,32 +66,31 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
   const readOnly = !!asOf || !canWork(user)
   const failed = Object.values(st.actions).filter((a) => a.status === 'failed')
   const nameOf = (id: string) => st.evidence[id]?.filename || shortId(id)
+  const awaiting = Object.values(st.actions).filter((a) => a.status === 'pending_approval').length
+  const unknown = st.what_we_dont_know
 
   return (
     <div className="page">
-      <div className="case-head">
-        <div>
-          <p className="eyebrow">{(c.claim_type || '').replace('_', ' ')} · policy {c.policy_number}</p>
-          <h1>{c.claim_number}</h1>
-          <p className="muted">Loss reported {fmtTime(c.loss_time)} · {c.loss_location}</p>
+      <div className="case-hero">
+        <div className="case-top">
+          <div>
+            <p className="eyebrow">{(c.claim_type || '').replace(/_/g, ' ')}, policy {c.policy_number}</p>
+            <h1 className="display">{c.claim_number}</h1>
+            <p className="case-meta">Loss reported {fmtTime(c.loss_time)}, {c.loss_location}</p>
+          </div>
+          <dl className="unknowns" aria-label="What we don't know">
+            <div className={unknown.open_contradictions > 0 ? 'look' : ''}><dt>contradictions</dt><dd>{unknown.open_contradictions}</dd></div>
+            <div><dt>missing evidence</dt><dd>{unknown.open_gaps}</dd></div>
+            <div className={awaiting > 0 ? 'look' : ''}><dt>awaiting approval</dt><dd>{awaiting}</dd></div>
+            <div><dt>human decisions</dt><dd>{st.decisions.length}</dd></div>
+          </dl>
         </div>
-        <div className="unknowns" aria-label="What we don't know">
-          <div className={st.what_we_dont_know.open_contradictions > 0 ? 'kpi-bad' : 'kpi-ok'}>
-            <b>{st.what_we_dont_know.open_contradictions}</b><span>contradictions</span></div>
-          <div className={st.what_we_dont_know.open_gaps > 0 ? 'kpi-warn' : 'kpi-ok'}>
-            <b>{st.what_we_dont_know.open_gaps}</b><span>missing evidence</span></div>
-          <div className={Object.values(st.actions).filter((a) => a.status === 'pending_approval').length > 0 ? 'kpi-info' : ''}>
-            <b>{Object.values(st.actions).filter((a) => a.status === 'pending_approval').length}</b><span>awaiting approval</span></div>
-          <div className={st.decisions.length > 0 ? 'kpi-ok' : ''}>
-            <b>{st.decisions.length}</b><span>human decisions</span></div>
-        </div>
+        <JourneyBar st={st} events={events} timeline={timeline} hyps={hyps} onJump={setTab} />
       </div>
-
-      <JourneyBar st={st} events={events} timeline={timeline} hyps={hyps} onJump={setTab} />
 
       <TimeTravel events={events} seq={asOfSeq} onChange={setAsOfSeq} />
 
-      {asOf && <p className="banner info">Viewing the case as the system knew it at {fmtTime(asOf)} (event {asOfSeq}). Read-only.</p>}
+      {asOf && <p className="banner replay">Viewing the case as the system knew it at {fmtTime(asOf)} (event {asOfSeq}). Read-only.</p>}
       {!asOf && failed.map((a) => (
         <p key={a.action_id} className="banner bad">
           <b>Needs attention:</b> {actionLabel(a.action_type)} failed after retries ({a.error}).
@@ -101,7 +107,7 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>))}
       </div>
 
-      {toast && <p className={`toast ${toast.tone}`} onClick={() => setToast(null)}>{toast.text}</p>}
+      {toast && <p className={`toast ${toast.tone}`} role="status" onClick={() => setToast(null)}>{toast.text}</p>}
 
       {tab === 'investigate' && <Investigate st={st} timeline={timeline} ranked={ranked} user={user} readOnly={readOnly}
         caseId={caseId} run={run} nameOf={nameOf} />}
@@ -151,8 +157,14 @@ function TimeTravel({ events, seq, onChange }: { events: AuditEvent[]; seq: numb
   return (
     <div className={`timetravel ${seq ? 'active' : ''}`}>
       <label htmlFor="asof">Time-travel</label>
-      <input id="asof" type="range" min={1} max={max} value={cur} onChange={(e) => {
-        const v = Number(e.target.value); onChange(v === max ? null : v) }} />
+      <div className="ruler">
+        <div className="ticks" aria-hidden="true">
+          {events.map((e) => <i key={e.seq} className={`tick-${e.epistemic_type} ${e.seq > cur ? 'ahead' : ''}`}
+            style={{ left: `${((e.seq - 1) / (max - 1)) * 100}%` }} />)}
+        </div>
+        <input id="asof" type="range" min={1} max={max} value={cur} aria-valuetext={`Event ${cur} of ${max}`} onChange={(e) => {
+          const v = Number(e.target.value); onChange(v === max ? null : v) }} />
+      </div>
       <span className="tt-label">{seq ? `Event #${cur}/${max} · ${summarise(ev)}` : `Live (event #${max})`}</span>
       {seq && <button className="ghost" onClick={() => onChange(null)}>Back to live</button>}
     </div>
@@ -199,82 +211,73 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
           </div>
         </div>
       )}
-      <Panel title="Timeline" className="span-7">
-        {timeline.length === 0 ? <Empty>No dated evidence yet.</Empty> : (
-          <ol className="timeline">
-            {timeline.map((t, i) => (
-              <li key={i} className={`${t.conflict ? 'conflict' : ''} ${t.status !== 'current' ? 'stale' : ''}`}>
-                <time>{fmtTime(t.time)}</time>
-                <div className="tl-body">
-                  <div className="tl-label">{t.label}{t.source !== 'fnol' && <span className="chip">{nameOf(t.source)}</span>}</div>
-                  <div className="tl-meta"><EpiBadge type={t.epistemic_type} />
-                    {t.status !== 'current' && <Status value={t.status} />}
-                    {t.conflict && <span className="conflict-note">Before the reported loss: conflicts with the claim</span>}</div>
-                </div>
-              </li>))}
-          </ol>)}
+      <Panel title="Timeline" className="span-12 module-blue" actions={<span className="small">In time order, not to scale</span>}>
+        {timeline.length === 0 ? <Empty>No dated evidence yet.</Empty> : <TimelinePlan items={timeline} nameOf={nameOf} />}
       </Panel>
 
-      <Panel title="What we don't know" className="span-5"
-        actions={resolved.length > 0 && <button className="ghost" onClick={() => setShowResolved(!showResolved)}>
-          {showResolved ? 'Hide' : 'Show'} {resolved.length} resolved</button>}>
-        {open.length === 0 ? <Empty>No open contradictions or gaps.</Empty> : (
-          <ul className="issues">
-            {open.map((i) => (
-              <li key={i.key}>
-                <div className="issue-top"><Severity level={i.severity} /><span className="issue-type">{issueType(i.type)}</span></div>
-                <div className="issue-title">{i.title}</div>
-                {i.evidence.length > 0 && <div className="chips">{i.evidence.map((e) => <span key={e} className="chip">{nameOf(e)}</span>)}</div>}
-                <div className="issue-foot"><EpiBadge type="AI_INFERENCE" /><span className="muted small">rule {i.key.split(':')[0]}</span></div>
-              </li>))}
-          </ul>)}
-        {showResolved && <ul className="issues resolved">{resolved.map((i) => (
-          <li key={i.key}><div className="issue-top"><Status value="resolved" /></div><div className="issue-title">{i.title}</div>
-            <div className="muted small">{i.resolved_reason?.replace(/evv_\w+/, (m) => nameOf(m))}</div></li>))}</ul>}
-      </Panel>
+      <div className="span-7 stack">
+        <Panel title="Next best actions" className="module-dark">
+          {readOnly && st && ranked.length === 0 ? <Empty>Recommendations are shown for the live case only.</Empty> :
+            ranked.length === 0 ? <Empty>Nothing to recommend: every open issue already has a request in flight.</Empty> : (
+            <ol className="nba">
+              {ranked.slice(0, 5).map((r, i) => (
+                <li key={r.semantic_key}>
+                  <span className="rank">{i + 1}</span>
+                  <div className="nba-body">
+                    <div className="nba-title">{actionLabel(r.action_type)}{r.params.kind ? `: ${fmtValue(r.params.kind).replace('_', ' ')}` : ''}
+                      {r.params.from ? <span className="muted"> from {fmtValue(r.params.from)}</span> : null}</div>
+                    <div className="muted small">{fmtValue(r.params.reason ?? r.params.analysis ?? '')}</div>
+                    <div className="small why">Why: {r.explanation.replace(/evv_\w+/g, (m) => nameOf(m))}</div>
+                  </div>
+                  <div className="nba-side"><span className="score">score {r.score}</span>
+                    {!readOnly && <button className={i === 0 ? 'primary' : 'on-dark'} onClick={() => propose(r)}>Propose</button>}</div>
+                </li>))}
+            </ol>)}
+          {note && <p className="notice">{note}</p>}
+          <p className="muted small">Ranked by severity, issues addressed, deadline and cost. A request already in flight is never suggested twice.</p>
+        </Panel>
 
-      <Panel title="Next best actions" className="span-7">
-        {readOnly && st && ranked.length === 0 ? <Empty>Recommendations are shown for the live case only.</Empty> :
-          ranked.length === 0 ? <Empty>Nothing to recommend: every open issue already has a request in flight.</Empty> : (
-          <ol className="nba">
-            {ranked.slice(0, 5).map((r, i) => (
-              <li key={r.semantic_key}>
-                <span className="rank">#{i + 1}</span>
-                <div className="nba-body">
-                  <div className="nba-title">{actionLabel(r.action_type)}{r.params.kind ? `: ${fmtValue(r.params.kind).replace('_', ' ')}` : ''}
-                    {r.params.from ? <span className="muted"> from {fmtValue(r.params.from)}</span> : null}</div>
-                  <div className="muted small">{fmtValue(r.params.reason ?? r.params.analysis ?? '')}</div>
-                  <div className="small why">Why: {r.explanation.replace(/evv_\w+/g, (m) => nameOf(m))}</div>
-                </div>
-                <div className="nba-side"><span className="score" title="Ranking score">{r.score}</span>
-                  {!readOnly && <button onClick={() => propose(r)}>Propose</button>}</div>
-              </li>))}
-          </ol>)}
-        {note && <p className="notice">{note}</p>}
-        <p className="muted small">Ranked by severity, issues addressed, deadline and cost. A request already in flight is never suggested twice.</p>
-      </Panel>
-
-      <Panel title="Actions" className="span-5">
-        {actions.length === 0 ? <Empty>No actions yet.</Empty> : (
-          <ul className="actions">
-            {actions.map((a) => (
-              <li key={a.action_id}>
-                <div className="act-top"><b>{actionLabel(a.action_type)}</b><Status value={a.status} /></div>
-                <div className="muted small">{Object.entries(a.params).filter(([k]) => k !== 'reason').map(([k, v]) => `${k}: ${fmtValue(v)}`).join(' · ')}</div>
-                <div className="small">Policy: {a.policy.verdict === 'auto' ? 'allowed automatically' : `tier ${a.policy.tier} approval`} ({a.policy.reason})
-                  {a.approved_by && <> · approved by {a.approved_by}</>}{a.resumed_by && <> · resumed by {a.resumed_by}</>}{a.external_ref && <> · ref {a.external_ref}</>}</div>
-                {a.status === 'pending_approval' && !readOnly && (
-                  <div className="row-btns">
-                    <button onClick={() => run(() => api(`/actions/${a.action_id}/approve`, { body: {} }), 'Approved and sent to the gateway.')}>Approve</button>
-                    <button className="ghost" onClick={() => {
-                      const reason = window.prompt('Reason for rejecting (required)')
-                      if (reason) run(() => api(`/actions/${a.action_id}/reject`, { body: { reason } }), 'Rejected.')
-                    }}>Reject</button>
-                    {a.proposed_by === user.id && <span className="muted small">You proposed this, so someone else must approve it.</span>}
-                  </div>)}
-              </li>))}
-          </ul>)}
-      </Panel>
+        <Panel title="Actions">
+          {actions.length === 0 ? <Empty>No actions yet.</Empty> : (
+            <ul className="actions">
+              {actions.map((a) => (
+                <li key={a.action_id}>
+                  <div className="act-top"><b>{actionLabel(a.action_type)}</b><Status value={a.status} /></div>
+                  <div className="muted small">{Object.entries(a.params).filter(([k]) => k !== 'reason').map(([k, v]) => `${k}: ${fmtValue(v)}`).join(' · ')}</div>
+                  <div className="small">Policy: {a.policy.verdict === 'auto' ? 'allowed automatically' : `tier ${a.policy.tier} approval`} ({a.policy.reason})
+                    {a.approved_by && <> · approved by {a.approved_by}</>}{a.resumed_by && <> · resumed by {a.resumed_by}</>}{a.external_ref && <> · ref {a.external_ref}</>}</div>
+                  {a.status === 'pending_approval' && !readOnly && (
+                    <div className="row-btns">
+                      <button className="primary" onClick={() => run(() => api(`/actions/${a.action_id}/approve`, { body: {} }), 'Approved and sent to the gateway.')}>Approve</button>
+                      <button className="ghost" onClick={async () => {
+                        const reason = await askReason(`Reject: ${actionLabel(a.action_type)}`)
+                        if (reason) run(() => api(`/actions/${a.action_id}/reject`, { body: { reason } }), 'Rejected.')
+                      }}>Reject</button>
+                      {a.proposed_by === user.id && <span className="muted small">You proposed this, so someone else must approve it.</span>}
+                    </div>)}
+                </li>))}
+            </ul>)}
+        </Panel>
+      </div>
+      <div className="span-5">
+        <Panel title="What we don't know" className="module-warm"
+          actions={resolved.length > 0 && <button className="ghost" onClick={() => setShowResolved(!showResolved)}>
+            {showResolved ? 'Hide' : 'Show'} {resolved.length} resolved</button>}>
+          {open.length === 0 ? <Empty>No open contradictions or gaps.</Empty> : (
+            <ul className="issues">
+              {open.map((i) => (
+                <li key={i.key}>
+                  <div className="issue-top"><Severity level={i.severity} /><span className="issue-type">{issueType(i.type)}</span></div>
+                  <div className="issue-title">{i.title}</div>
+                  {i.evidence.length > 0 && <div className="chips">{i.evidence.map((e) => <span key={e} className="chip">{nameOf(e)}</span>)}</div>}
+                  <div className="issue-foot"><EpiBadge type="AI_INFERENCE" /><span className="muted small">rule {i.key.split(':')[0]}</span></div>
+                </li>))}
+            </ul>)}
+          {showResolved && <ul className="issues resolved">{resolved.map((i) => (
+            <li key={i.key}><div className="issue-top"><Status value="resolved" /></div><div className="issue-title">{i.title}</div>
+              <div className="muted small">{i.resolved_reason?.replace(/evv_\w+/, (m) => nameOf(m))}</div></li>))}</ul>}
+        </Panel>
+      </div>
     </div>
   )
 }
@@ -297,8 +300,8 @@ function HypothesesTab({ hyps, caseId, readOnly, run, nameOf }:
   const changes = hyps.flatMap((h) => h.history.map((c) => ({ ...c, id: h.id, title: h.title })))
     .filter((c) => c.from_level !== c.to_level || c.added.length > 0 || c.removed.length > 0)
     .sort((a, b) => b.seq - a.seq)
-  const review = (h: Hypothesis, status: string) => {
-    const reason = window.prompt(`Why mark ${h.id} "${REVIEW[status]}"? (required)`)
+  const review = async (h: Hypothesis, status: string) => {
+    const reason = await askReason(`Mark ${h.id} as ${REVIEW[status].toLowerCase()}`)
     if (reason) run(() => api(`/cases/${caseId}/hypotheses/${h.id}/review`, { body: { status, reason } }),
       `${h.id} marked ${REVIEW[status].toLowerCase()}. Recorded as your input; it decides nothing.`)
   }
@@ -313,6 +316,8 @@ function HypothesesTab({ hyps, caseId, readOnly, run, nameOf }:
             <header className="panel-head"><h2><span className="hid">{h.id}</span> {h.title}</h2><Level value={h.level} /></header>
             <div className="panel-body">
               <p className="small">{h.statement}</p>
+              <div className="weigh" aria-hidden="true">{Array.from({ length: h.supports }, (_, i) => <i key={`f${i}`} className="w-for" />)}
+                {Array.from({ length: h.weakens }, (_, i) => <i key={`a${i}`} className="w-against" />)}</div>
               <p className="hyp-count"><span className="for">▲ {h.supports} for</span> <span className="against">▼ {h.weakens} against</span></p>
               {h.open_questions.length > 0 && <><div className="label">Open questions</div>
                 <ul className="small qlist">{h.open_questions.map((q) => <li key={q}>{q}</li>)}</ul></>}
@@ -330,7 +335,7 @@ function HypothesesTab({ hyps, caseId, readOnly, run, nameOf }:
       </div>
 
       <Panel title="Evidence for and against each hypothesis">
-        <table className="table hyp-matrix">
+        <div className="table-scroll"><table className="table hyp-matrix">
           <thead><tr><th>Evidence</th>{hyps.map((h) => <th key={h.id}>{h.id} · {h.title}</th>)}</tr></thead>
           <tbody>{rows.map((e) => (
             <tr key={e}><td><span className="chip">{nameOf(e)}</span></td>
@@ -338,7 +343,7 @@ function HypothesesTab({ hyps, caseId, readOnly, run, nameOf }:
                 <div key={i} className={`eff ${a.effect}`}><b>{a.effect === 'supports' ? '▲ For' : '▼ Against'}</b>{a.weight > 1 && <span className="muted"> ×{a.weight}</span>}
                   <div className="small">{a.reason}</div></div>))}</td>)}
             </tr>))}</tbody>
-        </table>
+        </table></div>
         <p className="muted small">Each cell is an inference from a named rule over extracted facts <EpiBadge type="AI_INFERENCE" />. Dashcam timing counts double.</p>
       </Panel>
 
@@ -411,8 +416,8 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
         {list.map((e) => {
           const facts = st.facts.filter((f) => f.evidence_id === e.evidence_id && f.field !== 'phash')
           return (
-            <article key={e.evidence_id} className={`ev-card ${e.status !== 'active' ? 'dim' : ''}`}>
-              {e.kind === 'photo' ? <Thumb id={e.evidence_id} alt={`Claim photo ${e.filename}`} /> : <div className="ev-icon">{e.kind.replace(/_/g, ' ')}</div>}
+            <article key={e.evidence_id} className={`ev-card ${e.status !== 'active' ? 'old' : ''}`}>
+              {e.kind === 'photo' ? <Thumb id={e.evidence_id} alt={`Claim photo ${e.filename}`} /> : <div className="ev-icon"><span>{e.filename.split('.').pop()}</span></div>}
               <div className="ev-body">
                 <div className="ev-top"><b>{e.filename}</b><Status value={e.status} /></div>
                 <div className="muted small">{e.kind.replace(/_/g, ' ')} · from {e.source?.system} · {fmtTime(e.recorded_at)}</div>
@@ -456,8 +461,11 @@ function DecisionsTab({ st, caseId, readOnly, run, user, nameOf }:
   return (
     <div className="cols-2">
       <Panel title="Record a decision">
-        <p className="notice">Coverage, liability, settlement and fraud decisions are made by people. ClaimLens records them;
-          it never makes them. Your authority: {user.authority_limit ? `up to £${user.authority_limit.toLocaleString()}` : user.role === 'siu' ? 'fraud decisions' : 'none'}.</p>
+        <div className="authority">
+          <div><span>Your authority</span>
+            <b>{user.authority_limit ? `£${user.authority_limit.toLocaleString()}` : user.role === 'siu' ? 'Fraud only' : 'None'}</b></div>
+          <p>Coverage, liability, settlement and fraud decisions are made by people. ClaimLens records them; it never makes them.</p>
+        </div>
         {readOnly ? <Empty>Read-only view.</Empty> : (
           <form className="form" onSubmit={submit}>
             <label>Decision<select name="kind"><option value="liability">Liability</option><option value="coverage">Coverage</option>
@@ -528,25 +536,25 @@ function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: stri
 
   return (
     <div className="stack">
-      <div className="cols-2">
-        <Panel title="LangGraph agent pipeline (latest run)">
-          {trace.length === 0 ? <Empty>No agent run recorded yet.</Empty> : (
-            <ol className="agent-flow">
-              {trace.map((t, i) => (
-                <li key={t.agent}>
-                  <span className="agent-num">{i + 1}</span>
-                  <div className="agent-body">
-                    <div className="act-top"><b>{t.agent.replace('_', ' ')}</b><span className="muted small mono">{t.ms} ms</span></div>
-                    <div className="small muted">{t.summary}</div>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-          <p className="muted small">Agents are advisers only: they record <EpiBadge type="AI_INFERENCE" /> findings and cannot approve or decide.</p>
-        </Panel>
+      <Panel title="LangGraph agent pipeline (latest run)" className="module-dark">
+        {trace.length === 0 ? <Empty>No agent run recorded yet.</Empty> : (
+          <ol className="agent-flow">
+            {trace.map((t, i) => (
+              <li key={t.agent}>
+                <span className="agent-num">{i + 1}</span>
+                <div className="agent-body">
+                  <div className="act-top"><b>{t.agent.replace(/_/g, ' ')}</b><span className="muted small mono">{t.ms} ms</span></div>
+                  <div className="small muted">{t.summary}</div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+        <p className="muted small">Agents are advisers only: they record <EpiBadge type="AI_INFERENCE" /> findings and cannot approve or decide.</p>
+      </Panel>
 
-        <Panel title="Retrieved policy clauses">
+      <div className="cols-2">
+        <Panel title="Retrieved policy clauses" className="module-green">
           {clauses.length === 0 ? <Empty>No policy clauses retrieved yet. Load a policy wording PDF or add late evidence.</Empty> : (
             <div className="stack-sm">
               {clauses.map((c, i) => (
@@ -558,38 +566,37 @@ function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: stri
             </div>
           )}
         </Panel>
+        <Panel title="Hybrid RAG search (vector + BM25)">
+          <form className="search-bar" onSubmit={doSearch}>
+            <select value={scope} onChange={(e) => setScope(e.target.value as 'case' | 'policy' | 'history')}>
+              <option value="policy">Policy wording</option>
+              <option value="case">Current case files</option>
+              <option value="history">Similar past claims</option>
+            </select>
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search clauses, evidence, or past claims…" />
+            <button className="primary" type="submit" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
+          </form>
+          {err && <p className="error small">{err}</p>}
+          {hits !== null && (hits.length === 0 ? <Empty>No matching passages found.</Empty> : (
+            <div className="stack-sm" style={{ marginTop: 12 }}>
+              {hits.map((h, i) => (
+                <div key={i} className="hit-card">
+                  <div className="act-top">
+                    <b>{h.filename || `${h.claim_id} · ${h.title}`}{h.locator?.clause ? ` · Clause ${h.locator.clause}` : ''}{h.locator?.page ? ` (p. ${h.locator.page})` : ''}</b>
+                    <span className="score">{h.score}</span>
+                  </div>
+                  <p className="small" style={{ margin: '4px 0' }}>{h.text}</p>
+                  <div className="chips">
+                    {h.evidence_id && <span className="chip">{nameOf(h.evidence_id)}</span>}
+                    {h.outcome && <span className="chip">Outcome: {h.outcome}</span>}
+                    {(h.matched || []).map((m) => <Pill key={m} tone="info">{m}</Pill>)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </Panel>
       </div>
-
-      <Panel title="Hybrid RAG search (vector + BM25)">
-        <form className="search-bar" onSubmit={doSearch}>
-          <select value={scope} onChange={(e) => setScope(e.target.value as 'case' | 'policy' | 'history')}>
-            <option value="policy">Policy wording</option>
-            <option value="case">Current case files</option>
-            <option value="history">Similar past claims</option>
-          </select>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search clauses, evidence, or past claims…" />
-          <button className="primary" type="submit" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
-        </form>
-        {err && <p className="error small">{err}</p>}
-        {hits !== null && (hits.length === 0 ? <Empty>No matching passages found.</Empty> : (
-          <div className="stack-sm" style={{ marginTop: 12 }}>
-            {hits.map((h, i) => (
-              <div key={i} className="hit-card">
-                <div className="act-top">
-                  <b>{h.filename || `${h.claim_id} · ${h.title}`}{h.locator?.clause ? ` · Clause ${h.locator.clause}` : ''}{h.locator?.page ? ` (p. ${h.locator.page})` : ''}</b>
-                  <span className="score">{h.score}</span>
-                </div>
-                <p className="small" style={{ margin: '4px 0' }}>{h.text}</p>
-                <div className="chips">
-                  {h.evidence_id && <span className="chip">{nameOf(h.evidence_id)}</span>}
-                  {h.outcome && <span className="chip">Outcome: {h.outcome}</span>}
-                  {(h.matched || []).map((m) => <Pill key={m} tone="info">{m}</Pill>)}
-                </div>
-              </div>
-            ))}
-          </div>
-        ))}
-      </Panel>
 
       <Panel title="Similar past claims (context only)">
         {similar.length === 0 ? <Empty>No similar historical claims indexed yet.</Empty> : (
@@ -619,7 +626,7 @@ function AuditTab({ events, caseId, onReplay }: { events: AuditEvent[]; caseId: 
         <button className={!filter ? 'on' : ''} onClick={() => setFilter('')}>All</button>
         {EPI_TYPES.map((t) => <button key={t} className={filter === t ? 'on' : ''} onClick={() => setFilter(t)}>{epiLabel(t)}</button>)}
       </div>
-      <table className="table audit">
+      <div className="table-scroll"><table className="table audit">
         <thead><tr><th>#</th><th>Recorded</th><th>Type</th><th>Event</th><th>By</th><th>Summary</th><th /></tr></thead>
         <tbody>{shown.map((e) => (
           <tr key={e.seq}>
@@ -627,7 +634,7 @@ function AuditTab({ events, caseId, onReplay }: { events: AuditEvent[]; caseId: 
             <td className="mono">{e.type}</td><td>{e.actor}</td><td className="small">{summarise(e)}</td>
             <td><button className="ghost" onClick={() => onReplay(e.seq)}>View as of here</button></td>
           </tr>))}</tbody>
-      </table>
+      </table></div>
     </Panel>
   )
 }

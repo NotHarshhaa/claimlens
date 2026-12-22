@@ -35,9 +35,9 @@ The numbers you will see on screen are written in **bold**.
 **Click:** the **Ada** tile (claims handler) → **Load sample case**.
 
 Point at:
-- The **7-step journey bar** right under the header (`01 Claim received` → `07 Actions / Decision`), showing live progress.
-- The KPI counters at the top: **5 contradictions** (red), **missing evidence** (amber), **awaiting approval**, and **human decisions**.
-- The timeline: **photo_3** and **photo_4** are red, dated **1 Mar 2026**. The loss was reported on **3 Mar, 18:40**.
+- The **7-step journey bar** inside the black case header (`Claim received` → `Actions / Decision`), showing live progress.
+- The KPI counters at the top: **5 contradictions** (lime), **missing evidence**, **awaiting approval**, and **human decisions**.
+- The timeline: **photo_3** and **photo_4** are black cards marked **Conflicts with claim**, dated **1 Mar 2026**. The loss was reported on **3 Mar, 18:40**.
   > "Two photos were taken two days before the accident."
 - "What we don't know" on the right:
   - **estimate total doesn't match its lines** (£3,810 against £3,710)
@@ -100,13 +100,13 @@ The toast reads **"allowed automatically by policy and sent."** The Actions pane
 **Click:** **`5. Decisions`** tab. Choose **Liability**, type outcome `accept 100% liability`, amount `20000`,
 add a rationale and press **Record decision**.
 
-The red toast reads **"amount 20000.0 is over this role's authority (10000)"**.
+The lime message at the bottom right reads **"amount 20000.0 is over this role's authority (10000)"**.
 
 > "Ada's limit is £10,000. The refusal itself goes in the audit log."
 
 ### 2:00 to 2:35: a partner fails, nothing happens twice
 
-**Click:** **`Sam`** in the **sidebar quick persona switcher** (no sign-out needed!) → **Operations**.
+**Click:** **`Sam`** in the **persona switcher at the top right** (no sign-out needed!) → **Operations**.
 Set **Analysis service**, fail the next **3**, **Does the work, then the response is lost** → **Arm failure**.
 
 **Click:** **Cases** → the case → **Propose** on **Run analysis (weather_lookup)**.

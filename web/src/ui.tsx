@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Epistemic } from './api'
 
 // Every record type has its own icon letter AND label, never colour alone.
@@ -30,7 +30,7 @@ export function Severity({ level }: { level: string }) {
 const STATUS_TONE: Record<string, string> = {
   executed: 'ok', approved: 'info', pending_approval: 'warn', failed: 'bad', rejected: 'muted',
   refused_by_gateway: 'bad', proposed: 'info', active: 'ok', superseded: 'muted', duplicate: 'muted',
-  open: 'warn', resolved: 'ok',
+  open: 'warn', resolved: 'ok', succeeded: 'ok',
 }
 const STATUS_TEXT: Record<string, string> = {
   pending_approval: 'Needs approval', failed: 'Needs attention', refused_by_gateway: 'Refused by gateway',
@@ -47,6 +47,35 @@ export function Panel({ title, actions, children, className = '' }:
       <header className="panel-head"><h2>{title}</h2>{actions && <div className="panel-actions">{actions}</div>}</header>
       <div className="panel-body">{children}</div>
     </section>
+  )
+}
+
+// One reason dialog for the whole app: `await askReason('Why?')` gives the text, or null if it was cancelled.
+let openReason: ((title: string) => Promise<string | null>) | null = null
+export const askReason = (title: string) => (openReason ? openReason(title) : Promise.resolve(null))
+
+export function ReasonDialog() {
+  const ref = useRef<HTMLDialogElement>(null)
+  const settle = useRef<(v: string | null) => void>(() => {})
+  const [title, setTitle] = useState('')
+  const [text, setText] = useState('')
+  useEffect(() => {
+    openReason = (t) => new Promise((resolve) => {
+      setTitle(t); setText(''); settle.current = resolve; ref.current?.showModal()
+    })
+    return () => { openReason = null }
+  }, [])
+  const finish = (v: string | null) => { settle.current(v); settle.current = () => {}; ref.current?.close() }
+  return (
+    <dialog ref={ref} className="reason" aria-labelledby="reason-title" onClose={() => finish(null)}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); if (text.trim()) finish(text.trim()) }}>
+        <h2 id="reason-title">{title}</h2>
+        <label>Reason<textarea rows={3} required autoFocus value={text} onChange={(e) => setText(e.target.value)} /></label>
+        <p className="muted small">This goes in the audit trail under your name.</p>
+        <div className="row-btns"><button className="primary" type="submit" disabled={!text.trim()}>Record reason</button>
+          <button type="button" className="ghost" onClick={() => finish(null)}>Cancel</button></div>
+      </form>
+    </dialog>
   )
 }
 

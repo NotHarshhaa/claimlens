@@ -1,6 +1,6 @@
 """Streamlit investigation dashboard for ClaimLens. A thin client: every fact, rule and approval lives in the API.
 
-Run:  streamlit run streamlit_app.py        (API_URL defaults to http://localhost:8000)
+Run:  streamlit run streamlit_app.py        (API_URL defaults to http://127.0.0.1:8000)
 """
 import html
 import os
@@ -10,15 +10,15 @@ from datetime import datetime
 import httpx
 import streamlit as st
 
-API_URL = os.getenv("API_URL", "http://localhost:8000")
+API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")  # not "localhost": on Windows that waits 2 s per call
 NEEDS_API_LEVEL = 3  # the dashboard uses endpoints added up to this level
 USERS = {"ada": ("Ada", "Claims handler"), "sam": ("Sam", "Senior adjuster"), "sia": ("Sia", "SIU investigator"),
          "otto": ("Otto", "Auditor, read-only")}
 LEVEL = {"strong_support": ("Strong support", "ok"), "some_support": ("Some support", "info"),
          "contested": ("Contested", "warn"), "contradicted": ("Contradicted", "bad"), "untested": ("Untested", "muted")}
-EPI = {"RECORDED_FACT": ("F", "Fact", "#1F7A70"), "AI_INFERENCE": ("I", "Inference", "#B7791F"),
-       "USER_INPUT": ("U", "User input", "#3D5A8A"), "AUTOMATED_ACTION": ("A", "Automated", "#6B5B95"),
-       "HUMAN_DECISION": ("H", "Human decision", "#A8402E")}
+EPI = {"RECORDED_FACT": ("F", "Fact", "#0a1217"), "AI_INFERENCE": ("I", "Inference", "#9a6700"),
+       "USER_INPUT": ("U", "User input", "#5b4678"), "AUTOMATED_ACTION": ("A", "Automated", "#24476b"),
+       "HUMAN_DECISION": ("H", "Human decision", "#cdfe00;color:#0a1217;box-shadow:0 0 0 1px #0a1217")}
 LATE = [("police_report.pdf", "Police report"), ("invoice_v1.pdf", "Invoice"), ("expert_report.pdf", "Expert report"),
         ("dashcam.mp4", "Dashcam video"), ("dashcam_meta.json", "Dashcam metadata"), ("estimate_v2.json", "Revised estimate")]
 FILE_ID = re.compile(r"evv_\w+")
@@ -27,148 +27,125 @@ TABS = ["Investigation", "Hypotheses", "Evidence", "Policy and search", "Approva
 st.set_page_config(page_title="ClaimLens", page_icon="🔎", layout="wide", initial_sidebar_state="expanded")
 
 st.markdown("""<style>
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap');
-:root{--ink:#14213D;--teal:#1F7A70;--amber:#B7791F;--red:#A8402E;--blue:#3D5A8A;--line:#DEDACE;--muted:#5A6577;--card:#FFFEFA}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Geist+Mono:wght@400..700&display=swap');
+/* Tokens come from DESIGN.md, as in web/src/index.css. Lime marks what a person needs to look at or do. */
+:root{--ink:#0a1217;--gray:#f1f1f1;--line:#e6e7e8;--muted:#54595d;--lime:#cdfe00;--blueprint:#dceaf8;--material:#f4e3cd;--site:#ddefe2;
+--draft:#3e4a50;--input:#9a6700;--done:#1a7f55;--plan:#24476b;--soft:rgba(255,255,255,.75);
+--sans:"Aspekta","Inter","Segoe UI",system-ui,sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace}
 #MainMenu,footer,[data-testid="stToolbar"],[data-testid="stDecoration"],.stDeployButton{display:none!important}
 header[data-testid="stHeader"]{background:transparent}
-.block-container{padding-top:1.4rem;padding-bottom:3rem;max-width:1320px}
-.stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"]{background:#F6F5F0!important;color:var(--ink)!important}
-[data-testid="stAppViewContainer"] .stMarkdown p,[data-testid="stAppViewContainer"] .stMarkdown h1,[data-testid="stAppViewContainer"] .stMarkdown h2,
-[data-testid="stAppViewContainer"] .stMarkdown h3,[data-testid="stAppViewContainer"] .stMarkdown h4,[data-testid="stAppViewContainer"] .stMarkdown h5{color:var(--ink)}
-.card,.hyp,.clause,.hit,.persona,.banner,.jstep,.demo-strip,table.mx{color:var(--ink)}
-.card b,.hyp b,.hit b,.persona b,.banner b,.demo-strip b{color:var(--ink)}
-h1,h2,h3{letter-spacing:-.01em;color:var(--ink)}
-section[data-testid="stSidebar"]{background:#0F1B2D;border-right:0}
-section[data-testid="stSidebar"] *{color:#E6EBF3}
-section[data-testid="stSidebar"] [data-baseweb="select"] div,section[data-testid="stSidebar"] [data-baseweb="select"] input,
-section[data-testid="stSidebar"] [data-baseweb="select"] span{background-color:#1B2A41!important;color:#E6EBF3!important;
--webkit-text-fill-color:#E6EBF3!important;opacity:1!important}
-section[data-testid="stSidebar"] [data-baseweb="select"] svg{fill:#9FB0C7!important}
-section[data-testid="stSidebar"] label p{color:#9FB0C7!important;font-size:12px}
-section[data-testid="stSidebar"] .stButton>button,
-section[data-testid="stSidebar"] .stButton>button[kind="secondary"]{background:#1B2A41!important;border:1px solid #354B6B!important;color:#E6EBF3!important}
-section[data-testid="stSidebar"] .stButton>button[kind="secondary"]:hover{border-color:#5FD3C4!important;color:#5FD3C4!important;background:#22344F!important}
-section[data-testid="stSidebar"] .stButton>button[kind="primary"]{background:var(--teal)!important;border:1px solid #5FD3C4!important;color:#FFFFFF!important}
-section[data-testid="stSidebar"] .stButton>button:hover{border-color:#5FD3C4!important;color:#5FD3C4!important}
-section[data-testid="stSidebar"] [role="radiogroup"] label{padding:6px 10px;border-radius:8px}
-section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#1F3350}
-.brand{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:700;margin:2px 0 4px}
-.brand i{width:14px;height:14px;border-radius:50%;border:4px solid #5FD3C4;display:inline-block}
-.tag{font-size:12px;color:#9FB0C7;line-height:1.4;margin-bottom:14px}
-.who{background:#1B2A41;border-radius:10px;padding:10px 12px;margin:8px 0 4px}
-.who b{display:block;font-size:14px}.who span{font-size:12px;color:#9FB0C7}
-.eyebrow{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--teal);font-weight:700;margin:0}
-.case-title{font-size:38px;font-weight:700;margin:2px 0 2px;color:var(--ink);line-height:1.1}
-.muted{color:var(--muted);font-size:14px}.small{font-size:13px}
-.tiles{display:flex;gap:10px;justify-content:flex-end}
-.tile{background:#14213D;color:#fff;border-radius:12px;padding:10px 16px;min-width:150px;white-space:nowrap}
-.tile b{font-size:30px;line-height:1;display:block;color:#5FD3C4}.tile span{font-size:12px;color:#C9D3E3}
-.tile.warn b{color:#F1B65B}.tile.ok b{color:#7BD8A4}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
-.card h4{margin:0 0 4px;font-size:15px;color:var(--ink)}
-.card.sev-high{border-left:5px solid var(--red)}.card.sev-medium{border-left:5px solid var(--amber)}.card.sev-low{border-left:5px solid #A9B0BC}
-.pill{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;margin-right:6px}
-.pill.ok{background:#DDEFEA;color:#145F55}.pill.info{background:#E4ECF7;color:#2E4A78}.pill.warn{background:#FBEBCF;color:#8A5A12}
-.pill.bad{background:#F8DDD6;color:#8A3222}.pill.muted{background:#ECEAE3;color:#4B5565}
-.chip{display:inline-block;font-size:12px;background:#EFEDE6;border-radius:6px;padding:1px 8px;margin:2px 4px 2px 0;color:#3A4556}
-.epi{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);margin-right:8px}
-.epi b{display:inline-block;width:17px;height:17px;border-radius:50%;color:#fff;font-size:10px;text-align:center;line-height:17px}
-.tl{border-left:2px solid var(--line);margin-left:6px;padding-left:18px}
-.tl .row{position:relative;padding:0 0 14px}.tl .row:before{content:"";position:absolute;left:-25px;top:5px;width:10px;height:10px;
-border-radius:50%;background:var(--teal);border:2px solid #F6F5F0}
-.tl .row.conflict:before{background:var(--red)}.tl .row.stale{opacity:.55}
-.tl time{font-size:12px;color:var(--muted);display:block}.tl .lbl{font-weight:600}
-.conf{color:var(--red);font-size:12px;font-weight:600}
-.rank{display:inline-flex;width:28px;height:28px;border-radius:50%;background:#14213D;color:#fff;font-weight:700;
-align-items:center;justify-content:center;font-size:13px;margin-right:10px}
-.score{font-size:12px;color:var(--muted)}
-.hyp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;height:100%}
-.hyp{margin-bottom:8px}.hyp.bad{opacity:.82}.hyp h3{margin:6px 0 2px;font-size:19px}
-.bar{display:flex;height:8px;border-radius:5px;overflow:hidden;background:#ECEAE3;margin:10px 0 4px}
-.bar i{display:block}.bar .f{background:#1F7A70}.bar .a{background:#A8402E}
-.q{font-size:13px;margin:3px 0;color:#2D3748}
-table.mx{width:100%;border-collapse:collapse;font-size:13px;background:var(--card);border-radius:12px;overflow:hidden}
-table.mx th{background:#E8E5DB;text-align:left;padding:9px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
-table.mx td{padding:9px 12px;border-top:1px solid var(--line);vertical-align:top}
-table.mx .sup{background:#E4F2EE}table.mx .wk{background:#F9E6D0}
-.clause{background:#F2F7F6;border-left:5px solid var(--teal);border-radius:8px;padding:12px 16px;margin-bottom:10px}
-.clause .ref{font-size:12px;color:var(--teal);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
-.clause p{margin:6px 0 0;font-size:15px;font-style:italic;color:#1D2B44}
-.hit{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:8px}
-.hit .ref{font-size:12px;font-weight:700;color:var(--teal)}
-.banner{border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:14px}
-.banner.info{background:#E8EEF7}.banner.bad{background:#F8DDD6}.banner.ok{background:#DDEFEA}
-.stTabs [data-baseweb="tab-list"]{gap:4px;border-bottom:1px solid var(--line)}
-.stTabs [data-baseweb="tab"]{padding:10px 16px;font-weight:600;color:var(--muted)}
-.stTabs [aria-selected="true"]{color:var(--ink)}
-.stButton>button{border-radius:9px;font-weight:600}
-.stButton>button[kind="primary"]{background:var(--teal);border-color:var(--teal)}
-[data-testid="stExpander"]{background:var(--card);border-radius:10px}
-.empty{color:var(--muted);font-size:14px;padding:6px 0}
-
-html,body,.stApp,.stMarkdown,.stMarkdown p,.stButton button,.stTabs button,label,input,textarea,[data-testid="stCaptionContainer"]{font-family:"Inter","Segoe UI",system-ui,sans-serif}
+.block-container{padding-top:1.4rem;padding-bottom:3rem;max-width:1400px}
+.stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"]{background:#fff!important;color:var(--ink)!important}
+html,body,.stApp,.stMarkdown,.stMarkdown p,.stButton button,.stTabs button,label,input,textarea,h1,h2,h3,h4,h5,[data-testid="stCaptionContainer"]{font-family:var(--sans)}
 [data-testid="stIconMaterial"],.material-symbols-rounded,.material-icons{font-family:"Material Symbols Rounded","Material Icons"!important}
-h1,h2,h3,h4,.brand,.case-title,.login h1,.persona b{font-family:"Space Grotesk","Segoe UI",system-ui,sans-serif}
-@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes drift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(168,64,46,.5)}70%{box-shadow:0 0 0 9px rgba(168,64,46,0)}100%{box-shadow:0 0 0 0 rgba(168,64,46,0)}}
-.card,.hyp,.clause,.hit{animation:up .35s ease both;transition:box-shadow .2s,transform .2s}
-.card:hover,.hyp:hover,.hit:hover{box-shadow:0 10px 28px rgba(20,33,61,.09);transform:translateY(-2px)}
-/* sign-in */
-.login{background:linear-gradient(120deg,#0F1B2D,#17324A,#1F7A70,#17324A,#0F1B2D);background-size:300% 300%;animation:drift 16s ease infinite;
-border-radius:22px;padding:54px 56px 44px;color:#fff;position:relative;overflow:hidden;margin-bottom:22px}
-.login:before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.09) 1px,transparent 1px);background-size:22px 22px;
-mask-image:linear-gradient(110deg,#000 20%,transparent 70%)}
-.login>*{position:relative}.login .eyebrow{color:#7FE0D1!important}
-.login h1{font-size:54px;line-height:1.04;margin:10px 0 14px;color:#fff!important;max-width:980px}
-.login h1 em{font-style:normal;background:linear-gradient(90deg,#7FE0D1,#F1B65B);-webkit-background-clip:text;background-clip:text;color:transparent}
-.login p.lead{font-size:18px;color:#C9D6E6!important;max-width:640px;line-height:1.5;margin:0 0 26px}
-.facts{display:flex;gap:12px;flex-wrap:wrap}
-.facts span{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:6px 14px;font-size:13px;color:#E4ECF7}
-.persona{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px;animation:up .45s ease both;min-height:220px;margin-bottom:8px;box-shadow:0 2px 10px rgba(20,33,61,.04)}
-.persona .av{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:22px;color:#fff;margin-bottom:10px}
-.persona b{font-size:20px;display:block;color:var(--ink)!important;line-height:1.2;margin-bottom:2px}.persona .role{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--teal);font-weight:700}
-.persona p{font-size:13.5px;color:#3A4556;margin:8px 0 0;line-height:1.45}
-[data-testid="stMain"] .stButton>button[kind="secondary"]{background:#FFFEFA!important;border:1px solid #C9C4B6!important;color:var(--ink)!important}
-[data-testid="stMain"] .stButton>button[kind="secondary"]:hover{border-color:var(--teal)!important;color:var(--teal)!important;background:#F2F9F7!important}
-[data-testid="stMain"] .stButton>button[kind="primary"]{background:var(--teal)!important;border:1px solid var(--teal)!important;color:#FFFFFF!important}
-[data-testid="stMain"] .stButton>button[kind="primary"]:hover{background:#186359!important}
+[data-testid="stMain"] .stMarkdown :is(h1,h2,h3,h4,h5){color:var(--ink);font-weight:550;letter-spacing:-.4px}
+[data-testid="stMain"] .stMarkdown h4{font-size:24px;letter-spacing:-.24px}
 [data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{color:var(--muted)!important}
+.muted{color:var(--muted);font-size:14px}.small{font-size:13px}
+.empty{color:var(--muted);font-size:14px;padding:6px 0}
+/* buttons */
+.stButton button,[data-testid="stPopover"] button{border-radius:999px;font-weight:500}
+.stButton button p{color:inherit!important}
+.stButton button[kind="primary"]{background:var(--lime)!important;border:1px solid var(--lime)!important;color:var(--ink)!important;font-weight:550}
+.stButton button[kind="primary"]:hover{background:var(--ink)!important;border-color:var(--ink)!important;color:var(--lime)!important}
+[data-testid="stMain"] .stButton button[kind="secondary"]{background:#fff!important;border:1px solid var(--line)!important;color:var(--ink)!important}
+[data-testid="stMain"] .stButton button[kind="secondary"]:hover{border-color:var(--ink)!important}
+/* sidebar */
+section[data-testid="stSidebar"]{background:var(--ink);border-right:0}
+section[data-testid="stSidebar"] :is(p,span,label,b,div){color:#fff}
+section[data-testid="stSidebar"] hr{border-color:rgba(255,255,255,.2)}
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] :is([role="group"],[data-baseweb="select"] div,input,button){background-color:#0a1217!important;color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important}
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"]{border-color:rgba(255,255,255,.35)!important}
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] svg{fill:#fff!important}
+section[data-testid="stSidebar"] .stButton button{padding-left:6px;padding-right:6px}
+section[data-testid="stSidebar"] .stButton button[kind="secondary"]{background:transparent!important;border:1px solid rgba(255,255,255,.35)!important;color:#fff!important}
+section[data-testid="stSidebar"] .stButton button[kind="secondary"]:hover{background:#fff!important;color:var(--ink)!important}
+section[data-testid="stSidebar"] .stButton button[kind="primary"]:hover{background:#fff!important;border-color:#fff!important;color:var(--ink)!important}
+section[data-testid="stSidebar"] .stButton button[kind="primary"] :is(p,span,div){color:var(--ink)!important}
+section[data-testid="stSidebar"] .stButton button[kind="secondary"]:hover :is(p,span,div){color:var(--ink)!important}
+section[data-testid="stSidebar"] [role="radiogroup"] label{padding:6px 12px;border-radius:999px}
+section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:rgba(255,255,255,.14)}
+.brand{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:600;letter-spacing:-.4px;margin:2px 0 4px}
+.brand i{width:20px;height:20px;border-radius:50%;border:2px solid #fff;background:var(--lime);box-shadow:inset 0 0 0 3px var(--ink);display:inline-block}
+.tag{font-size:13px;color:var(--soft)!important;line-height:1.45;margin-bottom:14px}
+.who{border-top:1px solid rgba(255,255,255,.2);padding:10px 0 4px;margin:8px 0 4px}
+.who b{display:block;font-size:20px;font-weight:550;letter-spacing:-.4px}.who span{font-size:13px;color:var(--soft)!important}
+/* badges */
+.pill{display:inline-block;font-size:12px;font-weight:500;border-radius:999px;padding:2px 10px;margin-right:6px;color:#fff;background:var(--draft)}
+.pill.ok{background:var(--done)}.pill.info{background:var(--plan)}.pill.warn{background:var(--input)}.pill.bad{background:var(--ink);color:var(--lime)}
+.chip{display:inline-block;font-family:var(--mono);font-size:12px;letter-spacing:-.36px;background:var(--gray);border-radius:4px;padding:1px 7px;margin:4px 4px 2px 0;color:var(--ink)}
+.epi{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;margin-right:8px}
+.epi b{display:inline-block;width:17px;height:17px;border-radius:4px;color:#fff;font-size:10px;text-align:center;line-height:17px}
+.score{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.rank{font-weight:650;font-size:28px;line-height:1;letter-spacing:-1px;margin-right:14px;vertical-align:-3px}
+/* cards */
+.card,.hit{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:8px;color:var(--ink)}
+.card h4{margin:0 0 4px;font-size:16px!important;font-weight:550;letter-spacing:-.1px!important;padding:0}
+.card.sev-high,.card.sev-medium,.card.sev-low{background:var(--material);border-color:var(--material)}
+.card[class*="sev-"] .chip{background:#fff}
+.hyp{border-radius:24px;padding:24px;height:100%;margin-bottom:8px;color:var(--ink);background:var(--blueprint)}
+[data-testid="stColumn"]:nth-child(2) .hyp{background:var(--material)}[data-testid="stColumn"]:nth-child(3) .hyp{background:var(--site)}
+.hyp h3{margin:12px 0 4px;font-size:24px!important;line-height:1.2;padding:0}.hyp.bad h3{text-decoration:line-through;text-decoration-thickness:2px}
+.bar{display:flex;height:14px;border-radius:4px;overflow:hidden;border:1.5px solid var(--ink);margin:14px 0 6px}
+.bar i{display:block}.bar .f{background:var(--ink)}.bar .a{background:repeating-linear-gradient(45deg,var(--ink) 0 1.5px,transparent 1.5px 6px)}
+.q{font-size:13px;margin:5px 0}
+table.mx{width:100%;border-collapse:collapse;font-size:13px;color:var(--ink)}
+table.mx th{text-align:left;padding:9px 12px;font-weight:550;border:0;border-bottom:1px solid var(--ink)}
+table.mx td{padding:9px 12px;border:0;border-bottom:1px solid var(--line);vertical-align:top}
+table.mx .sup{background:var(--site)}table.mx .wk{background:var(--material)}
+.clause{background:var(--site);border-radius:12px;padding:14px 18px;margin-bottom:8px;color:var(--ink)}
+.clause .ref,.hit .ref{font-size:14px;font-weight:550}.clause p{margin:4px 0 0;font-size:15px}
+.banner{border-radius:12px;padding:10px 18px;margin:0 0 12px;font-size:14px;color:var(--ink);background:var(--gray)}
+.banner.bad{background:var(--lime)}.banner.ok{background:var(--site)}
+[data-testid="stExpander"] details{border-radius:12px;border-color:var(--line)}
+.demo-strip{background:var(--gray);border-radius:12px;padding:10px 18px;margin:2px 0 10px;font-size:14px;color:var(--ink)}
+/* tabs: a dark pill bar */
+.stTabs [role="tablist"]{gap:4px;background:var(--ink);border-radius:22.4px;padding:5px}
+.stTabs [role="tab"]{flex:1;justify-content:center;height:36px;border-radius:22.4px;padding:8px 14px;color:var(--soft)}
+.stTabs [role="tab"] p{font-size:12px;font-weight:500;letter-spacing:.88px;text-transform:uppercase;color:inherit}
+.stTabs [role="tab"][aria-selected="true"]{background:#fff;color:var(--ink)}
+.stTabs .react-aria-SelectionIndicator,.stTabs [data-baseweb="tab-highlight"],.stTabs [data-baseweb="tab-border"]{display:none}
+/* sign-in */
+.eyebrow{font-size:14px;color:var(--soft)!important;margin:0}.eyebrow::first-letter{text-transform:uppercase}
+.login{background:var(--ink);border-radius:35.2px;padding:44px 48px;color:#fff;margin-bottom:22px;border-right:26px solid var(--lime)}
+.login h1{font-size:68px;font-weight:650;line-height:.98;letter-spacing:-2.4px;text-transform:uppercase;margin:44px 0 18px;padding:0;color:#fff!important;max-width:900px}
+.login h1 em{font-style:normal;color:var(--lime)}
+.login p.lead{font-size:16px;color:var(--soft)!important;max-width:620px;line-height:1.5;margin:0}
+.persona{background:var(--gray);border-radius:8px;padding:20px;min-height:190px;margin-bottom:8px;color:var(--ink)}
+.persona b{font-size:24px;font-weight:550;letter-spacing:-.24px;display:block;line-height:1.2}.persona .role{font-size:15px;font-weight:550}
+.persona p{font-size:13px;color:var(--muted);margin:12px 0 0;line-height:1.45}
 /* case hero */
-.hero{background:linear-gradient(115deg,#0F1B2D 0%,#17324A 58%,#1F7A70 140%);border-radius:20px;padding:26px 30px;color:#fff;display:flex;
-justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;margin-bottom:18px;position:relative;overflow:hidden}
-.hero:after{content:"";position:absolute;right:-60px;top:-80px;width:300px;height:300px;border-radius:50%;border:38px solid rgba(127,224,209,.08)}
-.hero .eyebrow{color:#7FE0D1!important}.hero .case-title{color:#fff!important;font-size:44px}.hero .meta{color:#B9C8DC!important;font-size:14px;margin-top:4px}
-.hero .chips{margin-top:10px}.hero .chips span{display:inline-block;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);
-border-radius:999px;padding:3px 12px;font-size:12px;margin-right:6px;color:#E4ECF7}
-.hero .tiles{position:relative;z-index:1}
-.hero .tile{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(6px)}
-.hero .tile.warn b{color:#F7C66F}.hero .tile.ok b{color:#8BE3B2}
-/* event map */
-.metro{display:flex;overflow-x:auto;padding:6px 4px 14px;margin:2px 0 18px;position:relative}
-.stop{min-width:136px;flex:1;position:relative;padding-top:34px;text-align:center}
-.stop:before{content:"";position:absolute;top:13px;left:0;right:0;height:4px;background:#D5D1C4}
+.hero{background:var(--ink);border-radius:35.2px;padding:28px 32px;color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.case-title{color:#fff;font-size:46px;font-weight:650;line-height:.98;letter-spacing:-1.96px;margin:8px 0 12px}
+.hero .meta{color:var(--soft);font-size:15px}
+.hero .chips{margin-top:12px}.hero .chips span{display:inline-block;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:3px 12px;font-size:12px;margin-right:6px;color:#fff}
+.tiles{display:flex;flex-wrap:wrap}
+.tile{padding:0 14px;border-left:1px solid var(--line);white-space:nowrap}
+.tile b{font-size:44px;font-weight:650;line-height:1;letter-spacing:-1.96px;display:block}.tile span{font-size:12px;color:var(--muted)}
+.hero .tile{border-color:rgba(255,255,255,.2)}.hero .tile b{color:#fff}.hero .tile span{color:var(--soft)}
+.hero .tile.warn b{color:var(--lime)}
+/* journey */
+.journey{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 16px;background:var(--gray);border-radius:12px;padding:10px 14px}
+.jstep{flex:1 1 auto;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;white-space:nowrap}
+.jstep.done{color:var(--ink)}.jstep.now{color:var(--ink);font-weight:600}
+.jstep i{font-style:normal;display:inline-flex;width:19px;height:19px;border-radius:50%;align-items:center;justify-content:center;font-size:10px;font-weight:700;border:1px solid var(--muted);flex-shrink:0}
+.jstep.done i{background:var(--ink);border-color:var(--ink);color:#fff}.jstep.now i{background:var(--lime);border-color:var(--ink)}
+/* event map: the timeline as a drawn plan */
+.metro{display:flex;overflow-x:auto;padding:22px 8px 20px;margin:2px 0 14px;background:#fff;border:14px solid var(--blueprint);border-radius:24px}
+.stop{min-width:104px;flex:1;position:relative;padding-top:38px;text-align:center;color:var(--ink)}
+.stop:before{content:"";position:absolute;top:14px;left:0;right:0;height:2px;background:var(--ink)}
 .stop:first-child:before{left:50%}.stop:last-child:before{right:50%}
-.stop .dot{position:absolute;top:6px;left:calc(50% - 9px);width:18px;height:18px;border-radius:50%;background:var(--teal);border:4px solid #F6F5F0;z-index:1}
-.stop.conflict .dot{background:var(--red);animation:pulse 2s infinite}.stop.loss .dot{background:#14213D;width:26px;height:26px;top:2px;left:calc(50% - 13px);border-color:#7FE0D1}
-.stop.stale{opacity:.5}
-.stop time{font-size:11.5px;color:var(--muted);display:block}.stop .what{font-weight:600;font-size:13px;line-height:1.25;padding:0 6px}
-.stop .delta{display:inline-block;margin-top:4px;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;background:#E4F2EE;color:#145F55}
-.stop.conflict .delta{background:#F8DDD6;color:#8A3222}.stop.loss .what{font-size:14px;color:var(--ink)}
-.stop .chip{margin:3px 0 0}
-.mapcap{font-size:12px;color:var(--muted);margin:-8px 0 12px}
-/* journey strip */
-.journey{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 16px}
-.jstep{flex:1 1 135px;display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:10px;border:1px solid var(--line);
-background:var(--card);color:var(--muted);font-size:12px;font-weight:600;white-space:nowrap}
-.jstep.done{background:#DDEFEA;border-color:#B7DCD4;color:#145F55}
-.jstep.now{background:#fff;border-color:var(--teal);color:var(--ink);box-shadow:0 0 0 2px rgba(31,122,112,.14)}
-.jstep i{font-style:normal;display:inline-flex;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;
-font-size:11px;font-weight:700;background:#ECEAE3;color:var(--ink);flex-shrink:0}
-.jstep.done i{background:var(--teal);color:#fff}
-.jstep.now i{background:var(--dark);color:#7FE0D1}
-.jstep span{overflow:hidden;text-overflow:ellipsis}
-.demo-strip{background:#F2F7F6;border:1px solid #B7DCD4;border-radius:12px;padding:9px 14px;margin:2px 0 10px;font-size:13px;color:var(--ink)}
+.stop .dot{position:absolute;top:8px;left:calc(50% - 7px);width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--ink);z-index:1}
+.stop.conflict .dot,.stop.loss .dot{width:20px;height:20px;top:5px;left:calc(50% - 10px)}
+.stop.conflict .dot{background:var(--lime)}.stop.loss .dot{background:var(--ink)}
+.stop.stale{opacity:.55}
+.stop time{font-family:var(--mono);font-size:11.5px;letter-spacing:-.36px;color:var(--muted);display:block}.stop .what{font-weight:600;font-size:13px;line-height:1.3;padding:0 6px}
+.stop .delta{display:inline-block;margin-top:4px;font-size:12px;color:var(--muted)}
+.stop.conflict .delta{background:var(--ink);color:var(--lime);font-weight:600;border-radius:999px;padding:1px 10px}
+.stop.loss .what{display:inline-block;background:var(--lime);border-radius:4px;padding:1px 8px}
+.stop .chip{margin:3px 0 0;font-size:11px;padding:1px 4px}
+.mapcap{font-size:13px;color:var(--muted);margin:-4px 0 14px}
+@media (max-width:760px){.login{padding:28px 24px;border-right-width:12px}.login h1,.case-title{font-size:38px;letter-spacing:-1.2px}.hero{padding:24px 20px;border-radius:24px}.tile b{font-size:38px}}
 </style>""", unsafe_allow_html=True)
 
 
@@ -228,23 +205,21 @@ def do(method: str, path: str, ok: str, **kw) -> None:
 # ---------- sign in and sidebar ----------
 
 PERSONAS = {
-    "ada": ("Ada", "Claims handler", "#1F7A70", "Investigates claims, proposes actions and records decisions up to £10,000."),
-    "sam": ("Sam", "Senior adjuster", "#3D5A8A", "Approves higher-tier actions, decides up to £50,000 and runs the failure drill."),
-    "sia": ("Sia", "SIU investigator", "#A8402E", "The only role that can record a fraud decision. Reviews referrals."),
-    "otto": ("Otto", "Auditor", "#B7791F", "Read-only. Replays the case and verifies the hash chain."),
+    "ada": ("Ada", "Claims handler", "Investigates claims, proposes actions and records decisions up to £10,000."),
+    "sam": ("Sam", "Senior adjuster", "Approves higher-tier actions, decides up to £50,000 and runs the failure drill."),
+    "sia": ("Sia", "SIU investigator", "The only role that can record a fraud decision. Reviews referrals."),
+    "otto": ("Otto", "Auditor", "Read-only. Replays the case and verifies the hash chain."),
 }
 if "token" not in st.session_state:
     show("<style>section[data-testid='stSidebar'],[data-testid='collapsedControl']{display:none}</style>")
-    show('<div class="login"><p class="eyebrow">ClaimLens · multimodal claims investigation</p>'
-         '<h1>Every claim has a story. <em>Keep it honest.</em></h1>'
-         '<p class="lead">Photos, PDFs, video and statements become one case that remembers what it knew, shows what conflicts, '
-         'and proposes the next step. AI informs. People decide.</p>'
-         '<div class="facts"><span>Contradictions surfaced</span><span>Competing hypotheses</span><span>Policy clauses with citations</span>'
-         '<span>Hash-chained audit</span><span>Humans own every decision</span></div></div>')
+    show('<div class="login"><div class="brand"><i></i>ClaimLens</div>'
+         '<h1>Find where the evidence <em>disagrees</em></h1>'
+         '<p class="lead">Photos, documents, video and statements become one claim file. ClaimLens marks each contradiction, '
+         'cites its source and suggests the next step. AI informs. Humans decide.</p></div>')
     st.markdown("##### Choose who you are for this demo")
-    for col, (uid, (name, role, color, blurb)) in zip(st.columns(4, gap="medium"), PERSONAS.items()):
+    for col, (uid, (name, role, blurb)) in zip(st.columns(4, gap="medium"), PERSONAS.items()):
         with col:
-            show(f'<div class="persona"><div class="av" style="background:{color}">{name[0]}</div><b>{name}</b>'
+            show(f'<div class="persona"><b>{name}</b>'
                  f'<span class="role">{role}</span><p>{blurb}</p></div>')
             if st.button(f"Continue as {name}", key=f"login-{uid}", use_container_width=True, type="primary" if uid == "ada" else "secondary"):
                 sign_in(uid)
@@ -267,7 +242,7 @@ with st.sidebar:
     show('<div class="brand"><i></i>ClaimLens</div><div class="tag">AI informs. Humans decide coverage, liability, settlement and fraud.</div>')
     me = st.session_state.user
     show(f'<div class="who"><b>{esc(USERS[me][0])}</b><span>{esc(USERS[me][1])}</span></div>')
-    qcols = st.columns(4, gap="small")
+    qcols = [*st.columns(2, gap="small"), *st.columns(2, gap="small")]
     for qcol, uid in zip(qcols, PERSONAS):
         if qcol.button(PERSONAS[uid][0], key=f"qs-{uid}", use_container_width=True,
                        type="primary" if uid == me else "secondary", help=f"{PERSONAS[uid][0]} — {PERSONAS[uid][1]}"):
@@ -281,7 +256,7 @@ with st.sidebar:
     st.divider()
     page = st.radio("Screen", ["Case workspace", "All claims"], label_visibility="collapsed")
     cases = api("GET", "/cases")
-    if me != "otto" and st.button("➕ Load sample case", use_container_width=True):
+    if me != "otto" and st.button("+ Load sample case", use_container_width=True):
         st.session_state.case_id = api("POST", "/admin/load-sample")["case_id"]
         st.rerun()
     if cases:
@@ -334,7 +309,7 @@ wd = case["what_we_dont_know"]
 pending = [a for a in case["actions"].values() if a["status"] == "pending_approval"]
 failed = [a for a in case["actions"].values() if a["status"] == "failed"]
 chips = "".join(f"<span>{esc(x)}</span>" for x in (f"{len(case['evidence'])} files", f"{len(case['facts'])} facts read", f"SLA {c.get('sla_days', '—')} days"))
-show(f'<div class="hero"><div><p class="eyebrow">{esc(c.get("claim_type", "").replace("_", " "))} · policy {esc(c.get("policy_number"))}</p>'
+show(f'<div class="hero"><div><p class="eyebrow">{esc(c.get("claim_type", "").replace("_", " "))}, policy {esc(c.get("policy_number"))}</p>'
      f'<div class="case-title">{esc(c.get("claim_number"))}</div>'
      f'<div class="meta">Loss reported {esc(str(c.get("loss_time", "")).replace("T", " ")[:16])} · {esc(c.get("loss_location"))}</div>'
      f'<div class="chips">{chips}</div></div>'
@@ -404,7 +379,7 @@ with tabs[0]:
         stops += (f'<div class="stop {cls}"><i class="dot"></i><time>{esc(str(t["time"]).replace("T", " ")[:16])}</time>'
                   f'<div class="what">{esc("REPORTED LOSS" if is_loss else t["label"])}</div>{src}<br>{delta}</div>')
     show(f'<div class="metro">{stops}</div>')
-    show('<div class="mapcap">Stops are in time order, not to scale. The badge shows how far each is from the reported loss. Red means it conflicts with the claim.</div>')
+    show('<div class="mapcap">Stops are in time order, not to scale. The badge shows how far each is from the reported loss. Lime means it conflicts with the claim.</div>')
     left, right = st.columns([7, 5], gap="large")
     with left:
         st.markdown("#### Next best actions")
@@ -416,7 +391,7 @@ with tabs[0]:
             title = f'{r["action_type"].replace("_", " ").capitalize()}' + (f": {kind}" if kind else "") + (f' from {r["params"]["from"]}' if r["params"].get("from") else "")
             why = FILE_ID.sub(lambda m: nm(m.group(0)), r["explanation"])
             box = st.container(border=True)
-            a, b = box.columns([5, 1])
+            a, b = box.columns([3.6, 1.2])
             a.markdown(f'<span class="rank">{n}</span><b>{esc(title)}</b>', unsafe_allow_html=True)
             a.markdown(f'<span class="muted small">{esc(r["params"].get("reason", ""))}</span><br><span class="small">Why: '
                        f'{esc(why)}</span>', unsafe_allow_html=True)
@@ -471,8 +446,8 @@ with tabs[1]:
         label, tone = LEVEL[h["level"]]
         total = (h["supports"] + h["weakens"]) or 1
         with col:
-            qs = "".join(f'<div class="q">❓ {esc(q)}</div>' for q in h["open_questions"])
-            wait = "".join(f'<div class="q">⏳ waiting for {esc(w["action_type"].replace("_", " "))} ({esc(w["status"])})</div>' for w in h.get("awaiting", []))
+            qs = "".join(f'<div class="q">{esc(q)}</div>' for q in h["open_questions"])
+            wait = "".join(f'<div class="q">Waiting for {esc(w["action_type"].replace("_", " "))} ({esc(w["status"])})</div>' for w in h.get("awaiting", []))
             rev = ""
             if h.get("review"):
                 rv = h["review"]
@@ -480,7 +455,7 @@ with tabs[1]:
             show(f'<div class="hyp {"bad" if h["level"] == "contradicted" else ""}">{pill(label, tone)}<h3>{esc(h["id"])} · {esc(h["title"])}</h3>'
                  f'<div class="muted small">{esc(h["statement"])}</div>'
                  f'<div class="bar"><i class="f" style="width:{100 * h["supports"] / total}%"></i><i class="a" style="width:{100 * h["weakens"] / total}%"></i></div>'
-                 f'<div class="small"><b style="color:#1F7A70">▲ {h["supports"]} for</b> &nbsp; <b style="color:#A8402E">▼ {h["weakens"]} against</b></div>{qs}{wait}{rev}</div>')
+                 f'<div class="small"><b>▲ {h["supports"]} for</b> &nbsp; <b>▼ {h["weakens"]} against</b></div>{qs}{wait}{rev}</div>')
             if me != "otto":
                 b1, b2 = st.columns(2)
                 for btn, (status, text) in zip((b1, b2), (("favoured", "Favour"), ("set_aside", "Set aside"))):
@@ -511,8 +486,8 @@ with tabs[1]:
         arrow = pill(b[0], b[1]) if ch["from_level"] in (None, ch["to_level"]) else f'{pill(a[0], a[1])} → {pill(b[0], b[1])}'
         trig = "when the case opened" if ch["from_level"] is None else f'after {nm(ch["trigger"]) if str(ch["trigger"]).startswith("evv_") else ch["trigger"]}'
         show(f'<div class="card"><b>{esc(hid)} {esc(title)}</b> {arrow}<span class="muted small">{esc(trig)}</span><br>'
-             + "".join(f'<span class="small" style="color:#1F7A70">+ {esc(r)}</span><br>' for r in ch["added"])
-             + "".join(f'<span class="small" style="color:#A8402E">− {esc(r)}</span><br>' for r in ch["removed"]) + "</div>")
+             + "".join(f'<span class="small" style="color:#1a7f55">+ {esc(r)}</span><br>' for r in ch["added"])
+             + "".join(f'<span class="small" style="color:#9a6700">− {esc(r)}</span><br>' for r in ch["removed"]) + "</div>")
 
 # ---------- evidence ----------
 
@@ -539,7 +514,7 @@ with tabs[2]:
                     for f in facts:
                         quote = f.get("quote") or str(f.get("locator"))
                         show(f'<div class="small"><b>{esc(f["field"])}</b>: {esc(f["value"])}<br>{epi(f["epistemic_type"])}'
-                             f'<span class="muted">{esc(str(quote)[:120])}</span></div><hr style="margin:6px 0;border:0;border-top:1px solid #E7E4DA">')
+                             f'<span class="muted">{esc(str(quote)[:120])}</span></div><hr style="margin:6px 0;border:0;border-top:1px solid #e6e7e8">')
 
 # ---------- policy and search ----------
 
