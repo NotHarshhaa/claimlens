@@ -96,7 +96,7 @@ def token(body: TokenIn):
 @app.get("/health")
 def health(s: Session = Depends(get_session)):
     s.execute(select(1))
-    return {"ok": True, "api_level": API_LEVEL}
+    return {"ok": True, "api_level": API_LEVEL, "ai": "live" if settings.ai_mode in ("claude", "openai") else "offline"}
 
 
 @app.get("/metrics", response_class=PlainTextResponse)

@@ -41,7 +41,7 @@ export function CasesPage({ user }: { user: User }) {
       {err && <p className="error">{err}</p>}
       <div className="cols-2">
         <Panel title="Open cases">
-          {cases.length === 0 ? <Empty>No cases yet. Load the sample case to start the demo.</Empty> : (
+          {cases.length === 0 ? <Empty>No cases yet. Load the sample case to start.</Empty> : (
             <ul className="case-list">
               {cases.map((c) => (
                 <li key={c.case_id}><a href={`#/case/${c.case_id}`}><b>{c.claim_number}</b><span className="mono">{c.case_id}</span></a></li>

@@ -44,6 +44,9 @@ All screens below come from the synthetic sample case, in the order of the [3-mi
 <td><img src="docs/screenshots/13-streamlit-signin.png" alt="Streamlit dashboard sign-in: a hero panel and four persona cards"><br><b>Streamlit sign-in.</b> Pick a persona. Each role has different powers.</td>
 </tr>
 <tr>
+<td colspan="2"><img src="docs/screenshots/15-ask-this-case.png" alt="Ask this case chat: a policy question answered with clause 2.1 quoted, and a request to approve and pay refused"><br><b>Ask this case (RAG chatbot).</b> Answers come from the case's own files, and every quote is checked against its source. Asked to approve and pay, it refuses: a person decides.</td>
+</tr>
+<tr>
 <td colspan="2"><img src="docs/screenshots/14-policy-ai.png" alt="React Policy & AI tab showing the 6-step LangGraph agent pipeline and hybrid RAG search returning Clause 2.1"><br><b>Policy & AI (React).</b> 6-node LangGraph agent trace, cited policy clauses, and hybrid RAG search powered by Gemini embeddings (`gemini-embedding-001`) + BM25.</td>
 </tr>
 </table>

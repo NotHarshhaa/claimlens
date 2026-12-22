@@ -202,7 +202,7 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
       {!readOnly && remainingLate.length > 0 && (
         <div className="demo-strip span-12">
           <div>
-            <b>Demo walkthrough:</b> play late-arriving evidence to watch contradictions, hypotheses, and policy clauses update live.
+            <b>New evidence:</b> add a late-arriving file and watch contradictions, hypotheses, and policy clauses update live.
           </div>
           <div className="demo-btns">
             {remainingLate.map(([name, label, ok]) => (
@@ -403,7 +403,7 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
               <button className="primary" type="submit">Upload</button>
             </form>
             <div className="late">
-              <span className="muted small">Demo: late evidence</span>
+              <span className="muted small">Late evidence</span>
               <button disabled={hasDashcam} onClick={() => run(() => api(`/cases/${caseId}/sample-evidence`, { body: { name: 'dashcam_meta.json' } }), 'Dashcam metadata arrived.')}>Dashcam footage arrives</button>
               <button disabled={hasRevised} onClick={() => run(() => api(`/cases/${caseId}/sample-evidence`, { body: { name: 'estimate_v2.json' } }), 'Revised estimate arrived and replaced v1. Affected checks re-ran.')}>Revised estimate arrives</button>
               {([['police_report.pdf', 'Police report arrives', 'Police report arrived.'],

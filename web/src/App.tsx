@@ -46,7 +46,7 @@ export default function App() {
       <header className="top">
         <div className="utility">
           <span className="util-note">{user.name}</span>
-          <div className="quick-switch" role="group" aria-label="Quick switch demo user">
+          <div className="quick-switch" role="group" aria-label="Switch user">
             {DEMO_USERS.map((u) => (
               <button key={u.id} className={user.id === u.id ? 'on' : ''} aria-pressed={user.id === u.id}
                 title={`${u.name}: ${u.role}`} onClick={() => signIn(u.id).catch(() => {})}>
@@ -78,7 +78,9 @@ export default function App() {
 }
 
 function Strip() {
-  return <p className="strip"><b>Demo</b>Synthetic data only. No real people or claims.</p>
+  const [ai, setAi] = useState('')
+  useEffect(() => { api<{ ai?: string }>('/health').then((h) => setAi(h.ai || '')).catch(() => {}) }, [])
+  return <p className="strip">{ai && <b>{ai === 'live' ? 'Live AI' : 'AI offline'}</b>}Privacy-safe sample data</p>
 }
 
 function Footer() {
@@ -113,7 +115,7 @@ function Login({ onPick }: { onPick: (id: string) => Promise<void> }) {
             </div>
           </section>
         </div>
-        <h2 className="pick">Choose who you are for this demo</h2>
+        <h2 className="pick">Choose your role</h2>
         <div className="users">
           {DEMO_USERS.map((u) => (
             <button key={u.id} className="user-tile" onClick={() => onPick(u.id).catch((e) => setErr(e.message))}>

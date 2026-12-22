@@ -70,7 +70,7 @@ The toast reads **"allowed automatically by policy and sent."** The Actions pane
 
 ### 1:10 to 1:40: late evidence changes the picture
 
-**Click:** **`+ Dashcam metadata`** right in the **Demo walkthrough** strip on **`1. Overview`** (no need to switch tabs!).
+**Click:** **`+ Dashcam metadata`** right in the **New evidence** strip on **`1. Overview`** (no need to switch tabs!).
 
 > "The dashcam was recorded at **18:39**, a minute before the reported loss, at the same place.
 > It supports the claimant's time. The two early photos are still flagged:
@@ -90,7 +90,7 @@ The toast reads **"allowed automatically by policy and sent."** The Actions pane
 
 **Optional (Streamlit, port 8501):** open **Policy and search** → **Knowledge index (RAG)** to show the stored ChromaDB chunks and vector dimensions (`3072`-d with `gemini-embedding-001`, or `384`-d with local hashing).
 
-**Click:** **`+ Revised estimate`** from the Demo walkthrough strip (or **`2. Evidence`** tab).
+**Click:** **`+ Revised estimate`** from the New evidence strip (or **`2. Evidence`** tab).
 
 > "The repairer's corrected estimate replaces the first one. The checks run again on their own:
 > contradictions drop from **7 to 5**. The old estimate is still there, greyed out as superseded."

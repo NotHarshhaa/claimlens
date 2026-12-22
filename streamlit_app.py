@@ -216,7 +216,7 @@ if "token" not in st.session_state:
          '<h1>Find where the evidence <em>disagrees</em></h1>'
          '<p class="lead">Photos, documents, video and statements become one claim file. ClaimLens marks each contradiction, '
          'cites its source and suggests the next step. AI informs. Humans decide.</p></div>')
-    st.markdown("##### Choose who you are for this demo")
+    st.markdown("##### Choose your role")
     for col, (uid, (name, role, blurb)) in zip(st.columns(4, gap="medium"), PERSONAS.items()):
         with col:
             show(f'<div class="persona"><b>{name}</b>'
@@ -224,7 +224,7 @@ if "token" not in st.session_state:
             if st.button(f"Continue as {name}", key=f"login-{uid}", use_container_width=True, type="primary" if uid == "ada" else "secondary"):
                 sign_in(uid)
                 st.rerun()
-    st.caption("Synthetic data only. Sign-in here is a demo stand-in for your company's single sign-on.")
+    st.caption("Privacy-safe sample data. Sign-in here stands in for your company's single sign-on.")
     st.stop()
 
 try:
@@ -353,7 +353,7 @@ with tabs[0]:
         have_inv = {e["filename"] for e in case["evidence"].values()}
         rem_late = [(fn, lbl) for fn, lbl in LATE if fn not in have_inv]
         if rem_late:
-            show('<div class="demo-strip"><b>Demo walkthrough:</b> click to arrive late evidence and watch the event map, contradictions, and hypotheses update live.</div>')
+            show('<div class="demo-strip"><b>New evidence:</b> click to arrive late evidence and watch the event map, contradictions, and hypotheses update live.</div>')
             lcols = st.columns(len(rem_late), gap="small")
             for lcol, (fn, lbl) in zip(lcols, rem_late):
                 if lcol.button(f"+ {lbl}", key=f"inv-late-{fn}", use_container_width=True):
@@ -493,7 +493,7 @@ with tabs[1]:
 
 with tabs[2]:
     if me != "otto":
-        st.markdown("##### Demo: late evidence arrives")
+        st.markdown("##### Late evidence arrives")
         have = {e["filename"] for e in case["evidence"].values()}
         cols = st.columns(len(LATE))
         for col, (fname, label) in zip(cols, LATE):
