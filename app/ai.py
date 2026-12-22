@@ -121,9 +121,19 @@ def _openai_post(http, path: str, body: dict, attempts: int = 3):
     """POST, trying again after a short wait when the provider is briefly overloaded. Quota errors (429) are not retried."""
     for n in range(attempts):
         r = http.post(path, json=body)
+        if r.status_code == 400 and "response_format" in body and "response_format" in r.text:
+            # Some models behind a gateway do not take this option. The prompt asks for JSON anyway.
+            body = {k: v for k, v in body.items() if k != "response_format"}
+            r = http.post(path, json=body)
         if r.status_code not in (500, 502, 503, 504) or n == attempts - 1:
             return r
         time.sleep(1.5 * (n + 1))
+
+
+def only_json(text: str) -> str:
+    """The JSON object in a reply. Some models (Claude behind a gateway, for one) wrap it in ``` or a sentence."""
+    start, end = text.find("{"), text.rfind("}")
+    return text[start:end + 1] if 0 <= start < end else text
 
 
 OPENAI_SHAPE = (' Reply with one JSON object of the form {"facts": [{"field": "...", "value": "...", "quote": "..."}]} '
@@ -144,7 +154,7 @@ def _openai_extract(text: str) -> tuple[list[dict], int, int]:
     msg = data["choices"][0]["message"]
     if msg.get("refusal") or not msg.get("content"):
         return [], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
-    parsed = Extraction.model_validate_json(msg["content"])
+    parsed = Extraction.model_validate_json(only_json(msg["content"]))
     return [f.model_dump() for f in parsed.facts], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
 
 
@@ -180,7 +190,7 @@ def chat(system: str, message: str) -> tuple[ChatReply, str]:
     content = r.json()["choices"][0]["message"].get("content")
     if not content:
         raise RuntimeError("the model returned no answer")
-    return ChatReply.model_validate_json(content), settings.openai_model
+    return ChatReply.model_validate_json(only_json(content)), settings.openai_model
 
 
 # The parts a photo can show. The model may only answer with these, so its words line up with the repair estimate.
@@ -246,8 +256,8 @@ def read_photo(path: str, sha256: str) -> tuple[dict, dict]:
     raw = _read_kept(key)
     hit = raw is not None
     if not hit:
-        raw = PhotoReading.model_validate_json(
-            look(path, VISION_PROMPT, response_format={"type": "json_object"})).model_dump()
+        raw = PhotoReading.model_validate_json(only_json(
+            look(path, VISION_PROMPT, response_format={"type": "json_object"}))).model_dump()
         _keep(key, raw)
     seen: dict[str, dict] = {}
     for d in raw["damage"]:

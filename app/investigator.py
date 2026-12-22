@@ -322,7 +322,7 @@ class Run:
                                  for k, v in self.sources.items())
             msg = self.model([{"role": "system", "content": REVIEWER}, {"role": "user", "content": f"{evidence}\n\n{listed}"}],
                              response_format={"type": "json_object"})
-            verdicts = {v.finding: v for v in Review.model_validate_json(msg.get("content") or "{}").verdicts}
+            verdicts = {v.finding: v for v in Review.model_validate_json(ai.only_json(msg.get("content") or "{}")).verdicts}
         self.checked = []
         for n, f in enumerate(findings, 1):
             v = verdicts.get(n)

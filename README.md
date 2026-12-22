@@ -266,6 +266,10 @@ and prints the settings to use. Only its first six characters are shown; it is n
 **OpenAI instead of Claude:** set `AI_MODE=openai` and `OPENAI_API_KEY` (model `OPENAI_MODEL`, default `gpt-4.1-mini`).
 `OPENAI_BASE_URL` points it at an OpenAI-compatible gateway. The same quote check applies: a fact whose quote is not in the document is dropped.
 
+**LiteLLM or another gateway with several models:** set `OPENAI_BASE_URL` and `OPENAI_API_KEY`, then run `python scripts/check_models.py`.
+It lists the models your key can use, tests each one on what ClaimLens needs (JSON, photos, tool calls, embeddings) and prints the `.env` lines to use.
+Name models to test only those: `python scripts/check_models.py model-a model-b`. If there is no embedding model, search uses the built-in one.
+
 On a company network that inspects HTTPS, Python now uses the operating system's certificate store (`USE_SYSTEM_CERTS=0` turns that off).
 
 To use Claude, set `AI_MODE=claude` and `ANTHROPIC_API_KEY` (or sign in with `ant auth login`). Then:

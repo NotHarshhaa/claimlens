@@ -145,7 +145,10 @@ from app.config import settings
 text = "It was raining at 18:45."
 if settings.ai_mode == "claude": ai._claude_extract(text)
 elif settings.ai_mode == "openai": ai._openai_extract(text)
-rag.embed([text])
+try:
+    rag.embed([text])
+except Exception as e:
+    print("NO_EMBEDDINGS", " ".join(str(e).split())[:200])
 """
 
 
@@ -173,6 +176,10 @@ def ai_settings(env):
     if problem:
         print(f"\n  WARNING: the AI provider did not work: {problem}\n  Starting in offline mode. The chat is off.\n")
         return offline
+    if "NO_EMBEDDINGS" in r.stdout:  # a gateway may offer chat models only: keep the live AI, search with the built-in vectors
+        print(f"\n  Note: the embedding model did not work, so search uses the built-in one. The AI is still live."
+              f"\n  {r.stdout.split('NO_EMBEDDINGS', 1)[1].strip()}\n")
+        live["EMBEDDINGS"] = "local"
     return live
 
 
