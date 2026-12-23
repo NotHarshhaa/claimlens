@@ -33,6 +33,8 @@ class Settings:
     reasoning_model: str = field(default_factory=lambda: os.getenv("REASONING_MODEL", "claude-opus-5-5"))
     prompt_version: str = "extract-v2"
     retry_backoff_s: float = field(default_factory=lambda: float(os.getenv("RETRY_BACKOFF_S", "2")))
+    # How long a worker may hold a job before it is taken to have crashed. Longer than the slowest job (AI retries).
+    job_lease_s: float = field(default_factory=lambda: float(os.getenv("JOB_LEASE_S", "900")))
     max_action_attempts: int = field(default_factory=lambda: int(os.getenv("MAX_ACTION_ATTEMPTS", "3")))
     # Run background jobs inside the API process. "auto" = on for SQLite (single-process runs), off otherwise
     # (docker compose runs a separate worker container against PostgreSQL).

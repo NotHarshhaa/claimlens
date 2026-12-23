@@ -10,13 +10,13 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, ai, chat, investigator, knowledge, nba, problem_claims, rag, rules, sample, services, worker
+from . import agents, ai, chat, investigator, knowledge, nba, problem_claims, rag, reading, rules, sample, services, worker
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
@@ -36,6 +36,8 @@ async def lifespan(_app):
     init_db()
     agents.warm()
     stop = threading.Event()
+    if settings.run_inline_worker and settings.database_url.startswith("sqlite"):
+        worker.recover_unfinished()  # one process, just started: anything still "running" was cut off
     thread = worker.start_inline(stop) if settings.run_inline_worker else None
     yield
     stop.set()
@@ -110,14 +112,36 @@ def metrics(s: Session = Depends(get_session)):
 # ---------- cases & evidence ----------
 
 class FnolIn(BaseModel):
-    claim_number: str
+    claim_number: str = Field(min_length=1, max_length=64)
     claim_type: str = Field(examples=["motor_collision"])
-    policy_number: str
+    policy_number: str = Field(min_length=1)
     loss_time: str = Field(examples=["2026-03-03T18:40:00"])
     loss_location: str
     loss_gps: list[float] | None = None
     description: str = ""
-    sla_days: int = 14
+    sla_days: int = Field(14, ge=0, le=3650)
+
+    # Every date check compares with the loss time, so a claim without a real one would look clean.
+    @field_validator("loss_time")
+    @classmethod
+    def _real_time(cls, v: str) -> str:
+        if not reading.is_date(v):
+            raise ValueError("give the loss time as a date and time, for example 2026-03-03T18:40")
+        return v
+
+    @field_validator("claim_type")
+    @classmethod
+    def _known_type(cls, v: str) -> str:
+        if v not in rules.REQUIRED_KINDS:
+            raise ValueError(f"choose one of {', '.join(rules.REQUIRED_KINDS)}")
+        return v
+
+    @field_validator("loss_gps")
+    @classmethod
+    def _on_the_map(cls, v: list[float] | None) -> list[float] | None:
+        if v is not None and not reading.is_gps(v):
+            raise ValueError("give a latitude and a longitude, for example [51.5, -0.12]")
+        return v
 
 
 @app.post("/cases", status_code=201)
@@ -150,6 +174,12 @@ async def upload_evidence(case_id: str, kind: str = Form(...), file: UploadFile 
         raise HTTPException(413, "file too large")
     return services.ingest_evidence(s, case_id, kind, file.filename or "upload", data, user,
                                     source_system, source_ref, supersedes)
+
+
+@app.post("/cases/{case_id}/evidence/{evidence_id}/retry", status_code=202)
+def retry_reading(case_id: str, evidence_id: str, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    """Read a file again after the reader was unavailable."""
+    return services.retry_reading(s, case_id, evidence_id, user)
 
 
 @app.get("/cases/{case_id}/timeline")

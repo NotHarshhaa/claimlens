@@ -366,6 +366,15 @@ for a in failed:
     if me != "otto" and st.button("Resume (same idempotency key, so the partner acts at most once)", key=f"resume-{a['action_id']}"):
         do("POST", f"/actions/{a['action_id']}/resume", "Resumed. The partner acts at most once.")
 
+if case.get("checks_failed"):
+    show('<div class="banner bad"><b>Checks did not finish:</b> the findings below may be out of date. Add or correct a file to run them again.</div>')
+for e in case["evidence"].values():
+    if e["status"] == "active" and e.get("read_problems"):
+        show(f'<div class="banner {"bad" if e["unreadable"] else "warn"}"><b>{"Could not read" if e["unreadable"] else "Only partly read"} '
+             f'{esc(e["filename"])}.</b> {esc(". ".join(e["read_problems"]))}. A person needs to check it.</div>')
+        if me != "otto" and e.get("can_retry") and st.button("Try again", key=f"reread-{e['evidence_id']}"):
+            do("POST", f"/cases/{cid}/evidence/{e['evidence_id']}/retry", "Reading the file again.")
+
 tabs = st.tabs(TABS)
 
 # ---------- investigation ----------
@@ -440,7 +449,7 @@ with tabs[0]:
         for i in sorted(issues, key=lambda i: {"high": 0, "medium": 1, "low": 2}[i["severity"]]):
             tone = {"high": "bad", "medium": "warn", "low": "muted"}[i["severity"]]
             show(f'<div class="card sev-{i["severity"]}">{pill(i["severity"].capitalize(), tone)}'
-                 f'<span class="muted small">{esc(i["type"].replace("contradiction.", "").replace("_", " "))}</span>'
+                 f'<span class="muted small">{esc(i["type"].replace("contradiction.", "").replace("attention.", "").replace("_", " "))}</span>'
                  f'<h4 style="margin-top:6px">{esc(i["title"])}</h4>'
                  + "".join(chip(nm(e)) for e in i["evidence"]) + f'<br>{epi("AI_INFERENCE")}<span class="muted small">rule {esc(i["key"].split(":")[0])}</span></div>')
         resolved = api("GET", f"/cases/{cid}/issues", params={"status": "resolved"})

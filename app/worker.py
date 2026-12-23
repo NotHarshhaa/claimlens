@@ -1,7 +1,7 @@
 """Background worker: extraction, re-evaluation and action execution, with retries and backoff.
 
-Jobs live in PostgreSQL. A crashed worker loses nothing: the job is still there and runs again,
-and the action gateway's idempotency keys stop a repeat from acting twice.
+Jobs live in PostgreSQL. A worker takes a job on a lease (JOB_LEASE_S). If it crashes, the lease runs out and the job
+is taken again, and the action gateway's idempotency keys stop a repeat from acting twice.
 Run with:  python -m app.worker
 """
 import hashlib
@@ -11,9 +11,9 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from . import agents, ai, extractors, hypotheses, mocks, policy, rag, rules
+from . import agents, ai, extractors, hypotheses, mocks, policy, rag, reading, rules
 from .config import settings
 from .db import SessionLocal, init_db, session_scope
 from .events import append_event
@@ -40,9 +40,42 @@ def index_one(ev, facts: list[dict], seen: list[dict] | None = None) -> int:
     return rag.index_evidence(ev.case_id, ev.id, ev.kind, ev.filename, text)
 
 
+NOT_SEEN = "The AI could not look at this photo after several tries"
+
+
+def _problems(s, ev) -> list[str]:
+    return state(s, ev.case_id)["evidence"][ev.id].get("read_problems") or []
+
+
+def record_reading(s, ev, problems: list[str], unreadable: bool, can_retry: bool = False) -> None:
+    """Note on the case how well a file was read. Files with no problems, now or before, add no event."""
+    if problems or _problems(s, ev):
+        append_event(s, ev.case_id, "evidence.checked", "AUTOMATED_ACTION",
+                     {"evidence_id": ev.id, "read_problems": problems, "unreadable": unreadable, "can_retry": can_retry},
+                     actor=ACTOR)
+
+
+def _read(s, ev) -> tuple[list[dict], dict, list[str], bool]:
+    """Facts, where they came from, what went wrong in plain words, and whether nothing useful was read."""
+    try:
+        facts, prov = extractors.extract(s, ev.kind, ev.path, ev.sha256)
+        text = ("".join(extractors.pdf_pages(ev.path)) if ev.path.lower().endswith(".pdf")
+                else extractors.read_text(ev.path) if ev.kind in extractors.TEXT_KINDS else None)
+    except OSError:
+        raise  # the disk may be back in a moment: retry
+    except Exception:
+        if ev.kind in extractors.TEXT_KINDS:
+            raise  # read by a model, which may only be busy: retry
+        log.exception("could not read %s", ev.id)  # a parser fails the same way every time, so do not retry
+        return [], {}, ["Its contents are not laid out in a way the app can read"], True
+    good, problems, unreadable = reading.check(ev.kind, facts, text)
+    return good, prov, problems, unreadable
+
+
 def handle_extract(s, job: Job) -> None:
     ev = s.get(EvidenceVersion, job.payload["evidence_id"])
-    facts, prov = extractors.extract(s, ev.kind, ev.path, ev.sha256)
+    facts, prov, problems, unreadable = _read(s, ev)
+    record_reading(s, ev, problems, unreadable)
     for f in facts:
         append_event(s, ev.case_id, "fact.recorded", "RECORDED_FACT",
                      {"evidence_id": ev.id, "field": f["field"], "value": f["value"],
@@ -73,6 +106,9 @@ def handle_vision(s, job: Job) -> None:
     append_event(s, ev.case_id, "inference.recorded", "AI_INFERENCE",
                  {"evidence_id": ev.id, "field": "visible_damage", "value": [d["part"] for d in seen["damage"]],
                   "view": seen["view"], "damage": seen["damage"], "derivation": prov}, actor="svc:vision")
+    before = _problems(s, ev)
+    if NOT_SEEN in before:  # an earlier failure to look at it is over; any other problem still stands
+        record_reading(s, ev, [p for p in before if p != NOT_SEEN], False)
     try:
         index_one(ev, [f for f in state(s, ev.case_id)["facts"] if f["evidence_id"] == ev.id], seen["damage"])
     except Exception:
@@ -92,8 +128,11 @@ def handle_evaluate(s, job: Job) -> None:
             append_event(s, case_id, "issue.raised", "AI_INFERENCE",
                          {**issue, "derivation": {"kind": "rule", "id": key.split(":")[0], "version": "1"}},
                          actor=ACTOR)
+    # While a check is broken, an issue it raised earlier is unknown, not gone. Only findings that stand on their own close.
+    broken = any(k.startswith("check-failed:") for k in found)
     for key, issue in st["issues"].items():
-        if issue["status"] == "open" and key not in found:
+        if issue["status"] == "open" and key not in found and (
+                not broken or key.startswith(("check-failed:", "unread:", "gap:"))):
             append_event(s, case_id, "issue.resolved", "AI_INFERENCE",
                          {"key": key, "reason": f"no longer holds after {job.payload.get('trigger', 're-check')}"},
                          actor=ACTOR)
@@ -103,6 +142,12 @@ def handle_evaluate(s, job: Job) -> None:
             append_event(s, case_id, "hypothesis.updated", "AI_INFERENCE",
                          {**h, **diff, "trigger": job.payload.get("trigger", "re-check"),
                           "derivation": {"kind": "rule", "id": "hypotheses", "version": "1"}}, actor=ACTOR)
+    if st["checks_failed"]:
+        append_event(s, case_id, "case.checks_recovered", "AUTOMATED_ACTION", {}, actor=ACTOR)
+    tries = job.payload.get("search_retry", 0)
+    if "check-failed:policy_search" in found and tries < 5:  # search is often only down for a moment
+        enqueue(s, "evaluate", case_id, {**job.payload, "search_retry": tries + 1},
+                delay_s=int(settings.retry_backoff_s * 2 ** (tries + 1)))
     sig = sorted(f"{c['topic']}:{c['evidence_id']}:{c['clause']}" for c in run["clauses"])
     if sig != st["agents"].get("signature") or not st["agents"]:
         append_event(s, case_id, "agents.ran", "AI_INFERENCE",
@@ -167,36 +212,78 @@ HANDLERS = {"extract": handle_extract, "vision": handle_vision, "evaluate": hand
 
 # ---------- loop ----------
 
+MAX_ATTEMPTS = 5
+
 def _claim() -> int | None:
     with session_scope() as s:
-        q = (select(Job).where(Job.status == "queued", Job.run_after <= datetime.now(timezone.utc))
+        # For a running job, run_after is when its lease ends. Past that, the worker that took it is gone.
+        q = (select(Job).where(Job.status.in_(("queued", "running")), Job.run_after <= datetime.now(timezone.utc))
              .order_by(Job.id).limit(1).with_for_update(skip_locked=True))
         job = s.execute(q).scalar_one_or_none()
         if job is None:
             return None
+        if job.status == "running":
+            log.warning("job %s was left unfinished by a worker that stopped; taking it again", job.id)
         job.status, job.attempts = "running", job.attempts + 1
+        job.run_after = datetime.now(timezone.utc) + timedelta(seconds=settings.job_lease_s)
         return job.id
+
+
+def recover_unfinished() -> int:
+    """Free every running job at once. Only safe at the start of a single-process run, when no other worker exists."""
+    with session_scope() as s:
+        return s.execute(update(Job).where(Job.status == "running").values(run_after=datetime.now(timezone.utc))).rowcount
+
+
+def _still_mine(s, job: Job, attempt: int) -> bool:
+    """False when the lease ran out and another worker took the job. Its result counts, so ours is thrown away."""
+    s.refresh(job, with_for_update=True)
+    return job.status == "running" and job.attempts == attempt
+
+
+def _gave_up(s, job: Job) -> None:
+    """A job is dead. Say so on the case: a failure nobody can see looks the same as a clean result."""
+    if job.kind == "execute_action":
+        append_event(s, job.case_id, "action.failed", "AUTOMATED_ACTION",
+                     {"action_id": job.payload["action_id"], "error": job.last_error,
+                      "attempts": job.attempts, "needs_attention": True}, actor="svc:gateway")
+    elif job.kind in ("extract", "vision"):
+        ev = s.get(EvidenceVersion, job.payload["evidence_id"])
+        if job.kind == "vision":
+            problems = [p for p in _problems(s, ev) if p != NOT_SEEN] + [NOT_SEEN]
+        else:
+            problems = ["Reading it failed after several tries"]
+        record_reading(s, ev, problems, unreadable=job.kind == "extract", can_retry=True)
+        enqueue(s, "evaluate", job.case_id, {"trigger": ev.id})
+    elif job.kind == "evaluate" and not state(s, job.case_id)["checks_failed"]:
+        append_event(s, job.case_id, "case.checks_failed", "AUTOMATED_ACTION", {"attempts": job.attempts}, actor=ACTOR)
 
 
 def run_job(job_id: int) -> str:
     s = SessionLocal()
     try:
         job = s.get(Job, job_id)
+        attempt, limit = job.attempts, settings.max_action_attempts if job.kind == "execute_action" else MAX_ATTEMPTS
+        if attempt > limit:
+            raise RuntimeError("the worker stopped every time it tried this")
         HANDLERS[job.kind](s, job)
+        s.flush()
+        if not _still_mine(s, job, attempt):
+            s.rollback()
+            return "taken over"
         job.status = "done"
         s.commit()
         return "done"
     except Exception as e:  # retry with backoff, then dead-letter
         s.rollback()
         job = s.get(Job, job_id)
+        if not _still_mine(s, job, attempt):
+            s.rollback()
+            return "taken over"
         job.last_error = f"{type(e).__name__}: {e}"
-        if job.kind == "execute_action" and job.attempts >= settings.max_action_attempts:
+        if job.attempts >= limit:
             job.status = "dead"
-            append_event(s, job.case_id, "action.failed", "AUTOMATED_ACTION",
-                         {"action_id": job.payload["action_id"], "error": job.last_error,
-                          "attempts": job.attempts, "needs_attention": True}, actor="svc:gateway")
-        elif job.attempts >= 5:
-            job.status = "dead"
+            _gave_up(s, job)
         else:
             job.status = "queued"
             backoff = settings.retry_backoff_s * (2 ** (job.attempts - 1))
