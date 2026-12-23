@@ -149,7 +149,8 @@ def place(case_id: str, summary: dict, user: dict, now: datetime) -> dict:
     status = "todo" if doable else "waiting" if todos or waits else "done" if summary["decided"] else "waiting"
 
     left = (datetime.fromisoformat(summary["due"]) - now).total_seconds() / 86400 if summary["due"] else None
-    if any(t.get("urgent") for t in todos) or (left is not None and left < 1):
+    first = any(t.get("urgent") for t in todos) or (left is not None and left < 0)  # failed or overdue: ahead of everything
+    if first or (left is not None and left < 1):
         urgency = "now"
     elif (left is not None and left <= SOON_DAYS) or any(t.get("soon") for t in todos):
         urgency = "soon"
@@ -166,7 +167,7 @@ def place(case_id: str, summary: dict, user: dict, now: datetime) -> dict:
         why.append(f"{summary['gaps']} missing")
     return {"case_id": case_id, **{k: summary[k] for k in ("claim_number", "claim_type", "owner", "due", "decided", "high")},
             "owner_name": USERS.get(owner, {}).get("name", owner) if owner else None, "status": status,
-            "urgency": urgency, "why": why, "todos": todos, "waits": waits, "mine": owner == user["id"] or bool(mine)}
+            "urgency": urgency, "first": first, "why": why, "todos": todos, "waits": waits, "mine": owner == user["id"] or bool(mine)}
 
 
 _ORDER = {"todo": 0, "waiting": 1, "done": 2}
@@ -203,7 +204,7 @@ def build(s: Session, user: dict, scope: str = "mine", find: str = "", limit: in
     if find.strip():
         every = [e for e in every if find.strip().lower() in str(e["claim_number"]).lower()]
     scopes = {"mine": [e for e in every if e["mine"]], "unassigned": [e for e in every if not e["owner"] and e["status"] != "done"], "all": every}
-    items = sorted(scopes[scope], key=lambda e: (e["status"] == "done" or e["urgency"] != "now", _ORDER[e["status"]], _URGENCY[e["urgency"]], e["due"] or "9999", -e["high"], str(e["claim_number"])))
+    items = sorted(scopes[scope], key=lambda e: (0 if e["first"] else 1 if e["urgency"] == "now" else 2, _ORDER[e["status"]], _URGENCY[e["urgency"]], e["due"] or "9999", -e["high"], str(e["claim_number"])))
     offset = min(offset, max(len(items) - 1, 0) // limit * limit)  # the list may have shrunk since the page was opened
     return {"scope": scope, "offset": offset, "scopes": {k: len(v) for k, v in scopes.items()}, "total": len(items),
             "counts": {k: sum(e["status"] == k for e in items) for k in _ORDER},
