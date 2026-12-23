@@ -20,18 +20,18 @@ sys.path[:0] = [str(ROOT), str(ROOT / "evals")]
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 OUT = ROOT / "data" / "timing-kit"
 
-# What is wrong with each claim: (how the app's own finding starts, the problem in words).
+# What is wrong with each claim: (how the app's own finding starts, the files it must be about, the problem in words).
 ANSWERS = {
-    "A": [("report-date", "The police report gives a different date for the crash than the claim form (15 April, not 14 April)"),
-          ("arith", "The invoice total is £200 more than its lines and VAT add up to"),
-          ("vehicle-reg", "The invoice is for a different registration (LD19 KPX, not LD19 KPV)"),
-          ("temporal", "One damage photo was taken before the crash (11 April)"),
-          ("narrative", "The two witnesses disagree about the weather")],
-    "B": [("policy-dates", "The policy had ended 9 days before the crash"),
-          ("arith", "The estimate total is £150 more than its lines and VAT add up to"),
-          ("old-document", "The estimate is dated before the crash (5 May, crash on 9 May)"),
-          ("temporal", "One damage photo was taken before the crash (6 May)"),
-          ("vehicle-reg", "The police report names a different registration (YK21 ZTB, not YK21 ZTR)")],
+    "A": [("report-date", "police_report.pdf", "The police report gives a different date for the crash than the claim form (15 April, not 14 April)"),
+          ("arith", "invoice.pdf", "The invoice total is £200 more than its lines and VAT add up to"),
+          ("vehicle-reg", "invoice.pdf", "The invoice is for a different registration (LD19 KPX, not LD19 KPV)"),
+          ("temporal", "photo_3.jpg", "One damage photo was taken before the crash (11 April)"),
+          ("narrative", "witness_1.txt witness_2.txt", "The two witnesses disagree about the weather")],
+    "B": [("policy-dates", "policy.pdf", "The policy had ended 9 days before the crash"),
+          ("arith", "estimate.pdf", "The estimate total is £150 more than its lines and VAT add up to"),
+          ("old-document", "estimate.pdf", "The estimate is dated before the crash (5 May, crash on 9 May)"),
+          ("temporal", "photo_3.jpg", "One damage photo was taken before the crash (6 May)"),
+          ("vehicle-reg", "police_report.pdf", "The police report names a different registration (YK21 ZTB, not YK21 ZTR)")],
 }
 CLAIMS = {
     "A": {"claim_type": "motor_collision", "policy_number": "MV-204418", "loss_time": "2026-04-14T08:25:00", "loss_location": "Ring Road, Selby",
@@ -100,13 +100,13 @@ def build() -> None:
         for _, filename, data in sent:
             (folder / filename).write_bytes(data)
     page = (ROOT / "evals" / "timing.html").read_text(encoding="utf-8")
-    (OUT / "stopwatch.html").write_text(page.replace("/*ANSWERS*/{}", json.dumps({k: [w for _, w in v] for k, v in ANSWERS.items()})), encoding="utf-8")
+    (OUT / "stopwatch.html").write_text(page.replace("/*ANSWERS*/{}", json.dumps({k: [words for _, _, words in v] for k, v in ANSWERS.items()})), encoding="utf-8")
     print(f"Open {OUT / 'stopwatch.html'} in a browser. It explains the test and keeps the times.")
 
 
 def check() -> bool:
     tmp = Path(tempfile.mkdtemp(prefix="claimlens-timing-"))
-    os.environ.update(AI_MODE="mock", DATABASE_URL=f"sqlite:///{(tmp / 'check.db').as_posix()}", FILES_DIR=str(tmp / "files"), AI_CACHE_DIR="", INLINE_WORKER="0",
+    os.environ.update(AI_MODE="mock", EMBEDDINGS="local", DATABASE_URL=f"sqlite:///{(tmp / 'check.db').as_posix()}", FILES_DIR=str(tmp / "files"), AI_CACHE_DIR="", INLINE_WORKER="0",
                       APP_ENV="development", ALLOW_DEMO_AUTH="auto", JWT_SECRET="t" * 40, ANONYMIZED_TELEMETRY="False")
     from fastapi.testclient import TestClient
 
@@ -124,17 +124,22 @@ def check() -> bool:
                 assert r.status_code == 201, r.text
             worker.run_until_idle()
             took = time.monotonic() - began
-            issues = [i for i in c.get(f"/cases/{cid}", headers=h).json()["issues"].values() if i["status"] == "open"]
+            case = c.get(f"/cases/{cid}", headers=h).json()
+            issues = [i for i in case["issues"].values() if i["status"] == "open"]
             clashes = [i for i in issues if i["type"].startswith("contradiction")]
             print(f"\nClaim {name}: {took:.0f} seconds of computer time")
-            for key, words in ANSWERS[name]:
-                hit = any(i["key"].split(":")[0] == key for i in clashes)
+            about = [(i["key"].split(":")[0], " ".join(sorted(case["evidence"][e]["filename"] for e in i["evidence"]))) for i in clashes]
+            for key, names, words in ANSWERS[name]:
+                hit = (key, names) in about  # the right problem, in the right file
                 good &= hit
                 print(f"  {'FOUND ' if hit else 'MISSED'} {words}")
-            for i in clashes:
-                if i["key"].split(":")[0] not in {k for k, _ in ANSWERS[name]}:
+            wanted = [(key, names) for key, names, _ in ANSWERS[name]]
+            for i, found in zip(clashes, about):
+                if found in wanted:
+                    wanted.remove(found)  # the same finding twice is one too many
+                else:
                     good = False
-                    print(f"  EXTRA  {i['key'].split(':')[0]}: {i['title']}")
+                    print(f"  EXTRA  {found[0]}: {i['title']} ({found[1]})")
             for i in issues:
                 if i not in clashes:
                     print(f"  to do  {i['title']}")

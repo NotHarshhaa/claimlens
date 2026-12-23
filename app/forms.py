@@ -117,8 +117,8 @@ def part_name(words: str) -> str | None:
     return next((name for pattern, name in _PARTS if re.search(rf" ({pattern}) ", text)), None)
 
 
-def time_in(text: str) -> str | None:
-    """The one time of day in a piece of text as HH:MM (18:40, 6.40pm, 1840 hrs), or None."""
+def times_in(text: str) -> set[str]:
+    """Every time of day in a piece of text as HH:MM (18:40, 6.40pm, 1840 hrs)."""
     found = set()
     for m in _TIME.finditer(text):
         hour, minute, half = (m[1], m[2], m[3]) if m[1] else (m[4], m[5], None) if m[4] else (m[6], m[7], None) if m[6] else (m[8], 0, m[9])
@@ -127,6 +127,12 @@ def time_in(text: str) -> str | None:
             hour = hour % 12 + (12 if half.lower() == "p" else 0) if 1 <= hour <= 12 else 99
         if hour < 24 and minute < 60:
             found.add(f"{hour:02}:{minute:02}")
+    return found
+
+
+def time_in(text: str) -> str | None:
+    """The one time of day in a piece of text, or None when there is none or more than one."""
+    found = times_in(text)
     return found.pop() if len(found) == 1 else None
 
 
@@ -160,13 +166,35 @@ def _fact(field: str, value, page: int, quote: str, **extra) -> dict:
     return {"field": field, "value": value, "quote": quote, "locator": {"page": page}, **extra}
 
 
+_UNCLEAR = re.compile(r"\b(unable|unknown|undetermined|unclear|uncertain|inconclusive|cannot|could not|can t|couldn t|possibly|tbc|to be confirmed"
+                      r"|not (yet )?(known|determined|assessed|inspected|examined|possible|clear|stated|recorded|sure|applicable|available)"
+                      r"|no (opinion|comment|conclusion|information|access|answer|view))\b")
+
+
+def _yes_or_no(value: str) -> bool | None:
+    """An expert's answer, or None when it is neither: "unable to determine" is not a no."""
+    said = canon(value)
+    if _UNCLEAR.search(said):
+        return None
+    if re.match(r"(yes|y|true|consistent|fully consistent)\b", said):
+        return True
+    return False if re.match(r"(no|false|not consistent|inconsistent)\b|n$", said) else None
+
+
+def _old_damage(value: str) -> tuple[list[str], bool] | None:
+    """(parts, whether each is one the app knows), an empty list for "none", or None when the answer is unclear."""
+    if _UNCLEAR.search(canon(value)):
+        return None
+    parts, known = set(), True
+    for p in (p.strip() for p in re.split(r",|;| and ", value)):
+        name = p if re.fullmatch(r"[a-z]+(_[a-z]+)+", p) else part_name(p)
+        if name or (p and not re.match(r"(none|no|nil|n a)\b", canon(p))):
+            parts.add(name or p)
+            known &= bool(name)
+    return sorted(parts), known
+
+
 def _typed(field: str, value: str):
-    if field == "expert_consistent_with_loss":
-        return value.lower().startswith("y")
-    if field == "expert_pre_existing_parts":
-        names = [p.strip() for p in re.split(r",|;| and ", value) if p.strip()]
-        return sorted({(p if re.fullmatch(r"[a-z]+(_[a-z]+)+|[a-z]+", p) else part_name(p) or p) for p in names
-                       if canon(p) not in ("none", "no", "nil", "n a", "none seen", "none found")})
     if field.endswith("vehicle_registration"):
         return value.upper()
     if field.endswith("_incident_time"):
@@ -198,8 +226,6 @@ def _item(row: str) -> tuple[str, float] | None:
     if len(cells) < 2 or not _AMOUNT.match(cells[-1]):
         return None
     words = [c for c in cells[:-1] if re.search(r"[A-Za-z]", c)]
-    if len(words) > 1 and re.fullmatch(r"[A-Z&/]{1,4}", words[0]):
-        words = words[1:]  # a code for the kind of work, as repair software prints
     return (" ".join(words), reading.money(cells[-1])) if words else None
 
 
@@ -223,12 +249,15 @@ def _unlabelled(kind: str, pages: list[list[str]], have: set[str]) -> list[dict]
     if prefix and f"{prefix}_incident_date" not in have:
         days, times = {}, {}
         for n, rows in enumerate(pages, 1):
-            for said in re.split(r"(?<=[.?!])\s+(?=[A-Z])", " ".join(rows)):
-                found = set(reading.dates_in(said))
-                if len(found) == 1 and re.search(rf"\b({'|'.join(_EVENTS)})\b", said, re.I):
-                    days.setdefault(found.pop(), (n, said))
-                    if at := time_in(said):
-                        times.setdefault(at, (n, said))
+            wide = max(map(len, rows), default=0)
+            # A short row ends a heading or a paragraph, and a row with columns is part of a table: neither runs on into the next.
+            text = "".join(f"\n{row}\n" if "   " in row.strip() else row + (" " if len(row) > 0.7 * wide else "\n") for row in rows)
+            text = re.sub(r"\b(https?|www)\S+", " ", text)  # the words in a web address say nothing about the crash
+            for said in re.split(r"(?<=[.?!])\s+(?=[A-Z])|\n", text):
+                found = reading.dates_in(said)
+                if found and re.search(rf"\b({'|'.join(_EVENTS)})\b", said, re.I):  # every candidate counts, so two are never one
+                    days.update({d: (n, said) for d in found})
+                    times.update({t: (n, said) for t in times_in(said)})
         if len(days) == 1:
             day, (n, said) = next(iter(days.items()))
             out.append(_fact(f"{prefix}_incident_date", day, n, said, unconfirmed=True))
@@ -278,8 +307,8 @@ def read(kind: str, pages: list[list[str]]) -> tuple[list[dict], dict[str, str]]
                         found.setdefault("policy_start", []).append((-1, ends[0], page, quote))
                         found.setdefault("policy_end", []).append((-1, ends[1], page, quote))
                     continue
-                if label not in rank and "consistent with" in label:
-                    label = re.sub(r"^.*(?=consistent with)|\bthe ", "", label)
+                if label not in rank and (asked := re.fullmatch(r"(?:(?:is|was|are|were) )?(?:the |all |this )?(?!not )(?:\w+ )?(consistent with .+)", label)):
+                    label = asked.group(1).replace("with the ", "with ")  # "inconsistent with" and "not consistent with" ask the opposite
                 if label in rank:
                     field, place = rank[label]
                     if canon(value) in rank and not re.search(r"\d", value):
@@ -317,7 +346,18 @@ def read(kind: str, pages: list[list[str]]) -> tuple[list[dict], dict[str, str]]
                                + " and ".join(str(g[1]) for g in values.values()))
         else:
             _, value, page, quote = best[0]
-            facts.append(_fact(field, _typed(field, value), page, quote))
+            extra = {}
+            if field == "expert_consistent_with_loss":
+                answer = _yes_or_no(value)
+            elif field == "expert_pre_existing_parts":
+                old = _old_damage(value)
+                answer, extra = (old[0], {} if old[1] else {"unconfirmed": True}) if old else (None, {})
+            else:
+                answer = _typed(field, value)
+            if answer is None:
+                problems[field] = f'The answer on {"earlier damage" if field.endswith("parts") else "whether the damage fits the loss"} is not clear: "{value[:60]}"'
+            else:
+                facts.append(_fact(field, answer, page, quote, **extra))
     facts += _unlabelled(kind, pages, {f["field"] for f in facts} | set(problems))
     if kind in BILLS:
         total = next((reading.money(f["value"]) for f in facts if f["field"] == f"{kind}_total"), None)

@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "evals")]
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 SETS = ("practice", "held_out")
+FROZEN_RIGHT, FROZEN_QUIET = 123, 22  # held-out values read, and missing with no warning, when that set was first scored
 CACHE = Path(tempfile.gettempdir()) / "claimlens-ocr"
 
 
@@ -100,6 +101,9 @@ def report() -> None:
         out += [f"## {title}", "", "| | Before | After |", "|---|---|---|"]
         out += [f"| {words} | {share(b, k)} | {share(a, k)} |" for words, k in (("Values read correctly", "right"), ("Not found", "missing"), ("of those, with no warning", "missing_quiet"),
                                                                              ("Wrong, and marked for a person to check", "wrong_told"), ("**Wrong, and nobody told**", "wrong_quiet"))]
+        if group == "held_out":
+            first = {**a, "missing_quiet": FROZEN_QUIET}
+            out[-3] = f"| of those, with no warning | {share(b, 'missing_quiet')} | {share(first, 'missing_quiet')} when first scored, {share(a, 'missing_quiet')} with an alert added because of it |"
         out += [f"| Bills that do not add up, noticed | {b['bad_sums_found']} of {b['bad_sums']} | {a['bad_sums_found']} of {a['bad_sums']} |",
                 f"| False alarms on bills that do add up | {b['false_alarms']} of {b['good_sums']} | {a['false_alarms']} of {a['good_sums']} |", ""]
     out += ["## Held-out documents by how they arrived", "", "| | Before | After |", "|---|---|---|"]
@@ -115,8 +119,11 @@ def report() -> None:
             "  document uses it, but documents from real senders are a stronger test.",
             "- The five versions of a document share a layout, so 190 held-out values are 38 different ones, each read five ways.",
             "- The reader was frozen before the held-out set was scored. One change came after, because of what that showed: an engineer's report with no",
-            "  clear answer on earlier damage is now flagged. It changes which gaps are warned about, not any value read.",
-            "- Code review later led to stricter rules on what counts as a bill's date and number. No held-out score changed.",
+            "  clear answer on earlier damage is now flagged. It changes which gaps are warned about, not any value read,",
+            "  so the lower \"no warning\" figure is not a held-out result.",
+            "- Code review later led to stricter rules on dates, reference numbers and unclear expert answers. Checking those showed the date a web page",
+            "  was printed being taken for the date of the crash on a held-out document, so web addresses and table rows are no longer read as sentences.",
+            f"  Held-out values read: {FROZEN_RIGHT} when first scored, {cells('held_out')[1]['right']} now.",
             "- \"With no warning\" means a detail the app did not find and did not mention. A warning on the file counts as telling a person.",
             "- With an AI provider set, the AI also looks for needed details the labels miss, and a person confirms them. That is not measured here.", ""]
     (ROOT / "docs" / "documents.md").write_text("\n".join(out), encoding="utf-8")
