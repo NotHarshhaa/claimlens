@@ -317,6 +317,14 @@ input[type=file]::file-selector-button { font: inherit; font-size: 13px; border:
 .reason { border: 0; border-radius: var(--r-feature); padding: 28px; width: min(480px, calc(100vw - 32px)); color: var(--ink); box-shadow: var(--shadow-float); }
 .reason::backdrop { background: rgba(10, 18, 23, .6); }
 .reason p { margin: 0; }
+.reason.email { width: min(640px, calc(100vw - 32px)); }
+.reason.email textarea { font: inherit; font-size: 14px; }
+.message summary { cursor: pointer; overflow-wrap: anywhere; }
+.message pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 6px 0 0; padding: 10px 12px; background: var(--gray); color: var(--ink); border-radius: var(--r-small); }
+.contacts { list-style: none; margin: 0 0 12px; padding: 0; }
+.contacts li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; overflow-wrap: anywhere; }
+.contacts b::first-letter { text-transform: uppercase; }
+.contacts b { display: inline-block; margin-right: 6px; }
 .authority { background: var(--ink); color: #fff; border-radius: var(--r-card); padding: 18px 20px; margin-bottom: 18px; display: flex; gap: 14px 28px; align-items: center; flex-wrap: wrap; }
 .authority span { font-size: 13px; color: rgba(255, 255, 255, .75); }
 .authority b { display: block; font-size: 40px; font-weight: 650; line-height: 1; letter-spacing: -1.4px; color: var(--lime); white-space: nowrap; }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type QueueItem, type QueueView, type User } from './api'
+import { api, type Draft, type QueueItem, type QueueView, type User } from './api'
+import { askEmail } from './Mail'
 import { Empty, Panel, Pill, fmtTime } from './ui'
 
 type Scope = QueueView['scope']
@@ -55,6 +56,12 @@ export function Queue({ user }: { user: User }) {
     await refresh(() => setMsg(`${said} The list could not be refreshed, so it may be out of date. It will try again shortly.`))
   }
 
+  async function remind(i: QueueItem, id: string) {
+    let message
+    try { message = await askEmail(await api<Draft>(`/actions/${id}/draft`)) } catch (e: any) { setMsg(e.message); return }
+    if (message) await act(`/actions/${id}/remind`, { message }, `Reminder queued for ${i.claim_number}. If it cannot be delivered, this list will say so.`)
+  }
+
   if (!q) return <Panel title="Work queue"><p className="muted">{msg || 'Loading…'}</p></Panel>
   return (
     <Panel title="Work queue" actions={
@@ -71,7 +78,7 @@ export function Queue({ user }: { user: User }) {
         return items.length > 0 && (
           <section key={group} aria-label={title}>
             <h3 className="q-head">{title}</h3>
-            <ul className="q-list">{items.map((i) => <Row key={i.case_id} item={i} user={user} act={act} />)}</ul>
+            <ul className="q-list">{items.map((i) => <Row key={i.case_id} item={i} user={user} act={act} remind={remind} />)}</ul>
           </section>)
       })}
       {q.total > PAGE && (
@@ -84,7 +91,7 @@ export function Queue({ user }: { user: User }) {
   )
 }
 
-function Row({ item: i, user, act }: { item: QueueItem; user: User; act: (path: string, body: unknown, ok: string) => Promise<void> }) {
+function Row({ item: i, user, act, remind }: { item: QueueItem; user: User; remind: (i: QueueItem, id: string) => Promise<void>; act: (path: string, body: unknown, ok: string) => Promise<void> }) {
   const lines = [...i.todos].sort((a, b) => Number(b.yours) - Number(a.yours))
   return (
     <li className={`q-row q-${i.status === 'todo' ? i.urgency : 'later'}`}>
@@ -96,7 +103,7 @@ function Row({ item: i, user, act }: { item: QueueItem; user: User; act: (path: 
         </div>
         <ul className="q-todos">
           {lines.slice(0, 3).map((t, n) => <li key={n} className={t.yours ? '' : 'muted'}>{t.text}{!t.yours && user.role !== 'auditor' && ' (someone else has to do this)'}
-            {t.kind === 'chase' && t.yours && canWork(user) && <>{' '}<button className="link" onClick={() => act(`/actions/${t.action_id}/remind`, {}, `Reminder queued for ${i.claim_number}. If it cannot be delivered, this list will say so.`)}>Send reminder</button></>}</li>)}
+            {t.kind === 'chase' && t.yours && canWork(user) && <>{' '}<button className="link" onClick={() => remind(i, t.action_id!)}>Write reminder</button></>}</li>)}
           {lines.length > 3 && <li className="muted">and {lines.length - 3} more</li>}
           {i.waits.map((w, n) => <li key={`w${n}`} className="muted">{w.text}{w.days > 0 && `, ${w.days} day${w.days > 1 ? 's' : ''} so far`}</li>)}
         </ul>

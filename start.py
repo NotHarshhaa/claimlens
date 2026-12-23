@@ -183,6 +183,39 @@ def ai_settings(env):
     return live
 
 
+EMAIL_SETTINGS = ("EMAIL_MODE", "SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY", "SMTP_USER", "SMTP_PASSWORD", "EMAIL_FROM", "EMAIL_TEST_TO")
+EMAIL_PROBE = """
+import sys
+from app import mailer
+from app.config import settings
+try:
+    settings.validate_email()
+    mailer.probe()
+except Exception as e:
+    sys.exit(str(e))
+"""
+
+
+def email_settings(env):
+    """The mail server from .env if it lets us sign in, else simulated. Nothing is sent by the test."""
+    off = {**dict.fromkeys(EMAIL_SETTINGS, ""), "EMAIL_MODE": "off"}
+    found = {k: v for k, v in read_env_file().items() if k in EMAIL_SETTINGS}
+    if found.get("EMAIL_MODE", "off").lower() in ("", "off"):
+        return off
+    print("Testing the mail server...", flush=True)
+    live = {**off, **found}
+    try:
+        r = subprocess.run([str(PY), "-c", EMAIL_PROBE], cwd=str(ROOT), env={**env, **live}, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=60)
+        problem = None if r.returncode == 0 else (r.stderr.strip().splitlines() or ["unknown error"])[-1][:300]
+    except subprocess.TimeoutExpired:
+        problem = "it did not answer in time"
+    if problem:
+        print(f"\n  WARNING: email did not work: {problem}\n  Starting with simulated email. Nothing will be sent.\n")
+        return off
+    return live
+
+
 def run_folder(keep):
     old = sorted(p for p in RUNS.glob("*") if (p / "claimlens.db").exists()) if RUNS.exists() else []
     if keep and old:
@@ -235,6 +268,7 @@ def main():
            "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}  # local calls skip any proxy
     if not args.offline:
         env.update(ai_settings(env))
+    env.update(email_settings(env))
 
     port = pick_port(8000)
     url = f"http://127.0.0.1:{port}"
@@ -252,6 +286,8 @@ def main():
                 fail(f"the server did not start. Full log: {log_path}")
             print(f"\n  ClaimLens is ready:  {url}")
             print(f"  AI mode:             {'offline' if env['AI_MODE'] == 'mock' else 'live, ' + env.get('OPENAI_MODEL' if env['AI_MODE'] == 'openai' else 'EXTRACT_MODEL', env['AI_MODE'])}")
+            print("  Email:               " + ("simulated, nothing is sent" if env["EMAIL_MODE"] == "off" else
+                                             f"test, all to {env['EMAIL_TEST_TO']}" if env["EMAIL_TEST_TO"] else f"LIVE, sent from {env['EMAIL_FROM']}"))
             if args.streamlit:
                 st_port = pick_port(8501)
                 procs.append(subprocess.Popen(

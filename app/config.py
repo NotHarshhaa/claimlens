@@ -40,6 +40,16 @@ class Settings:
     # (docker compose runs a separate worker container against PostgreSQL).
     inline_worker: str = field(default_factory=lambda: os.getenv("INLINE_WORKER", "auto"))
 
+    # "off" = requests are simulated and nothing is sent. "smtp" = they go out as real email.
+    email_mode: str = field(default_factory=lambda: os.getenv("EMAIL_MODE", "off").strip().lower() or "off")
+    smtp_host: str = field(default_factory=lambda: os.getenv("SMTP_HOST", ""))
+    smtp_port: int = field(default_factory=lambda: int(os.getenv("SMTP_PORT") or "587"))
+    smtp_security: str = field(default_factory=lambda: (os.getenv("SMTP_SECURITY") or "starttls").strip().lower())  # starttls, ssl or none
+    smtp_user: str = field(default_factory=lambda: os.getenv("SMTP_USER", ""))
+    smtp_password: str = field(default_factory=lambda: os.getenv("SMTP_PASSWORD", ""), repr=False)
+    email_from: str = field(default_factory=lambda: os.getenv("EMAIL_FROM", ""))  # claims@example.com, or Claims team <claims@example.com>
+    email_test_to: str = field(default_factory=lambda: os.getenv("EMAIL_TEST_TO", "").strip())  # every email goes here instead: for rehearsals
+
     @property
     def is_production(self) -> bool:
         return self.app_env in ("prod", "production")
@@ -53,6 +63,27 @@ class Settings:
     def validate_security(self) -> None:
         if self.is_production and self.jwt_secret == DEFAULT_JWT_SECRET:
             raise RuntimeError("JWT_SECRET must be set to a strong secret when APP_ENV=production")
+
+    def validate_email(self) -> None:
+        """Stop at the start, not at the first email somebody relies on."""
+        from email.utils import parseaddr
+
+        from .mailer import is_address
+
+        if self.email_mode not in ("off", "smtp"):
+            raise RuntimeError("EMAIL_MODE must be off or smtp")
+        if self.email_mode == "off":
+            return
+        if not self.smtp_host:
+            raise RuntimeError("EMAIL_MODE=smtp needs SMTP_HOST")
+        if self.smtp_security not in ("starttls", "ssl", "none"):
+            raise RuntimeError("SMTP_SECURITY must be starttls, ssl or none")
+        if self.smtp_security == "none" and self.smtp_host not in ("localhost", "127.0.0.1", "::1"):
+            raise RuntimeError("SMTP_SECURITY=none is only allowed for a mail server on this computer")
+        if not is_address(parseaddr(self.email_from)[1]):
+            raise RuntimeError("EMAIL_MODE=smtp needs EMAIL_FROM, the address the emails come from")
+        if self.email_test_to and not is_address(self.email_test_to):
+            raise RuntimeError("EMAIL_TEST_TO is not an email address")
 
     @property
     def run_inline_worker(self) -> bool:

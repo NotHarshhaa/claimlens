@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, ai, chat, investigator, knowledge, nba, ocr, problem_claims, rag, reading, rules, sample, services, worker, workqueue
+from . import agents, ai, chat, investigator, knowledge, mailer, nba, ocr, problem_claims, rag, reading, rules, sample, services, worker, workqueue
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
@@ -28,12 +28,13 @@ from .projection import current_facts, open_issues, photo_damage
 logging.basicConfig(level=logging.INFO)
 
 # Bumped when the API gains endpoints the dashboard needs, so a stale server can be told apart from a bug.
-API_LEVEL = 4
+API_LEVEL = 5
 
 
 @asynccontextmanager
 async def lifespan(_app):
     settings.validate_security()
+    settings.validate_email()
     init_db()
     agents.warm()
     stop = threading.Event()
@@ -99,7 +100,8 @@ def token(body: TokenIn):
 @app.get("/health")
 def health(s: Session = Depends(get_session)):
     s.execute(select(1))
-    return {"ok": True, "api_level": API_LEVEL, "ai": "live" if settings.ai_mode in ("claude", "openai") else "offline"}
+    return {"ok": True, "api_level": API_LEVEL, "ai": "live" if settings.ai_mode in ("claude", "openai") else "offline",
+            "email": mailer.mode()}
 
 
 @app.get("/metrics", response_class=PlainTextResponse)
@@ -368,16 +370,61 @@ def review_hypothesis(case_id: str, hid: str, body: HypothesisReviewIn, user=Dep
 
 # ---------- actions, approvals, decisions ----------
 
+class MessageIn(BaseModel):
+    """An email a person checked, or a note that they asked another way (channel "other")."""
+    channel: str = Field("email", pattern="^(email|other)$")
+    to: str | None = Field(None, max_length=254)
+    subject: str | None = None
+    body: str | None = None
+    note: str | None = None
+
+
 class ActionIn(BaseModel):
     action_type: str
     params: dict = {}
+    message: MessageIn | None = None
+
+
+class SendIn(BaseModel):
+    message: MessageIn | None = None
+
+
+class DraftIn(BaseModel):
+    action_type: str
+    params: dict = {}
+
+
+class ContactIn(BaseModel):
+    party: str = Field(min_length=1, max_length=60)
+    email: str | None = None
+
+
+def _plain_message(body) -> dict | None:
+    return body.message.model_dump() if body and body.message else None
+
+
+@app.post("/cases/{case_id}/draft")
+def draft(case_id: str, body: DraftIn, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    """The email an action would send. Nothing is sent or stored."""
+    return services.draft(s, case_id, body.action_type, body.params, user)
+
+
+@app.get("/actions/{action_id}/draft")
+def draft_again(action_id: str, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    """The email to send again after a failure, or the reminder for a request nobody answered. Nothing is sent."""
+    return services.draft_again(s, action_id, user)
+
+
+@app.post("/cases/{case_id}/contacts")
+def save_contact(case_id: str, body: ContactIn, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    return services.save_contact(s, case_id, body.party, body.email, user)
 
 
 @app.post("/cases/{case_id}/actions", status_code=201)
 def propose(case_id: str, body: ActionIn, user=Depends(current_user), s: Session = Depends(get_session)):
     if user["role"] == "auditor":
         raise HTTPException(403, "auditors are read-only")
-    return services.propose_action(s, case_id, body.action_type, body.params, user)
+    return services.propose_action(s, case_id, body.action_type, body.params, user, _plain_message(body))
 
 
 class ApprovalIn(BaseModel):
@@ -395,14 +442,14 @@ def reject(action_id: str, body: ApprovalIn, user=Depends(current_user), s: Sess
 
 
 @app.post("/actions/{action_id}/resume")
-def resume(action_id: str, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
-    return services.resume_action(s, action_id, user)
+def resume(action_id: str, body: SendIn | None = None, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    return services.resume_action(s, action_id, user, _plain_message(body))
 
 
 @app.post("/actions/{action_id}/remind", status_code=201)
-def remind(action_id: str, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+def remind(action_id: str, body: SendIn | None = None, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
     """Send a reminder for an evidence request that was not answered."""
-    return services.remind(s, action_id, user)
+    return services.remind(s, action_id, user, _plain_message(body))
 
 
 class DecisionIn(BaseModel):

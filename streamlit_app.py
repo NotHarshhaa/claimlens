@@ -12,7 +12,7 @@ import streamlit as st
 
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")  # not "localhost": on Windows that waits 2 s per call
 TIMEOUT = 180  # seconds: the first load of a claim waits for live AI answers
-NEEDS_API_LEVEL = 4  # the dashboard uses endpoints added up to this level
+NEEDS_API_LEVEL = 5  # the dashboard uses endpoints added up to this level
 USERS = {"ada": ("Ada", "Claims handler"), "sam": ("Sam", "Senior adjuster"), "sia": ("Sia", "SIU investigator"),
          "otto": ("Otto", "Auditor, read-only")}
 LEVEL = {"strong_support": ("Strong support", "ok"), "some_support": ("Some support", "info"),
@@ -209,6 +209,59 @@ def do(method: str, path: str, ok: str, **kw) -> None:
     st.rerun()
 
 
+MAILED = ("request_evidence", "notify_party")  # these write to someone outside, so a person checks the text first
+
+
+@st.dialog("Check the email", width="large")
+def compose(draft: dict, path: str, body: dict, ok) -> None:
+    """Show the draft, let the person change it, then send it with the action."""
+    st.markdown(f"**To {esc(who(draft['party'])).replace('_', ' ')}**")
+    if draft["mode"] == "simulated":
+        st.warning("Email is not set up, so this is only recorded. Nothing will be sent.")
+    elif draft["mode"] == "test":
+        st.warning(f"Test mode: this goes to {draft['test_to']}, not to the address below.")
+    if draft.get("error"):
+        st.error(("Careful: " if draft.get("maybe_sent") else "It was not sent: ") + draft["error"])
+    if draft.get("why"):
+        st.caption(f"Our reason, which is not in the email: {draft['why']}")
+    how = st.radio("How to ask", ["email", "other"], index=int(draft["channel"] == "other"), horizontal=True,
+                   format_func={"email": "Email", "other": "I asked another way"}.get)
+    if how == "other":
+        message = {"channel": "other", "note": st.text_input("How you asked", draft.get("note") or "", placeholder="Police portal, reference 123")}
+    else:
+        message = {"channel": "email", "to": st.text_input("Email address", draft.get("to") or ""),
+                   "subject": st.text_input("Subject", draft["subject"]), "body": st.text_area("Text", draft["body"], height=280)}
+    if st.button("Record it" if how == "other" or draft["mode"] == "simulated" else "Send email", type="primary", key="send-email"):
+        try:
+            res = api("POST", path, json={**body, "message": message})
+        except RuntimeError as e:  # stay open, so nothing typed is lost
+            st.error(str(e))
+            return
+        api("POST", "/admin/run-worker")
+        flash(ok(res) if callable(ok) else ok)
+        st.rerun()
+
+
+def write(draft_call: tuple, path: str, body: dict, ok) -> None:
+    try:
+        draft = api(*draft_call[:2], **(draft_call[2] if len(draft_call) > 2 else {}))
+    except RuntimeError as e:
+        flash(f"⚠️ {e}")
+        st.rerun()
+    compose(draft, path, body, ok)
+
+
+def email_text(a: dict) -> None:
+    """What was written, and whether it went out."""
+    m, sent = a.get("message"), a.get("sent") or {}
+    if m and m["channel"] == "other":
+        st.caption(f"Asked another way: {m['note']}")
+    elif m:
+        state = f"Emailed to {sent['to']}" if sent.get("channel") == "email" else "Simulated, not sent" if sent else f"Email to {m['to'] or 'an address still to be added'}"
+        with st.expander(f"{state}: {m['subject']}"):
+            st.text(m["body"])
+
+
 def load_claim(path: str) -> None:
     """Load a ready-made claim and open it. The first time, the AI reads every file, so say what is happening."""
     try:
@@ -335,7 +388,7 @@ if page == "Work queue":
             for t in i["todos"]:
                 if me != "otto" and t["kind"] == "chase" and t["yours"] and st.button(
                         "Remind: " + t["text"].split(":")[0].removeprefix("Chase "), key=f"chase-{t['action_id']}", use_container_width=True):
-                    do("POST", f"/actions/{t['action_id']}/remind", "Reminder queued. If it cannot be delivered, this list will say so.")
+                    write(("GET", f"/actions/{t['action_id']}/draft"), f"/actions/{t['action_id']}/remind", {}, "Reminder queued. If it cannot be delivered, this list will say so.")
     st.stop()
 
 if not cases:
@@ -382,8 +435,11 @@ show('<div class="journey">' + "".join(
 ) + "</div>")
 
 for a in failed:
-    show(f'<div class="banner bad"><b>Needs attention:</b> {esc(a["action_type"].replace("_", " "))} failed after retries ({esc(a.get("error"))}).</div>')
-    if me != "otto" and st.button("Resume (same idempotency key, so the partner acts at most once)", key=f"resume-{a['action_id']}"):
+    show(f'<div class="banner bad"><b>Needs attention:</b> {esc(a["action_type"].replace("_", " "))} {"may or may not have arrived" if a.get("maybe_sent") else "failed"} ({esc(a.get("error"))}).</div>')
+    if me != "otto" and a["action_type"] in MAILED:
+        if st.button("Check and send again", key=f"resume-{a['action_id']}"):
+            write(("GET", f"/actions/{a['action_id']}/draft"), f"/actions/{a['action_id']}/resume", {}, "Trying again.")
+    elif me != "otto" and st.button("Resume (same idempotency key, so the partner acts at most once)", key=f"resume-{a['action_id']}"):
         do("POST", f"/actions/{a['action_id']}/resume", "Resumed. The partner acts at most once.")
 
 if case.get("checks_failed"):
@@ -452,10 +508,15 @@ with tabs[0]:
             a.markdown(f'<span class="muted small">{esc(r["params"].get("reason", ""))}</span><br><span class="small">Why: '
                        f'{esc(why)}</span>', unsafe_allow_html=True)
             b.markdown(f'<span class="score">score {r["score"]}</span>', unsafe_allow_html=True)
-            if me != "otto" and b.button("Propose", key=f"prop-{r['semantic_key']}", type="primary" if n == 1 else "secondary"):
-                do("POST", f"/cases/{cid}/actions", lambda res: "Already requested: no duplicate sent." if res.get("deduplicated")
-                   else "Allowed by policy. Sending now: see Actions for its status." if res["status"] == "approved" else "Needs approval first.",
-                   json={"action_type": r["action_type"], "params": r["params"]})
+            mailed = r["action_type"] in MAILED
+            if me != "otto" and b.button("Write request" if mailed else "Propose", key=f"prop-{r['semantic_key']}", type="primary" if n == 1 else "secondary"):
+                said = lambda res: ("Already requested: no duplicate sent." if res.get("deduplicated")  # noqa: E731
+                                    else "Allowed by policy. Sending now: see Actions for its status." if res["status"] == "approved" else "Needs approval first.")
+                act = {"action_type": r["action_type"], "params": r["params"]}
+                if mailed:
+                    write(("POST", f"/cases/{cid}/draft", {"json": act}), f"/cases/{cid}/actions", act, said)
+                else:
+                    do("POST", f"/cases/{cid}/actions", said, json=act)
         run = api("GET", f"/cases/{cid}/agent-run")
         with st.expander("What each agent concluded on the last run"):
             for t in run["trace"]:
@@ -649,6 +710,11 @@ with tabs[4]:
         own = a["proposed_by"] == me
         show(f'<div class="card"><b>{esc(a["action_type"].replace("_", " ").capitalize())}</b> {pill("tier " + str(a["policy"].get("tier")), "warn")}<br>'
              f'<span class="muted small">{esc(", ".join(f"{k}: {who(v)}" for k, v in a["params"].items()))} · proposed by {esc(a["proposed_by"])}</span></div>')
+        email_text(a)
+        if a["action_type"] in MAILED and a.get("message", {}).get("channel") == "email" and not a["message"]["to"] and me != "otto":
+            address = st.text_input("Email address to send it to", case["contacts"].get(a["params"].get("from") or "claimant", ""), key=f"addr-{a['action_id']}")
+            if st.button("Save address", key=f"save-{a['action_id']}"):
+                do("POST", f"/cases/{cid}/contacts", "Address saved.", json={"party": a["params"].get("from") or a["params"].get("to") or "claimant", "email": address})
         if own:
             st.caption("You proposed this, so someone else must approve it.")
         elif me != "otto" and st.button("Approve and send", key=f"ap-{a['action_id']}", type="primary"):

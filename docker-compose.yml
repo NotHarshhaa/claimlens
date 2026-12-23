@@ -14,6 +14,14 @@ x-app: &app
     OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
     EMBEDDINGS: ${EMBEDDINGS:-local}        # "local" or "openai"
     OPENAI_EMBED_MODEL: ${OPENAI_EMBED_MODEL:-text-embedding-3-small}
+    EMAIL_MODE: ${EMAIL_MODE:-off}          # "smtp" sends evidence requests and reminders as real email
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_SECURITY: ${SMTP_SECURITY:-starttls}   # starttls or ssl
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    EMAIL_FROM: ${EMAIL_FROM:-}
+    EMAIL_TEST_TO: ${EMAIL_TEST_TO:-}       # every email goes here instead: for rehearsals
   volumes: [files:/data/files]
   depends_on:
     db: {condition: service_healthy}
@@ -29,7 +37,7 @@ services:
       retries: 30
   app:
     <<: *app
-    ports: ["8000:8000"]
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:8000:8000"]   # demo sign-in has no passwords, so only this computer can reach it
   worker:
     <<: *app
     command: ["python", "-m", "app.worker"]
@@ -39,7 +47,7 @@ services:
       API_URL: http://app:8000
     command: ["streamlit", "run", "streamlit_app.py", "--server.port", "8501", "--server.address", "0.0.0.0",
               "--server.headless", "true", "--browser.gatherUsageStats", "false"]
-    ports: ["8501:8501"]
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:8501:8501"]
     depends_on: [app]
 
 volumes:

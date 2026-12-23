@@ -37,6 +37,25 @@ def test_every_screen_renders(client):
     assert "CLM-2026-0142" in " ".join(m.value for m in at.markdown)
 
 
+def test_a_request_is_checked_before_it_goes(client):
+    case = client.post("/admin/load-sample", headers=auth(client, "ada")).json()["case_id"]
+    at = _app(client)
+    at.session_state["case_id"] = case
+    at.run()
+    before = client.get(f"/cases/{case}", headers=auth(client, "ada")).json()["actions"]
+    next(b for b in at.button if b.label == "Write request").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert client.get(f"/cases/{case}", headers=auth(client, "ada")).json()["actions"] == before  # opening the draft sends nothing
+    assert "Nothing will be sent" in " ".join(w.value for w in at.warning)
+    next(t for t in at.text_input if t.label == "Email address").set_value("desk@police.test")
+    next(t for t in at.text_area if t.label == "Text").set_value("Changed by Ada")
+    at.button(key="send-email").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    after = client.get(f"/cases/{case}", headers=auth(client, "ada")).json()["actions"]
+    new = next(a for k, a in after.items() if k not in before)
+    assert new["message"]["body"] == "Changed by Ada" and new["message"]["to"] == "desk@police.test"
+
+
 def test_auditor_is_read_only(client):
     at = _app(client, "otto").run()
     assert not at.exception

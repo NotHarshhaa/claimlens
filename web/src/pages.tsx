@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, type Action, type User } from './api'
 import { Empty, Panel, Status, actionLabel, askReason, fmtValue } from './ui'
+import { MessageView } from './Mail'
 import { Queue } from './Queue'
 
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
@@ -106,7 +107,7 @@ export function ApprovalsPage({ user }: { user: User }) {
               <tr key={a.action_id}>
                 <td><a href={`#/case/${a.case_id}`}>{a.claim_number}</a></td>
                 <td>{actionLabel(a.action_type)}</td>
-                <td className="muted">{Object.entries(a.params).map(([k, v]) => `${k}: ${fmtValue(v)}`).join(' · ')}</td>
+                <td className="muted">{Object.entries(a.params).map(([k, v]) => `${k}: ${fmtValue(v)}`).join(' · ')}<MessageView action={a} /></td>
                 <td>Tier {a.policy.tier} · {a.policy.reason}</td>
                 <td>{a.proposed_by}</td>
                 <td className="right">{canWork(user) && <>

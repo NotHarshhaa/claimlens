@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { api, fileUrl, type AuditEvent, type CaseState, type Epistemic, type Evidence, type Fact, type Hypothesis, type Ranked, type TimelineItem, type User } from './api'
+import { api, fileUrl, type Action, type AuditEvent, type CaseState, type Draft, type Epistemic, type Evidence, type Fact, type Hypothesis, type Message, type Ranked, type TimelineItem, type User } from './api'
 import { EPI_TYPES, Empty, EpiBadge, Panel, Pill, Severity, Status, actionLabel, askReason, epiLabel, fmtTime, fmtValue, shortId } from './ui'
 import { TimelinePlan } from './drawings'
 import { Chat } from './Chat'
 import { Investigator } from './Investigator'
 import { Owner } from './Queue'
+import { Contacts, MessageView, askEmail, isMailed } from './Mail'
 
 type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'policy' | 'decisions' | 'audit'
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
@@ -69,6 +70,15 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
     }
   }, [load])
 
+  async function resume(a: Action) {
+    let message: Message | null | undefined
+    if (isMailed(a.action_type)) {
+      try { message = await askEmail(await api<Draft>(`/actions/${a.action_id}/draft`)) } catch (e: any) { setToast({ tone: 'bad', text: e.message }); return }
+      if (!message) return
+    }
+    await run(() => api(`/actions/${a.action_id}/resume`, { method: 'POST', body: { message } }), 'Trying again. See Actions for its status.')
+  }
+
   if (!st) return <div className="page"><p className="muted">Loading case…</p></div>
   const c = st.case
   const readOnly = !!asOf || !canWork(user)
@@ -104,8 +114,8 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
       {asOf && <p className="banner replay">Viewing the case as the system knew it at {fmtTime(asOf)} (event {asOfSeq}). Read-only.</p>}
       {!asOf && failed.map((a) => (
         <p key={a.action_id} className="banner bad">
-          <b>Needs attention:</b> {actionLabel(a.action_type)} failed after retries ({a.error}).
-          {canWork(user) && <button onClick={() => run(() => api(`/actions/${a.action_id}/resume`, { method: 'POST' }), 'Resumed. Same idempotency key, so the partner acts at most once.')}>Resume</button>}
+          <b>Needs attention:</b> {actionLabel(a.action_type)} {a.maybe_sent ? 'may or may not have arrived' : 'failed'} ({a.error}).
+          {canWork(user) && <button onClick={() => resume(a)}>{isMailed(a.action_type) ? 'Check and send again' : 'Resume'}</button>}
         </p>))}
       {!asOf && st.checks_failed && (
         <p className="banner bad"><b>Checks did not finish:</b> the findings below may be out of date. Add or correct a file to run them again.</p>)}
@@ -216,7 +226,12 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
       : res?.status === 'approved' ? `${actionLabel(r.action_type)}: allowed automatically by policy. Sending now: see Actions for its status.`
       : res?.status === 'pending_approval' ? `${actionLabel(r.action_type)}: needs tier ${res.policy?.tier} approval.`
       : `${actionLabel(r.action_type)} proposed.`
-    const res = await run(() => api(`/cases/${caseId}/actions`, { body: { action_type: r.action_type, params: r.params } }), say)
+    let message: Message | null | undefined
+    if (isMailed(r.action_type)) {
+      try { message = await askEmail(await api<Draft>(`/cases/${caseId}/draft`, { body: { action_type: r.action_type, params: r.params } })) } catch (e: any) { setNote(e.message); return }
+      if (!message) return
+    }
+    const res = await run(() => api(`/cases/${caseId}/actions`, { body: { action_type: r.action_type, params: r.params, message } }), say)
     if (res) setNote(say(res))
   }
 
@@ -263,7 +278,7 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
                     <div className="small why">Why: {r.explanation.replace(/evv_\w+/g, (m) => nameOf(m))}</div>
                   </div>
                   <div className="nba-side"><span className="score">score {r.score}</span>
-                    {!readOnly && <button className={i === 0 ? 'primary' : 'on-dark'} onClick={() => propose(r)}>Propose</button>}</div>
+                    {!readOnly && <button className={i === 0 ? 'primary' : 'on-dark'} onClick={() => propose(r)}>{isMailed(r.action_type) ? 'Write request' : 'Propose'}</button>}</div>
                 </li>))}
             </ol>)}
           {note && <p className="notice">{note}</p>}
@@ -279,6 +294,7 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
                   <div className="muted small">{Object.entries(a.params).filter(([k]) => k !== 'reason').map(([k, v]) => `${k}: ${fmtValue(v)}`).join(' · ')}</div>
                   <div className="small">Policy: {a.policy.verdict === 'auto' ? 'allowed automatically' : `tier ${a.policy.tier} approval`} ({a.policy.reason})
                     {a.approved_by && <> · approved by {a.approved_by}</>}{a.resumed_by && <> · resumed by {a.resumed_by}</>}{a.external_ref && <> · ref {a.external_ref}</>}</div>
+                  <MessageView action={a} />
                   {a.status === 'pending_approval' && !readOnly && (
                     <div className="row-btns">
                       <button className="primary" onClick={() => run(() => api(`/actions/${a.action_id}/approve`, { body: {} }), 'Approved and sent to the gateway.')}>Approve</button>
@@ -291,6 +307,7 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
                 </li>))}
             </ul>)}
         </Panel>
+        <Contacts caseId={caseId} contacts={st.contacts} user={user} readOnly={readOnly} run={run} />
       </div>
       <div className="span-5">
         <Panel title="What we don't know" className="module-warm"

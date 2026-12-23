@@ -112,6 +112,25 @@ docker compose up --build
 
 Then open http://localhost:8000 for the React UI (API docs at /docs) or http://localhost:8501 for the Streamlit dashboard.
 That starts four containers: `app` (API), `worker` (background jobs), `dashboard` (Streamlit) and `db` (PostgreSQL 16).
+Only this computer can reach it, because the demo sign-in has no passwords. Set `BIND_ADDRESS=0.0.0.0` to open it to your network.
+
+### Real email
+
+Without a mail server, requests and reminders are only recorded, and every screen says so. To send them, add this to `.env` with your own values:
+
+```
+EMAIL_MODE=smtp
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USER=claims@example.com
+SMTP_PASSWORD=<your mail password or app password>
+EMAIL_FROM=Claims team <claims@example.com>
+EMAIL_TEST_TO=you@example.com
+```
+
+With `EMAIL_TEST_TO` set, every email goes to that address, whoever it was meant for. Remove the line to write to real people.
+Port 465 needs `SMTP_SECURITY=ssl`. Gmail and Outlook accounts with two-step sign-in may need an app password. `python start.py` tests the
+sign-in first and falls back to simulated email if it fails. Started by hand, `uvicorn` reads these from the environment, not from `.env`.
 
 ### By hand
 
@@ -286,6 +305,10 @@ and structured documents JSON. Also `photo` (JPG, PNG, HEIC), `video` (mp4), and
   for 3 days, decisions whose evidence changed, and claims ready to decide. Failures and overdue claims come first, then the nearest deadline, and
   every row says why. The deadline is `sla_days` from the day the claim was reported. Handlers take cases from a shared list; a senior adjuster can
   move anyone's. Only claims that changed are worked out again.
+- **Real email** (`app/mailer.py`). A person sees and can change every request and reminder before it goes, and automation needs an approval to write to
+  anyone. The draft is a fixed text with no AI in it, and it leaves out our internal reason. Mail servers cannot recognise a repeat, so if the
+  connection breaks after the text was handed over, the email is marked "may have arrived" and is never sent again until a person says so.
+  "I asked another way" records a phone call or a portal request, which is chased like the rest.
 - **Policy as code** (`app/policy.yaml`). It sets auto vs approval tiers, stops anyone approving their own proposal,
   sets decision authority by role and amount, and forbids `decision.*` for automation.
 
@@ -363,6 +386,8 @@ outside system (someone with full database access could otherwise rebuild the wh
 
 ## Not built yet
 
+- Reading replies from the mailbox: a handler adds the files that come back. An address that bounces later shows up in the mailbox, not on the claim.
+- Real expert bookings, SIU referrals and payments. These still go to simulated partners.
 - Claude/Gemini-drafted hypotheses and case summaries (hypotheses today come from per-claim-type templates and rules).
 - Photo analysis and the investigator with `AI_MODE=claude`, and in the Streamlit dashboard. Offline, damage comes from an assessor's `photo_damage_tags` JSON.
 - AI analysis of video frames (video gives file details only), and of whether damage looks old or new.
