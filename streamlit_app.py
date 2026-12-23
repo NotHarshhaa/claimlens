@@ -12,7 +12,7 @@ import streamlit as st
 
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")  # not "localhost": on Windows that waits 2 s per call
 TIMEOUT = 180  # seconds: the first load of a claim waits for live AI answers
-NEEDS_API_LEVEL = 5  # the dashboard uses endpoints added up to this level
+NEEDS_API_LEVEL = 6  # the dashboard uses endpoints added up to this level
 USERS = {"ada": ("Ada", "Claims handler"), "sam": ("Sam", "Senior adjuster"), "sia": ("Sia", "SIU investigator"),
          "otto": ("Otto", "Auditor, read-only")}
 LEVEL = {"strong_support": ("Strong support", "ok"), "some_support": ("Some support", "info"),
@@ -23,7 +23,7 @@ EPI = {"RECORDED_FACT": ("F", "Fact", "#0a1217"), "AI_INFERENCE": ("I", "Inferen
 LATE = [("police_report.pdf", "Police report"), ("invoice_v1.pdf", "Invoice"), ("expert_report.pdf", "Expert report"),
         ("dashcam.mp4", "Dashcam video"), ("dashcam_meta.json", "Dashcam metadata"), ("estimate_v2.json", "Revised estimate")]
 FILE_ID = re.compile(r"evv_\w+")
-TABS = ["Investigation", "Hypotheses", "Evidence", "Policy and search", "Approvals and audit"]
+TABS = ["Investigation", "Hypotheses", "Evidence", "Policy and search", "Approvals and audit", "Summary"]
 
 st.set_page_config(page_title="ClaimLens — Enterprise AI-Powered Insurance Claims Intelligence Platform", page_icon="🔎", layout="wide", initial_sidebar_state="expanded")
 
@@ -186,6 +186,14 @@ def api(method: str, path: str, **kw):
         detail = r.json().get("detail", r.text) if r.headers.get("content-type", "").startswith("application/json") else r.text
         raise RuntimeError(f"{r.status_code}: {detail}")
     return r.json()
+
+
+def raw(path: str) -> bytes:
+    """A file the API makes."""
+    client = st.session_state.get("_client") or httpx.Client(base_url=API_URL, timeout=TIMEOUT)
+    r = client.request("GET", path, headers={"Authorization": f"Bearer {st.session_state['token']}"})
+    r.raise_for_status()
+    return r.content
 
 
 def sign_in(user_id: str) -> None:
@@ -734,3 +742,53 @@ with tabs[4]:
     kinds = st.pills("Show", list(EPI), default=list(EPI), selection_mode="multi", format_func=lambda k: EPI[k][1]) or list(EPI)
     st.dataframe([{"#": e["seq"], "When": str(e["recorded_at"]).replace("T", " ")[:19], "Event": e["type"], "Kind": EPI[e["epistemic_type"]][1],
                    "By": e["actor"]} for e in reversed(audit) if e["epistemic_type"] in kinds], hide_index=True, use_container_width=True, height=420)
+
+
+# ---------- summary ----------
+
+def summary_lines(sections: list) -> None:
+    for sec in sections:
+        show(f"<h5>{esc(sec['title'])}</h5>" + "".join(
+            f'<div class="card">{esc(x["text"])}' + (f' <b>({esc(x["warn"])})</b>' if x["warn"] else "")
+            + f'<br>{epi(x["type"])} {" ".join(chip(f["filename"]) for f in x["sources"])}</div>' for x in sec["lines"]))
+
+
+with tabs[5]:
+    draft = api("GET", f"/cases/{cid}/summary")
+    signed = draft["signed"]
+    made = f"pdf-{cid}-{draft['signature']}-{draft['times_signed']}"
+    if st.button("Prepare signed PDF" if signed else "Prepare draft PDF"):
+        st.session_state[made] = raw(f"/cases/{cid}/summary.pdf")
+    if made in st.session_state:
+        st.download_button("Download PDF", st.session_state[made], file_name=f"{case['case']['claim_number']}-summary.pdf", mime="application/pdf")
+    if signed:
+        st.markdown("#### Signed summary")
+        st.caption(f"Signed by {signed['signed_by']} on {signed['recorded_at'].replace('T', ' ')[:16]} UTC")
+        if signed["out_of_date"]:
+            changes = [f"New: {x}" for x in signed["added"]] + [f"No longer applies: {x}" for x in signed["removed"]]
+            show('<div class="banner warn"><b>The claim has changed since this was signed.</b> Check the draft below and sign again.<br>'
+                 + "<br>".join(esc(x) for x in changes) + "</div>")
+        st.text(signed["overview"])
+        st.markdown(f"**View of {signed['signed_by']}**")
+        st.text(signed["assessment"])
+        if signed["left_out"]:
+            with st.expander(f"{len(signed['left_out'])} left out by {signed['signed_by']}"):
+                for x in signed["left_out"]:
+                    st.text(x["text"])
+    st.markdown("#### Draft of a new version" if signed else "#### Drafted summary")
+    st.caption("Built line by line from the case record. No AI wrote any of it.")
+    summary_lines(draft["sections"])
+    if me != "otto":
+        texts = {x["key"]: x["text"] for sec in draft["sections"] for x in sec["lines"]}
+        with st.form(f"sign-{cid}-{me}-{draft['times_signed']}"):
+            overview = st.text_area("Overview", draft["opening"], max_chars=10_000)
+            left_out = st.multiselect("Leave out (kept, and listed as left out)", list(texts), format_func=texts.get)
+            view = st.text_area("Your view of the claim", placeholder="What you make of it, what you recommend, and why", max_chars=10_000)
+            if st.form_submit_button(f"Sign as {USERS[me][0]}", type="primary"):
+                try:
+                    api("POST", f"/cases/{cid}/summary", json={"signature": draft["signature"], "overview": overview, "assessment": view, "left_out": left_out})
+                except RuntimeError as e:  # keep what was typed
+                    st.error(str(e))
+                else:
+                    flash("Signed. It is in the audit trail under your name.")
+                    st.rerun()

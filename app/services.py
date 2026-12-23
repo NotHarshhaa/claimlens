@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from . import ai, extractors, forms, mailer, nba, policy, reading, workqueue
+from . import ai, extractors, forms, mailer, nba, policy, reading, summary, workqueue
 from .config import settings
 from .events import append_event, load_events
 from .models import ActionExecution, ActionIndex, Case, EvidenceVersion, Job
@@ -390,6 +390,27 @@ def record_decision(s: Session, case_id: str, body: dict, user: dict) -> dict:
                   "open_issues_at_decision": [i for i, v in st["issues"].items() if v["status"] == "open"]},
                  actor=user["id"])
     return {"decision_id": decision_id}
+
+
+def sign_summary(s: Session, case_id: str, body: dict, user: dict) -> dict:
+    """A person has checked the drafted summary and adds their own view. What they left out is kept with it."""
+    _lock(s, case_id)
+    parts = summary.sections(state(s, case_id))
+    if body["signature"] != summary.signature(parts):
+        raise HTTPException(409, "the claim changed while you were writing. Your text is kept: check the new lines and sign again")
+    out = set(body["left_out"])
+    lines = [x for p in parts for x in p["lines"]]
+    if out - {x["key"] for x in lines}:
+        raise HTTPException(400, "a line to leave out is not in this summary")
+    overview, assessment = body["overview"].strip(), body["assessment"].strip()
+    if not overview or len(assessment) < summary.MIN_VIEW:
+        raise HTTPException(400, "write an overview and your own view of the claim before you sign")
+    kept = [{**p, "lines": left} for p in parts if (left := [x for x in p["lines"] if x["key"] not in out])]
+    summary_id = new_id("sum")
+    append_event(s, case_id, "summary.signed", "USER_INPUT",
+                 {"summary_id": summary_id, "overview": overview, "assessment": assessment, "sections": kept,
+                  "left_out": [x for x in lines if x["key"] in out], "signature": body["signature"]}, actor=user["id"])
+    return {"summary_id": summary_id}
 
 
 def timeline(st: dict) -> list[dict]:

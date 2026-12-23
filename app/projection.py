@@ -6,7 +6,7 @@ def project(events: list[Event]) -> dict:
     st: dict = {
         "case": {}, "evidence": {}, "facts": [], "inferences": [], "issues": {},
         "actions": {}, "decisions": [], "notes": [], "review_required": [], "hypotheses": {}, "agents": {},
-        "investigation": {}, "checks_failed": False, "owner": None, "contacts": {},
+        "investigation": {}, "checks_failed": False, "owner": None, "contacts": {}, "summaries": [],
         "as_of_seq": 0,
     }
     for ev in events:
@@ -21,6 +21,8 @@ def project(events: list[Event]) -> dict:
             st["contacts"].pop(p["party"], None)
             if p["email"]:
                 st["contacts"][p["party"]] = p["email"]
+        elif t == "summary.signed":
+            st["summaries"].append({**p, "actor": ev.actor, "recorded_at": ev.recorded_at, "seq": ev.seq})
         elif t == "evidence.received":
             st["evidence"][p["evidence_id"]] = {**p, "status": "active", "recorded_at": ev.recorded_at, "seq": ev.seq}
             if p.get("supersedes"):

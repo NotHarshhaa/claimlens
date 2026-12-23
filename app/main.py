@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, ai, chat, investigator, knowledge, mailer, nba, ocr, problem_claims, rag, reading, rules, sample, services, worker, workqueue
+from . import agents, ai, chat, investigator, knowledge, mailer, nba, ocr, problem_claims, rag, reading, rules, sample, services, summary, worker, workqueue
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
@@ -28,7 +28,7 @@ from .projection import current_facts, open_issues, photo_damage
 logging.basicConfig(level=logging.INFO)
 
 # Bumped when the API gains endpoints the dashboard needs, so a stale server can be told apart from a bug.
-API_LEVEL = 5
+API_LEVEL = 6
 
 
 @asynccontextmanager
@@ -191,6 +191,7 @@ def get_case(case_id: str, as_of: str | None = None, user=Depends(require_role(*
         if e.get("read_problems"):  # what a person can fill in
             e["missing"] = reading.missing(e["kind"], [f for f in current_facts(st) if f["evidence_id"] == e["evidence_id"]])
     unknown = [i for i in open_issues(st) if i["type"].startswith(("gap", "contradiction"))]
+    st.pop("summaries")  # long, and served by /summary
     return {**st, "what_we_dont_know": {"open_gaps": sum(i["type"].startswith("gap") for i in unknown),
                                         "open_contradictions": sum(i["type"].startswith("contradiction") for i in unknown)}}
 
@@ -478,6 +479,32 @@ def add_note(case_id: str, body: NoteIn, user=Depends(require_role(*CASE_ROLES))
     services.state(s, case_id)
     append_event(s, case_id, "note.added", "USER_INPUT", body.model_dump(), actor=user["id"])
     return {"ok": True}
+
+
+# ---------- case summary ----------
+
+class SignIn(BaseModel):
+    signature: str
+    overview: str = Field(max_length=summary.MAX_TEXT)
+    assessment: str = Field(max_length=summary.MAX_TEXT)
+    left_out: list[str] = []
+
+
+@app.get("/cases/{case_id}/summary")
+def get_summary(case_id: str, as_of: str | None = None, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    """The summary drafted from the record as it stands, and the last one a person signed."""
+    return summary.view(services.state(s, case_id, as_of))
+
+
+@app.post("/cases/{case_id}/summary", status_code=201)
+def sign_summary(case_id: str, body: SignIn, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    return services.sign_summary(s, case_id, body.model_dump(), user)
+
+
+@app.get("/cases/{case_id}/summary.pdf")
+def summary_pdf(case_id: str, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    v = summary.view(services.state(s, case_id))
+    return Response(summary.pdf(v), media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{summary.filename(v)}"'})
 
 
 # ---------- audit ----------

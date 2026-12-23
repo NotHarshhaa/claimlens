@@ -52,6 +52,13 @@ export type CaseState = {
   actions: Record<string, Action>; decisions: Decision[]; review_required: any[]; notes: any[]
   owner: string | null; contacts: Record<string, string>; checks_failed: boolean; as_of_seq: number; what_we_dont_know: { open_gaps: number; open_contradictions: number }
 }
+export type SummaryLine = { key: string; type: Epistemic; text: string; warn: string | null; sources: { evidence_id: string; filename: string }[] }
+export type SummarySection = { title: string; lines: SummaryLine[] }
+export type SummaryView = {
+  opening: string; sections: SummarySection[]; signature: string; times_signed: number
+  signed: null | { overview: string; assessment: string; sections: SummarySection[]; left_out: SummaryLine[]; signed_by: string; recorded_at: string
+    out_of_date: boolean; added: string[]; removed: string[] }
+}
 export type QueueItem = {
   case_id: string; claim_number: string; claim_type: string; owner: string | null; owner_name: string | null; due: string | null
   status: 'todo' | 'waiting' | 'done'; urgency: 'now' | 'soon' | 'later'; why: string[]
@@ -109,6 +116,18 @@ export async function fileUrl(evidenceId: string): Promise<string> {
   const res = await fetch(`/evidence/${evidenceId}/file?preview=true`, { headers: { Authorization: `Bearer ${token}` } })
   if (!res.ok) throw new ApiError(res.status, 'could not load file')
   return URL.createObjectURL(await res.blob())
+}
+
+/** Save a file the API makes, under the name the API gives it. */
+export async function download(path: string) {
+  const res = await fetch(path, { headers: { Authorization: `Bearer ${token}` } })
+  if (!res.ok) throw new ApiError(res.status, 'could not make the file')
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'summary.pdf'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
 }
 
 export function parseUser(t: string): User | null {

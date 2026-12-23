@@ -309,6 +309,9 @@ and structured documents JSON. Also `photo` (JPG, PNG, HEIC), `video` (mp4), and
   anyone. The draft is a fixed text with no AI in it, and it leaves out our internal reason. Mail servers cannot recognise a repeat, so if the
   connection breaks after the text was handed over, the email is marked "may have arrived" and is never sent again until a person says so.
   "I asked another way" records a phone call or a portal request, which is chased like the rest.
+- **Case summary** (`app/summary.py`). Drafted line by line from the event log, with no AI writing: each line says whether it is a fact, an inference or a
+  human decision, and names its files. A person edits the overview, adds their own view and signs. Lines they leave out are kept and listed. A signed summary
+  never changes; if the claim does, it says so and lists what is new and what no longer applies. It downloads as a PDF.
 - **Policy as code** (`app/policy.yaml`). It sets auto vs approval tiers, stops anyone approving their own proposal,
   sets decision authority by role and amount, and forbids `decision.*` for automation.
 
@@ -388,7 +391,7 @@ outside system (someone with full database access could otherwise rebuild the wh
 
 - Reading replies from the mailbox: a handler adds the files that come back. An address that bounces later shows up in the mailbox, not on the claim.
 - Real expert bookings, SIU referrals and payments. These still go to simulated partners.
-- Claude/Gemini-drafted hypotheses and case summaries (hypotheses today come from per-claim-type templates and rules).
+- AI-drafted hypotheses (today they come from per-claim-type templates and rules).
 - Photo analysis and the investigator with `AI_MODE=claude`, and in the Streamlit dashboard. Offline, damage comes from an assessor's `photo_damage_tags` JSON.
 - AI analysis of video frames (video gives file details only), and of whether damage looks old or new.
 - Handwriting, languages other than English, and speech-to-text for video audio. Only the first 15 scanned pages of a file are read.
