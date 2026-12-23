@@ -48,7 +48,7 @@ A file that cannot be read is never skipped quietly: the claim says which file a
 
 ![Case investigation: five contradictions counted, and a timeline with two photos dated before the reported loss](docs/screenshots/02-investigation.png)
 
-![AI investigator: the steps it chose, what it saw in each photo, and two findings that passed review with their quotes](docs/screenshots/16-ai-investigator.png)
+![AI investigator: some of the steps it chose, what it saw in a photo, and two findings that passed review with their quotes](docs/screenshots/16-ai-investigator.png)
 
 **AI investigator.** An AI agent gets a goal and read-only tools, looks at the photos, and picks its own steps. A second agent challenges its
 findings, and code checks every quote. It has no tool to approve, decide or pay.
@@ -57,7 +57,7 @@ The screens below come from the synthetic sample case, in the order of the [3-mi
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/03-next-best-actions.png" alt="Ranked next best actions with reasons, and the evidence request sent automatically by policy"><br><b>Next best actions.</b> Ranked, with the reason for each. Policy decides what goes out on its own.</td>
+<td width="50%"><img src="docs/screenshots/03-next-best-actions.png" alt="Ranked next best actions with reasons, and a finished evidence request marked as simulated, with no email sent"><br><b>Next best actions.</b> Ranked, with the reason for each. A person writes each request, and policy decides which actions need approval.</td>
 <td width="50%"><img src="docs/screenshots/04-evidence.png" alt="Evidence cards for the revised estimate, dashcam metadata and witness statement, each with the facts read from it"><br><b>Evidence.</b> Each file shows the facts read from it. The revised estimate replaces v1.</td>
 </tr>
 <tr>
