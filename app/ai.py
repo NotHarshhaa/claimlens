@@ -374,6 +374,17 @@ _UNSURE = re.compile(r"\bwhether\b|\bif\b|\bunless\b|\b(un|not )(known|clear|cer
                      r"(be )?(say|said|tell|determine|confirm|establish|rule|exclude|comment|assess|conclude)|\b(may|might|could|possibly|perhaps)\b", re.I)
 
 
+def _statements(quote: str) -> list[str]:
+    """A quote cut into statements, so a denial counts only where it is made."""
+    out = []
+    # "Consistent? No." is a question and its answer, so it stays together.
+    for sentence in re.split(r"(?<=[.;!])\s+(?!(?:no|No|NO)\W*(?:$|[A-Z]))", quote):
+        # "No repairs were needed, but the bumper was damaged" makes two. "It looks consistent but is not" is one: the end takes back the start.
+        head, *rest = re.split(r",?\s+(?:but|however),?\s+", sentence, maxsplit=1, flags=re.I)
+        out += [head, *rest] if rest and not _DENIAL.search(rest[0]) else [sentence]
+    return out
+
+
 def _in_quote(field: str, value: str, quote: str):
     """The value as the quote itself supports it, or None. The model may point at a value, but not change it."""
     if field in reading.DATES:
@@ -384,8 +395,7 @@ def _in_quote(field: str, value: str, quote: str):
         return amount if amount is not None and abs(amount) in seen else None
     if field.startswith("expert_") and _UNSURE.search(quote):
         return None  # an expert who cannot say has not said no
-    # A denial counts only in its own sentence. "Consistent? No." is a question and its answer, so it stays together.
-    sentences = re.split(r"(?<=[.;!])\s+(?!(?:no|No|NO)\W*(?:$|[A-Z]))", quote)
+    sentences = _statements(quote)
     if field == "expert_consistent_with_loss":
         # Two denials in one sentence, or two sentences that disagree: a person must read it.
         says = {{0: True, 1: False}.get(len(_DENIAL.findall(t))) for t in sentences if _FITS.search(t)}
