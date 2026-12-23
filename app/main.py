@@ -43,7 +43,7 @@ async def lifespan(_app):
         thread.join(timeout=5)
 
 
-app = FastAPI(title="ClaimLens", version="0.1.0", lifespan=lifespan,
+app = FastAPI(title="ClaimLens — Enterprise AI-Powered Insurance Claims Intelligence Platform", version="0.1.0", lifespan=lifespan,
               description="Multimodal claims investigation. Coverage, liability, settlement and fraud "
                           "decisions are human-owned.")
 METRICS: Counter = Counter()

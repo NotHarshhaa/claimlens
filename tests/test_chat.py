@@ -1,5 +1,7 @@
 """Ask this case: retrieval, citation checks, scope and audit. The model is faked, so no network and no key."""
 import dataclasses
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -143,3 +145,30 @@ def test_extracted_facts_survive_a_new_database(client, monkeypatch, tmp_path):
             s.flush()
             s.query(AiCache).filter(AiCache.key == ai._cache_key("sha-kept-on-disk", ai.settings.openai_model)).delete()
     assert calls == [1]
+
+
+def test_internal_codes_reach_the_model_as_plain_words(client, model):
+    expired = client.post("/admin/load-sample?name=expired_policy", headers=auth(client, "ada")).json()["case_id"]
+    model.reply = ai.ChatReply(found=False, answer="x")
+    ask(client, expired, "Was the policy active on the day of the crash, and can we pay this claim?")
+    assert "from the policy team" in model.prompts[-1] and "the dates the cover was active" in model.prompts[-1]
+    assert "policy_admin" not in model.prompts[-1] and "in-force" not in model.prompts[-1].split("</source>")[0]
+
+
+def test_an_answer_without_source_marks_still_gets_them(client, case, model):
+    model.reply = lambda m: ai.ChatReply(found=True, answer="It is excluded.", citations=[
+        ai.Citation(source=number_of(m, "existed before the loss"), quote="Damage that existed before the loss")])
+    assert ask(client, case, "Is pre-existing damage excluded?").json()["answer"] == "It is excluded. [1]"
+
+
+def test_answers_that_finish_together_are_all_saved(client, case, model):
+    together = threading.Barrier(4)
+
+    def reply(_message):
+        together.wait(20)  # all four have read the case before any of them saves
+        return ai.ChatReply(found=False, answer="x")
+    model.reply = reply
+    with ThreadPoolExecutor(4) as pool:
+        codes = [r.status_code for r in pool.map(lambda n: ask(client, case, f"Question {n}?"), range(4))]
+    assert codes == [200] * 4
+    assert client.get(f"/cases/{case}/audit/verify", headers=auth(client, "otto")).json()["ok"]

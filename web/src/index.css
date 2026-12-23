@@ -433,7 +433,9 @@ input[type=file]::file-selector-button { font: inherit; font-size: 13px; border:
 .chat-q { align-self: flex-end; max-width: 85%; background: var(--gray); border-radius: 16px 16px 4px 16px; padding: 9px 14px; overflow-wrap: anywhere; }
 .chat-a p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-a sup { font-family: var(--mono); font-size: 10px; background: var(--ink); color: #fff; border-radius: 4px; padding: 1px 5px; margin-left: 2px; line-height: 1; }
-.chat-src { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.chat-src { margin-top: 10px; }
+.chat-src summary { width: fit-content; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--graphite); }
+.chat-src ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .chat-src li { background: var(--site); border-radius: var(--r-small); padding: 8px 12px; font-size: 13px; overflow-wrap: anywhere; }
 .chat-src q { display: block; color: var(--graphite); }
 .chat-asks { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }

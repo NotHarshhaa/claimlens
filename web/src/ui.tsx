@@ -96,7 +96,7 @@ export function fmtTime(iso?: string | null) {
 export function fmtValue(v: unknown): string {
   if (Array.isArray(v)) return v.join(', ')
   if (v && typeof v === 'object') return JSON.stringify(v)
-  return String(v)
+  return v === 'policy_admin' ? 'policy team' : String(v)
 }
 
 export const shortId = (id?: string | null) => (id ? id.replace(/^[a-z]+_/, '').slice(0, 6) : '')

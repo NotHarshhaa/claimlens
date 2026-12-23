@@ -156,7 +156,7 @@ def evaluate(st: dict) -> dict[str, dict]:
                     f"ended {_days(end, loss)} before the loss" if loss > end else f"started {_days(loss, start)} after the loss"),
                 [f["evidence_id"]],
                 {"action_type": "request_evidence", "params": {"kind": "policy", "from": "policy_admin",
-                 "reason": "confirm endorsements and in-force dates"}}, start=f["value"], end=ends[0])
+                 "reason": "confirm the dates the cover was active, and any changes to the policy"}}, start=f["value"], end=ends[0])
 
     if loss and not any(k.startswith("policy-dates:") for k in out):  # else the policy itself is the problem
         for f in current_facts(st, "wording_period"):
@@ -166,7 +166,7 @@ def evaluate(st: dict) -> dict[str, dict]:
                     f"old-wording:{f['evidence_id']}", "contradiction.temporal", "medium",
                     "Policy wording is for a different policy period than the loss", [f["evidence_id"]],
                     {"action_type": "request_evidence", "params": {"kind": "policy_wording", "from": "policy_admin",
-                     "reason": f"the wording in force on {loss.date()}"}}, period=f["value"])
+                     "reason": f"the wording that applied on {loss.date()}"}}, period=f["value"])
 
     for kind, field in (("estimate", "estimate_date"), ("invoice", "invoice_date"), ("expert_report", "expert_inspection_date")):
         for f in current_facts(st, field):
@@ -216,7 +216,7 @@ def evaluate(st: dict) -> dict[str, dict]:
         if kind not in active_kinds:
             source = {"policy": "policy_admin", "estimate": "repairer", "police_report": "police"}.get(kind, "claimant")
             out[f"gap:{kind}"] = _issue(
-                f"gap:{kind}", "gap.missing_required", "medium", f"Missing required evidence: {kind}", [],
+                f"gap:{kind}", "gap.missing_required", "medium", f"Missing required evidence: {kind.replace('_', ' ')}", [],
                 {"action_type": "request_evidence", "params": {"kind": kind, "from": source,
                  "reason": "required for this claim type"}})
     return out

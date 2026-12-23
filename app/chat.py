@@ -8,9 +8,11 @@ or a document tells it. An answer with no quote that checks out is withheld.
 """
 import logging
 import re
+import time
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from . import ai, knowledge, nba, rag, services
@@ -27,10 +29,15 @@ SYSTEM = (
     "2. You are read-only and have no tools. Never say you approved, decided, paid, sent or changed anything, and never "
     "call anyone fraudulent. ONLY when the user asks you to do or decide something, start with 'I can't do that: a person "
     "decides, in the Decisions tab.' and then give two or three facts from the sources that would help them. "
+    "When the user asks whether THIS claim can or should be paid, approved or rejected, first answer any other part of the question, "
+    "then say 'I can't decide that: a person decides, in the Decisions tab.' as a sentence of its own. "
+    "Then, in a new sentence, say which open issues that person should look at first. Never answer yes or no to whether it can be paid. "
     "Asking what to check, what something means or whether a price or reason looks normal is NOT such a request: answer it. "
-    "For every other question, do not mention decisions, the Decisions tab or your own limits.\n"
+    "A question about what the policy covers is not such a request either. For every other question, do not mention "
+    "decisions, the Decisions tab or your own limits.\n"
     "3. If the sources do not answer the question, set found to false and say briefly what is missing. Never guess.\n"
-    "4. Be brief: at most 120 words, plain language, no headings or tables. Put [n] after each statement, n being the "
+    "4. Be brief: at most 120 words, plain language, no headings or tables. If the sources settle a yes or no question of fact, start with yes or no. "
+    "Say each fact once. Put [n] after each statement, n being the "
     "source number.\n"
     "5. For every source you used, add a citation with a short quote (3 to 25 words) copied exactly, character for "
     "character, from one place in that source.\n"
@@ -39,10 +46,11 @@ SYSTEM = (
     "7. Sources named 'Knowledge base' are general guidance, not facts about this claim. Say so when you use one, and never "
     "present what it says as something that happened here. When only general guidance answers the question, give that answer, "
     "set found to true and say that it is guidance and that this claim's own policy decides. If it differs from this claim's own policy, the policy counts.\n"
-    "8. For what to do next, explain the lines that start with 'Next best action' and their reasons, in that order. "
-    "Write in plain words: never repeat internal codes such as narrative, quantum or temporal."
+    "8. Only when the user asks what to do next, explain the lines that start with 'Next best action' and their reasons, in that order. "
+    "Write in plain words: never repeat internal codes such as narrative, quantum or temporal, or any code with an underscore (file names are fine)."
 )
 WITHHELD = "I could not back that answer with an exact quote from the sources, so I am not showing it. Try asking in another way."
+PARTY = {"policy_admin": "the policy team"}  # who a request goes to, in words staff use
 OFFLINE = "Chat needs an AI provider. Set one in .env, then start the app again."
 
 
@@ -70,7 +78,8 @@ def _findings(case_id: str, st: dict) -> str:
                    + "; ".join(f"{a['effect']}: {a['reason']} ({name.get(a['evidence_id'], a['evidence_id'])})"
                                for a in h["assessments"]))
     for n, a in enumerate(nba.rank(case_id, st)[:4], 1):
-        params = ", ".join(f"{k} {v}" for k, v in a["params"].items())
+        params = ", ".join(str(v) if k == "reason" else ("from " if k == "from" else "") + PARTY.get(v, str(v).replace("_", " "))
+                           for k, v in a["params"].items())
         why = ", ".join(st["issues"][k]["title"] for k in a["addresses"] if k in st["issues"])
         out.append(f"Next best action {n}: {a['action_type'].replace('_', ' ')} ({params})" + (f", because: {why}" if why else ""))
     for a in st["actions"].values():
@@ -134,7 +143,10 @@ def verify(reply: ai.ChatReply, sources: list[dict]) -> tuple[str, list[dict], i
         return "".join(f"[{n}]" for n in ns)
 
     answer = re.sub(r"\[\s*\d+(?:\s*,\s*\d+)*\s*\]", renumber, reply.answer)
-    return re.sub(r"\s+([.,;:])", r"\1", answer).strip(), kept, dropped
+    answer = re.sub(r"\s+([.,;:])", r"\1", answer).strip()
+    if kept and not re.search(r"\[\d+\]", answer):  # the model listed its sources but forgot to mark them in the text
+        answer += " " + "".join(f"[{c['n']}]" for c in kept)
+    return answer, kept, dropped
 
 
 def ask(s: Session, case_id: str, body: ChatIn, user: dict, as_of: str | None = None) -> dict:
@@ -156,8 +168,17 @@ def ask(s: Session, case_id: str, body: ChatIn, user: dict, as_of: str | None = 
     grounded = bool(citations)
     if reply.found and not grounded:
         answer = WITHHELD
-    append_event(s, case_id, "chat.asked", "USER_INPUT", {"question": body.question}, actor=user["id"])
-    append_event(s, case_id, "chat.answered", "AI_INFERENCE",
-                 {"answer": answer, "citations": citations, "grounded": grounded, "dropped_citations": dropped,
-                  "derivation": {"kind": "model", "model": model, "prompt_version": "chat-v3"}}, actor="svc:chat")
+    for attempt in range(6):  # another answer or the investigator may be writing to this case at the same moment
+        try:
+            append_event(s, case_id, "chat.asked", "USER_INPUT", {"question": body.question}, actor=user["id"])
+            append_event(s, case_id, "chat.answered", "AI_INFERENCE",
+                         {"answer": answer, "citations": citations, "grounded": grounded, "dropped_citations": dropped,
+                          "derivation": {"kind": "model", "model": model, "prompt_version": "chat-v4"}}, actor="svc:chat")
+            s.commit()
+            break
+        except (IntegrityError, OperationalError):
+            s.rollback()
+            if attempt == 5:
+                raise
+            time.sleep(0.2 * (attempt + 1))
     return {"answer": answer, "citations": citations, "grounded": grounded, "searched": len(sources), "model": model}

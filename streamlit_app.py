@@ -25,7 +25,7 @@ LATE = [("police_report.pdf", "Police report"), ("invoice_v1.pdf", "Invoice"), (
 FILE_ID = re.compile(r"evv_\w+")
 TABS = ["Investigation", "Hypotheses", "Evidence", "Policy and search", "Approvals and audit"]
 
-st.set_page_config(page_title="ClaimLens", page_icon="🔎", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="ClaimLens — Enterprise AI-Powered Insurance Claims Intelligence Platform", page_icon="🔎", layout="wide", initial_sidebar_state="expanded")
 
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Geist+Mono:wght@400..700&display=swap');
@@ -149,6 +149,11 @@ section[data-testid="stSidebar"] [data-testid="stExpander"] summary,section[data
 .mapcap{font-size:13px;color:var(--muted);margin:-4px 0 14px}
 @media (max-width:760px){.login{padding:28px 24px;border-right-width:12px}.login h1,.case-title{font-size:38px;letter-spacing:-1.2px}.hero{padding:24px 20px;border-radius:24px}.tile b{font-size:38px}}
 </style>""", unsafe_allow_html=True)
+
+
+def who(v):
+    """The policy team's internal code in words staff use. Anything else is unchanged."""
+    return "policy team" if v == "policy_admin" else v
 
 
 def esc(v) -> str:
@@ -406,7 +411,7 @@ with tabs[0]:
             show('<div class="empty">Nothing to recommend: every open issue already has a request in flight.</div>')
         for n, r in enumerate(ranked[:5], 1):
             kind = (r["params"].get("kind") or r["params"].get("analysis") or "").replace("_", " ")
-            title = f'{r["action_type"].replace("_", " ").capitalize()}' + (f": {kind}" if kind else "") + (f' from {r["params"]["from"]}' if r["params"].get("from") else "")
+            title = f'{r["action_type"].replace("_", " ").capitalize()}' + (f": {kind}" if kind else "") + (f' from {who(r["params"]["from"])}' if r["params"].get("from") else "")
             why = FILE_ID.sub(lambda m: nm(m.group(0)), r["explanation"])
             box = st.container(border=True)
             a, b = box.columns([3.6, 1.2])
@@ -450,7 +455,7 @@ with tabs[0]:
             pol = "allowed automatically" if a["policy"]["verdict"] == "auto" else f"tier {a['policy'].get('tier')} approval"
             extra = (f" · ref {a['external_ref']}" if a.get("external_ref") else "") + (f" · resumed by {a['resumed_by']}" if a.get("resumed_by") else "")
             show(f'<div class="card"><b>{esc(a["action_type"].replace("_", " ").capitalize())}</b> {pill(label, tone)}<br>'
-                 f'<span class="muted small">{esc(", ".join(f"{k}: {v}" for k, v in a["params"].items() if k != "reason"))}</span><br>'
+                 f'<span class="muted small">{esc(", ".join(f"{k}: {who(v)}" for k, v in a["params"].items() if k != "reason"))}</span><br>'
                  f'<span class="small">Policy: {pol}{esc(extra)}</span></div>')
 
 # ---------- hypotheses ----------
@@ -598,7 +603,7 @@ with tabs[4]:
     for a in pending:
         own = a["proposed_by"] == me
         show(f'<div class="card"><b>{esc(a["action_type"].replace("_", " ").capitalize())}</b> {pill("tier " + str(a["policy"].get("tier")), "warn")}<br>'
-             f'<span class="muted small">{esc(a["params"])} · proposed by {esc(a["proposed_by"])}</span></div>')
+             f'<span class="muted small">{esc(", ".join(f"{k}: {who(v)}" for k, v in a["params"].items()))} · proposed by {esc(a["proposed_by"])}</span></div>')
         if own:
             st.caption("You proposed this, so someone else must approve it.")
         elif me != "otto" and st.button("Approve and send", key=f"ap-{a['action_id']}", type="primary"):

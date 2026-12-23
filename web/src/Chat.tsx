@@ -58,11 +58,12 @@ export function Chat({ caseId, asOf, onAnswer }: { caseId: string; asOf?: string
           <div key={i} className="chat-a">
             <p className={m.failed ? 'error' : ''}>{withMarks(m.text)}</p>
             {!!m.citations?.length && (
-              <ul className="chat-src">
-                {m.citations.map((c) => (
+              <details className="chat-src">
+                <summary>{m.citations.length} source{m.citations.length > 1 ? 's' : ''}</summary>
+                <ul>{m.citations.map((c) => (
                   <li key={c.n}><b>{c.n}. {c.label}{c.locator?.clause ? `, clause ${c.locator.clause}` : ''}{c.locator?.page && c.label.endsWith('.pdf') ? `, page ${c.locator.page}` : ''}</b>
-                    <q>{c.quote}</q></li>))}
-              </ul>)}
+                    <q>{c.quote}</q></li>))}</ul>
+              </details>)}
           </div>))}
         {busy && <p className="muted">Searching the case files…</p>}
         <div ref={end} />

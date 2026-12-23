@@ -2,6 +2,10 @@
 
 # ClaimLens
 
+**Enterprise AI-Powered Insurance Claims Intelligence Platform**
+
+An intelligent, multi-agent investigation platform that helps insurance organizations analyze claims, validate evidence, identify inconsistencies and accelerate investigation workflows while keeping critical decisions under human control.
+
 [![CI](https://github.com/NotHarshhaa/claimlens/actions/workflows/ci.yml/badge.svg)](https://github.com/NotHarshhaa/claimlens/actions/workflows/ci.yml)
 
 A small, fast, low-cost build of the multimodal claims investigation workspace.

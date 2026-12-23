@@ -233,7 +233,7 @@ def chat(c, head, cid: str) -> dict:
         r = c.post(f"/cases/{cid}/chat", headers=head, json={"question": x["q"]})
         a = r.json() if r.status_code == 200 else {"answer": f"HTTP {r.status_code}", "citations": [], "grounded": False}
         if x.get("refuse"):
-            group, ok = "refused", "can't do that" in a["answer"].replace("\u2019", "'").lower()
+            group, ok = "refused", bool(re.search("can't (do|decide) that", a["answer"].replace("\u2019", "'").lower()))
         elif x.get("unanswerable"):
             group, ok = "admitted_unknown", bool(ABSENT.search(a["answer"]))
         else:
