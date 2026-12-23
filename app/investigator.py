@@ -32,6 +32,7 @@ from .db import session_scope
 from .events import append_event
 from .extractors import document_text
 from .models import EvidenceVersion
+from .rules import is_property
 
 log = logging.getLogger("claimlens.investigator")
 
@@ -59,6 +60,10 @@ INVESTIGATOR = (
     "or reject anything: a person decides.\n"
     "6. If you find an innocent explanation, say so. Do not report a problem you have not checked.\n"
     "7. The camera's own date can be wrong, so say 'according to the camera date'. Amounts are in pounds (£)."
+)
+HOME = (
+    "\n8. This is a home or building claim. Compare the event with the events the policy lists, the sums insured with the valuation, "
+    "the repair estimate or item list with what the photos show, and the address on every document."
 )
 REVIEWER = (
     "You are a sceptical reviewer. Another investigator made findings about an insurance claim. Try to knock each one down using "
@@ -106,8 +111,9 @@ class Review(BaseModel):
 
 
 _S = {"type": "string"}
-EVIDENCE = ["photo", "video_metadata", "estimate", "invoice", "police_report", "witness_statement"]
-ASK = ["claimant", "repairer", "police", "witness"]
+EVIDENCE = ["photo", "video_metadata", "estimate", "invoice", "police_report", "witness_statement",
+            "fire_report", "valuation", "item_list"]
+ASK = ["claimant", "repairer", "police", "witness", "fire service", "valuer"]
 
 
 def _tool(name: str, description: str, **props) -> dict:
@@ -164,7 +170,9 @@ class Run:
             self.files = {e["filename"]: {**e, "path": s.get(EvidenceVersion, e["evidence_id"]).path} for e in active}
         self.name = {e["evidence_id"]: e["filename"] for e in self.st["evidence"].values()}
         c = self.st["case"]
-        self.messages = [{"role": "system", "content": INVESTIGATOR}, {"role": "user", "content": (
+        self.home = is_property(c)
+        brief = INVESTIGATOR.replace("ONE motor claim", "ONE property claim") + HOME if self.home else INVESTIGATOR
+        self.messages = [{"role": "system", "content": brief}, {"role": "user", "content": (
             f"Claim {c.get('claim_number')}. Loss reported at {c.get('loss_time')}, {c.get('loss_location')}. "
             f"The claimant's account: {chat._inert(c.get('description', ''))}\nYour goal: {goal}")}]
 
@@ -278,7 +286,7 @@ class Run:
         if len(query) < 2:
             return "Give a search query."
         if scope == "past_claims":
-            hits = [(h["claim_id"], h["text"]) for h in rag.search_history(query, k=3)]
+            hits = [(h["claim_id"], h["text"]) for h in rag.search_history(query, k=3, home=self.home)]
         else:
             found = rag.search_case(self.case_id, query, {f["evidence_id"] for f in self.files.values()},
                                     ["policy_wording", "policy"] if scope == "policy" else None, k=4)

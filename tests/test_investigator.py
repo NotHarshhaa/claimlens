@@ -53,7 +53,8 @@ def case(client, model, monkeypatch):
     from app.db import session_scope
     from app.models import EvidenceVersion
 
-    def reading(path, sha):
+    def reading(path, sha, home=False):
+        assert not home  # a motor claim is read with car parts
         with session_scope() as s:
             name = s.query(EvidenceVersion).filter_by(sha256=sha).first().filename
         raw = ai.PhotoReading(damage=[ai.SeenDamage(part=p, note="crack") for p in SEEN[name] if p in ai.PARTS]).model_dump()

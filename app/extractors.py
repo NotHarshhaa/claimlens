@@ -60,7 +60,9 @@ def extract_json(kind: str, path: str) -> list[dict]:
     doc = json.loads(Path(path).read_text())
     loc = lambda key: {"json_key": key}  # noqa: E731
     facts = []
-    if kind in ("invoice", "estimate"):
+    if doc.get("property_address") and kind != "policy":
+        facts.append({"field": "property_address", "value": doc["property_address"], "locator": loc("property_address")})
+    if kind in ("invoice", "estimate", "item_list"):
         lines = doc.get("lines", [])
         for key in ("number", "vendor", "date", "total"):
             if key in doc:
@@ -76,9 +78,14 @@ def extract_json(kind: str, path: str) -> list[dict]:
         if doc.get("gps"):
             facts.append({"field": "gps", "value": doc["gps"], "locator": loc("gps")})
     elif kind == "policy":
-        for key in ("policy_number", "vehicle_registration", "start", "end", "cover", "excess"):
+        for key in ("policy_number", "vehicle_registration", "start", "end", "cover", "excess",
+                    "property_address", "buildings_sum_insured", "contents_sum_insured", "covers"):
             if key in doc:
                 facts.append({"field": f"policy_{key}", "value": doc[key], "locator": loc(key)})
+    elif kind == "valuation":
+        for key in ("valuer", "valuation_date", "rebuild_cost", "contents_value"):
+            if key in doc:
+                facts.append({"field": key, "value": doc[key], "locator": loc(key)})
     elif kind == "photo_damage_tags":  # optional sidecar from a vision model or an assessor
         facts.append({"field": "visible_damage_parts", "value": sorted(doc.get("parts", [])), "locator": loc("parts")})
     else:  # claim_form and anything else structured
@@ -105,7 +112,7 @@ def _labelled_lines(path: str) -> list[tuple[int, str, str, str]]:
 
 def _num(v: str) -> float | None:
     try:
-        return float(v.replace(",", "").replace("GBP", "").strip())
+        return float(v.replace(",", "").replace("GBP", "").replace("\u00a3", "").strip())
     except ValueError:
         return None
 
@@ -130,7 +137,18 @@ def extract_pdf(kind: str, path: str) -> list[dict]:
 
     parts, amounts = [], []
     for page, label, value, line in lines:
-        if kind == "police_report":
+        if label == "property address":
+            add("property_address", value, page, line)
+        elif kind == "fire_report":
+            if label in ("incident date", "report number", "cause", "damaged areas"):
+                add({"incident date": "fire_incident_date", "report number": "fire_report_number", "cause": "fire_cause",
+                     "damaged areas": "fire_damaged_areas"}[label], value, page, line)
+        elif kind == "valuation":
+            if label in ("valuer", "valuation date"):
+                add(label.replace(" ", "_"), value, page, line)
+            elif label in ("rebuild cost", "contents value") and _num(value) is not None:
+                add(label.replace(" ", "_"), _num(value), page, line)
+        elif kind == "police_report":
             if label == "incident date":
                 add("police_incident_date", value, page, line)
             elif label == "incident time":
@@ -205,8 +223,8 @@ def document_text(kind: str, path: str) -> str:
 
 
 TEXT_KINDS = {"witness_statement"}
-JSON_KINDS = {"claim_form", "invoice", "estimate", "video_metadata", "policy", "photo_damage_tags"}
-PDF_KINDS = {"police_report", "invoice", "expert_report", "policy_wording"}
+JSON_KINDS = {"claim_form", "invoice", "estimate", "video_metadata", "policy", "photo_damage_tags", "valuation", "item_list"}
+PDF_KINDS = {"police_report", "invoice", "expert_report", "policy_wording", "fire_report", "valuation"}
 
 
 def wrong_type(kind: str, filename: str, data: bytes) -> str | None:

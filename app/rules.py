@@ -14,7 +14,19 @@ REQUIRED_KINDS = {
     "motor_collision": ["photo", "estimate", "policy", "police_report"],
     "theft": ["police_report", "policy"],
     "property_damage": ["photo", "estimate", "policy"],
+    "property_fire": ["photo", "estimate", "policy", "fire_report"],
+    "property_flood": ["photo", "estimate", "policy"],
+    "property_theft": ["police_report", "policy", "item_list"],
+    "property_structural": ["photo", "estimate", "policy", "expert_report"],
 }
+# The event each property claim depends on. The policy record lists the events it covers.
+EVENT = {"property_fire": "fire", "property_flood": "flood", "property_theft": "theft", "property_structural": "subsidence"}
+OLD_VALUATION = timedelta(days=3 * 365)
+
+
+def is_property(case: dict) -> bool:
+    """Home and building claims. Everything else (motor collision, vehicle theft) is about a vehicle."""
+    return str(case.get("claim_type", "")).startswith("property")
 
 
 def _dt(v) -> datetime | None:
@@ -33,6 +45,26 @@ def _km(a, b) -> float:
 def _days(a: datetime, b: datetime) -> str:
     n = (b.date() - a.date()).days
     return f"{n} day{'s' * (n != 1)}"
+
+
+def _money(v) -> float | None:
+    try:
+        return float(str(v).replace(",", ""))
+    except ValueError:
+        return None
+
+
+_POSTCODE = re.compile(r"\b([a-z]{1,2}\d[a-z\d]?)\s*(\d[a-z]{2})\b")
+
+
+def _address(v) -> str:
+    """One spelling per address: house number and postcode when both are there, else the words with short forms unified."""
+    v = str(v).lower()
+    code, number = _POSTCODE.search(v), re.search(r"\d+[a-z]?\b", v)
+    if code and number and number.start() < code.start():
+        return f"{number.group(0)} {code.group(1)}{code.group(2)}"
+    short = {"road": "rd", "street": "st", "avenue": "ave", "lane": "ln"}
+    return " ".join(short.get(w, w) for w in re.findall(r"[a-z0-9]+", v))
 
 
 def _issue(key, type_, severity, title, evidence, remedy=None, **detail):
@@ -56,6 +88,68 @@ def damaged_parts(st: dict) -> tuple[set[str], dict[str, list[str]]]:
     return after, before
 
 
+def _property(st: dict, loss: datetime | None) -> dict[str, dict]:
+    """Checks that only make sense for a building or its contents: cover, value and address."""
+    out: dict[str, dict] = {}
+    event = EVENT.get(st["case"].get("claim_type"))
+    ask = lambda kind, who, reason: {"action_type": "request_evidence",  # noqa: E731
+                                     "params": {"kind": kind, "from": who, "reason": reason}}
+
+    for f in current_facts(st, "policy_covers"):
+        listed = {str(x).lower() for x in f["value"]} if isinstance(f["value"], list) else set()
+        if event and listed and event not in listed:
+            out[f"event:{f['evidence_id']}"] = _issue(
+                f"event:{f['evidence_id']}", "contradiction.cross_system", "high",
+                f"The policy record does not list {event} cover", [f["evidence_id"]],
+                ask("policy", "policy_admin", f"confirm if {event} cover was added"), listed=sorted(listed))
+
+    insured = {name: next(((_money(f["value"]), f["evidence_id"]) for f in current_facts(st, f"policy_{name}_sum_insured")
+                           if _money(f["value"])), None) for name in ("buildings", "contents")}
+    for name, field, what in (("buildings", "rebuild_cost", "rebuild cost"), ("contents", "contents_value", "value of the contents")):
+        for f in current_facts(st, field):
+            value = _money(f["value"])
+            if insured[name] and value and value > insured[name][0]:
+                limit, policy = insured[name]
+                out[f"underinsured:{name}:{f['evidence_id']}"] = _issue(
+                    f"underinsured:{name}:{f['evidence_id']}", "contradiction.quantum", "medium",
+                    f"May be underinsured: the {what} is \u00a3{value:,.0f}, insured for \u00a3{limit:,.0f} "
+                    f"({limit / value:.0%})", [f["evidence_id"], policy],
+                    ask("policy", "policy_admin", "confirm the sum insured on the date of the loss"), value=value, insured=limit)
+    for name, field, what in (("buildings", "estimate_total", "Estimate"), ("contents", "item_list_total", "Item list")):
+        for f in current_facts(st, field):
+            value = _money(f["value"])
+            if insured[name] and value and value > insured[name][0]:
+                limit, policy = insured[name]
+                out[f"over-limit:{f['evidence_id']}"] = _issue(
+                    f"over-limit:{f['evidence_id']}", "contradiction.quantum", "high",
+                    f"{what} is \u00a3{value:,.0f}, more than the {name} sum insured of \u00a3{limit:,.0f}", [f["evidence_id"], policy],
+                    ask("policy", "policy_admin", "confirm the sum insured on the date of the loss"), value=value, insured=limit)
+
+    for f in current_facts(st, "valuation_date"):
+        d = _dt(f["value"])
+        if loss and d and loss - d > OLD_VALUATION:
+            out[f"old-valuation:{f['evidence_id']}"] = _issue(
+                f"old-valuation:{f['evidence_id']}", "contradiction.temporal", "medium",
+                f"Property valuation is {(loss - d).days // 365} years older than the loss", [f["evidence_id"]],
+                ask("valuation", "valuer", "a valuation closer to the date of the loss"), valuation_date=f["value"])
+
+    for p in current_facts(st, "policy_property_address"):
+        for f in current_facts(st, "property_address"):
+            if _address(f["value"]) != _address(p["value"]):
+                kind = st["evidence"].get(f["evidence_id"], {}).get("kind", "document")
+                out[f"address:{f['evidence_id']}"] = _issue(
+                    f"address:{f['evidence_id']}", "contradiction.cross_system", "high",
+                    f"Address on the {kind.replace('_', ' ')} does not match the insured property", [f["evidence_id"], p["evidence_id"]],
+                    ask(kind, SOURCE.get(kind, "claimant"), f"{kind.replace('_', ' ')} for {p['value']}"),
+                    found=f["value"], policy=p["value"])
+    return out
+
+
+# Who to ask for each kind of evidence. Anything else comes from the claimant.
+SOURCE = {"policy": "policy_admin", "estimate": "repairer", "police_report": "police", "fire_report": "fire service",
+          "expert_report": "assessor", "valuation": "valuer"}
+
+
 def evaluate(st: dict) -> dict[str, dict]:
     case = st["case"]
     out: dict[str, dict] = {}
@@ -64,7 +158,8 @@ def evaluate(st: dict) -> dict[str, dict]:
 
     # Once dashcam data is here, asking for it again is useless: the photo's own date is what is left to check.
     has_dashcam = any(e["kind"] == "video_metadata" and e["status"] == "active" for e in st["evidence"].values())
-    date_check = ({"kind": "photo", "from": "claimant", "reason": "original photo files, to check the camera date"} if has_dashcam
+    date_check = ({"kind": "photo", "from": "claimant", "reason": "original photo files, to check the camera date"}
+                  if has_dashcam or is_property(case)
                   else {"kind": "video_metadata", "from": "claimant", "reason": "original dashcam or timestamped footage"})
     for f in current_facts(st, "capture_time"):
         t = _dt(f["value"])
@@ -93,16 +188,16 @@ def evaluate(st: dict) -> dict[str, dict]:
                     {"action_type": "request_evidence", "params": {"kind": "witness_statement", "from": "claimant",
                      "reason": "confirm where the loss happened"}}, distance_km=round(d, 1))
 
-    for kind in ("invoice", "estimate"):
+    for kind in ("invoice", "estimate", "item_list"):
         totals = {f["evidence_id"]: f["value"] for f in current_facts(st, f"{kind}_total")}
         for f in current_facts(st, f"{kind}_line_sum"):
             total = totals.get(f["evidence_id"])
             if total is not None and abs(float(total) - float(f["value"])) > 0.01:
                 out[f"arith:{f['evidence_id']}"] = _issue(
                     f"arith:{f['evidence_id']}", "contradiction.quantum", "medium",
-                    f"{kind.title()} total does not match its lines", [f["evidence_id"]],
-                    {"action_type": "request_evidence", "params": {"kind": kind, "from": "repairer",
-                     "reason": "corrected document"}}, stated_total=total, line_sum=f["value"])
+                    f"{kind.replace('_', ' ').capitalize()} total does not match its lines", [f["evidence_id"]],
+                    {"action_type": "request_evidence", "params": {
+                        "kind": kind, "from": "claimant" if kind == "item_list" else "repairer", "reason": "corrected document"}}, stated_total=total, line_sum=f["value"])
 
     visible, before = damaged_parts(st)
     if visible:
@@ -113,7 +208,8 @@ def evaluate(st: dict) -> dict[str, dict]:
                 photos = sorted({e for p in old for e in before[p]})
                 out[f"quantum-parts:{f['evidence_id']}"] = _issue(
                     f"quantum-parts:{f['evidence_id']}", "contradiction.quantum", "high" if old else "medium",
-                    f"Estimate charges for {', '.join(p.replace('_', ' ') for p in old)} damage photographed before the crash"
+                    f"Estimate charges for {', '.join(p.replace('_', ' ') for p in old)} damage photographed before the "
+                    f"{'loss' if is_property(case) else 'crash'}"
                     if old else "Estimate includes parts with no visible damage", [f["evidence_id"], *photos],
                     {"action_type": "request_evidence", "params": {"kind": "estimate", "from": "repairer",
                      "reason": f"justify or remove: {', '.join(extra)}"}}, parts=extra)
@@ -188,15 +284,19 @@ def evaluate(st: dict) -> dict[str, dict]:
                  "reason": f"claim says {case['policy_number']}, record says {f['value']}"}},
                 claim=case["policy_number"], policy=f["value"])
 
-    for f in current_facts(st, "police_incident_date"):
+    for f, who in [(f, who) for who in ("police", "fire") for f in current_facts(st, f"{who}_incident_date")]:
         d = _dt(f["value"])
         if loss and d and d.date() != loss.date():
+            word = "incident" if is_property(case) else "accident"
             out[f"report-date:{f['evidence_id']}"] = _issue(
                 f"report-date:{f['evidence_id']}", "contradiction.temporal", "high",
-                "Police report gives a different accident date than the claim form", [f["evidence_id"]],
+                f"{who.capitalize()} report gives a different {word} date than the claim form", [f["evidence_id"]],
                 {"action_type": "request_evidence", "params": {"kind": "date_clarification", "from": "claimant",
-                 "reason": f"claim says {loss.date()}, police report says {d.date()}"}},
-                police_date=f["value"], claim_date=str(loss.date()))
+                 "reason": f"claim says {loss.date()}, {who} report says {d.date()}"}},
+                report_date=f["value"], claim_date=str(loss.date()))
+
+    if is_property(case):
+        out.update(_property(st, loss))
 
     policy_regs = {f["evidence_id"]: str(f["value"]).replace(" ", "").upper()
                    for f in current_facts(st, "policy_vehicle_registration")}
@@ -214,9 +314,8 @@ def evaluate(st: dict) -> dict[str, dict]:
     active_kinds = {e["kind"] for e in st["evidence"].values() if e["status"] == "active"}
     for kind in REQUIRED_KINDS.get(case.get("claim_type", ""), []):
         if kind not in active_kinds:
-            source = {"policy": "policy_admin", "estimate": "repairer", "police_report": "police"}.get(kind, "claimant")
             out[f"gap:{kind}"] = _issue(
                 f"gap:{kind}", "gap.missing_required", "medium", f"Missing required evidence: {kind.replace('_', ' ')}", [],
-                {"action_type": "request_evidence", "params": {"kind": kind, "from": source,
+                {"action_type": "request_evidence", "params": {"kind": kind, "from": SOURCE.get(kind, "claimant"),
                  "reason": "required for this claim type"}})
     return out

@@ -10,6 +10,10 @@ A motor collision claim needs photos of the damage, a repair estimate, the polic
 
 A theft claim needs a police report and the policy record. Also ask for all keys, proof of ownership, the last known location and details of any tracker. Ask when the vehicle was last seen and by whom.
 
+## Required evidence for a home or building claim
+
+A fire claim needs photos, a repair estimate, the policy record and the fire service report. A flood claim needs photos, a repair estimate and the policy record. A home theft claim needs the police report, the policy record and a list of the stolen items. A structural damage claim needs photos, a repair estimate, the policy record and an engineer's report. A property valuation helps in every one of them.
+
 ## Helpful evidence that is not always required
 
 Dashcam footage, video metadata, witness statements, a repair invoice and an independent inspection report are often useful. Ask for them when they would settle an open question, not as a routine. Each request should say which question it answers.

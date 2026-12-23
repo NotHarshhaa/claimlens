@@ -277,7 +277,11 @@ with st.sidebar:
         load_claim("/admin/load-sample")
     if me != "otto":
         with st.expander("Load a problem claim"):
+            line = None
             for p in api("GET", "/admin/problem-claims"):
+                if p["line"] != line:
+                    line = p["line"]
+                    st.caption(line.capitalize())
                 if st.button(p["title"], key=f"problem-{p['name']}", use_container_width=True, help=p["summary"]):
                     load_claim(f"/admin/load-sample?name={p['name']}")
     if cases:

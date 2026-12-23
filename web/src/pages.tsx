@@ -6,7 +6,7 @@ const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.r
 
 export function CasesPage({ user }: { user: User }) {
   const [cases, setCases] = useState<{ case_id: string; claim_number: string }[]>([])
-  const [problems, setProblems] = useState<{ name: string; title: string; summary: string }[]>([])
+  const [problems, setProblems] = useState<{ name: string; title: string; summary: string; line: string }[]>([])
   const [busy, setBusy] = useState('')  // which sample is loading
   const [err, setErr] = useState('')
   const load = useCallback(() => api('/cases').then(setCases).catch((e) => setErr(e.message)), [])
@@ -50,25 +50,27 @@ export function CasesPage({ user }: { user: User }) {
               ))}
             </ul>)}
         </Panel>
-        {canWork(user) && problems.length > 0 && (
-          <Panel title="Problem claims">
+        {canWork(user) && [['motor', 'Motor problem claims'], ['property', 'Property problem claims']].map(([line, title]) => problems.some((p) => p.line === line) && (
+          <Panel key={line} title={title}>
             <p className="muted">Ready-made claims with known problems, to see what the app catches.</p>
             <ul className="problem-list">
-              {problems.map((p) => (
+              {problems.filter((p) => p.line === line).map((p) => (
                 <li key={p.name}><div><b>{p.title}</b><p>{p.summary}</p></div>
                   <button disabled={!!busy} aria-label={`Load: ${p.title}`} onClick={() => loadSample(p.name)}>
                     {busy === p.name ? 'Loading…' : 'Load'}</button></li>
               ))}
             </ul>
-          </Panel>)}
+          </Panel>))}
         </div>
         {canWork(user) && (
           <Panel title="New claim (first notice of loss)">
             <form className="form" onSubmit={create}>
               <label>Claim number<input name="claim_number" required placeholder="CLM-2026-0200" /></label>
               <label>Claim type<select name="claim_type">
-                <option value="motor_collision">Motor collision</option><option value="theft">Theft</option>
-                <option value="property_damage">Property damage</option></select></label>
+                <optgroup label="Motor"><option value="motor_collision">Motor collision</option><option value="theft">Vehicle theft</option></optgroup>
+                <optgroup label="Property"><option value="property_fire">Fire</option><option value="property_flood">Flood</option>
+                  <option value="property_theft">Break-in and theft</option><option value="property_structural">Structural damage</option>
+                  <option value="property_damage">Other property damage</option></optgroup></select></label>
               <label>Policy number<input name="policy_number" required /></label>
               <label>Loss time (UTC)<input name="loss_time" type="datetime-local" required /></label>
               <label>Loss location<input name="loss_location" required /></label>

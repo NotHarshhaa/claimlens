@@ -54,6 +54,12 @@ POLICY_TOPICS = [
     ("repair_scope", "repairs improve the vehicle beyond its condition before the loss reasonable cost of repair",
      lambda st, issues, h: h.get("H3", {}).get("level") in ("some_support", "strong_support", "contested")
      or any(k.startswith(("quantum", "arith")) for k in issues)),
+    ("covered_event", "we only cover an event if the schedule lists it",
+     lambda st, issues, h: any(k.startswith("event:") for k in issues)),
+    ("sum_insured", "the most we pay is the sum insured, and a payment may be reduced if the property is underinsured",
+     lambda st, issues, h: any(k.startswith(("underinsured:", "over-limit:")) for k in issues)),
+    ("address_on_schedule", "loss or damage at an address that is not the insured address on the schedule",
+     lambda st, issues, h: any(k.startswith("address:") for k in issues)),
     ("information_accuracy", "false or misleading information special investigations unit",
      lambda st, issues, h: any(i["type"].startswith("contradiction") and i["severity"] == "high" for i in issues.values())),
 ]
@@ -207,4 +213,4 @@ def similar_claims(st: dict, k: int = 3) -> list[dict]:
     open_titles = [i["title"] for i in st["issues"].values() if i["status"] == "open"]
     query = " ".join([st["case"].get("description", "")] + open_titles + [
         str(f["value"]) for f in current_facts(st, "expert_recommendation")])
-    return rag.search_history(query, k=k)
+    return rag.search_history(query, k=k, home=rules.is_property(st["case"]))

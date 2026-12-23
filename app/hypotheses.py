@@ -8,7 +8,7 @@ never a probability, and never a decision: a hypothesis is a working explanation
 from datetime import timedelta
 
 from .projection import current_facts, photo_damage
-from .rules import _dt, _km, damaged_parts
+from .rules import _dt, _km, damaged_parts, is_property
 
 _COMMON = [
     {"id": "H1", "title": "As reported",
@@ -22,6 +22,10 @@ TEMPLATES = {
     "motor_collision": [
         {**_COMMON[0], "statement": "A rear-end collision at the reported time and place caused all the claimed damage."},
         _COMMON[1], _COMMON[2]],
+    "property_fire": [{**_COMMON[0], "statement": "A fire at the reported time and address caused all the claimed damage."}, _COMMON[1], _COMMON[2]],
+    "property_flood": [{**_COMMON[0], "statement": "Flood water at the reported time and address caused all the claimed damage."}, _COMMON[1], _COMMON[2]],
+    "property_theft": [{**_COMMON[0], "statement": "A break-in at the reported time and address caused all the claimed loss."}, _COMMON[1], _COMMON[2]],
+    "property_structural": [{**_COMMON[0], "statement": "A sudden event at the reported time caused all the claimed structural damage."}, _COMMON[1], _COMMON[2]],
 }
 
 # Which hypotheses an action can help tell apart. Used by the next-best-action ranking.
@@ -106,7 +110,7 @@ def _assessments(st: dict) -> list[dict]:
                 out.append(_a("H1", "supports", f["evidence_id"], f"Witness puts the event at {f['value']}"))
             elif m is not None and m > 60:
                 out.append(_a("H1", "weakens", f["evidence_id"], f"Witness puts the event at {f['value']}"))
-    for f in current_facts(st, "impact_direction"):
+    for f in [] if is_property(case) else current_facts(st, "impact_direction"):
         reported_rear = "behind" in str(case.get("description", "")).lower() or "rear" in str(case.get("description", "")).lower()
         if reported_rear:
             effect = "supports" if f["value"] == "rear" else "weakens"
@@ -121,16 +125,16 @@ def _assessments(st: dict) -> list[dict]:
                           + ", ".join(p.replace("_", " ") for p in f["value"]), weight=2))
     for f in current_facts(st, "expert_consistent_with_loss"):
         if f["value"]:
-            out.append(_a("H1", "supports", f["evidence_id"], "Expert finds the claimed rear damage consistent with the loss", weight=2))
+            out.append(_a("H1", "supports", f["evidence_id"], f"Expert finds the claimed {'' if is_property(case) else 'rear '}damage consistent with the loss", weight=2))
         else:
             out.append(_a("H1", "weakens", f["evidence_id"], "Expert finds the claimed damage not consistent with the loss", weight=2))
-    for f in current_facts(st, "police_incident_date"):
+    for f, who in [(f, who) for who in ("Police", "Fire") for f in current_facts(st, f"{who.lower()}_incident_date")]:
         d = _dt(f["value"])
         if loss and d:
             if d.date() == loss.date():
-                out.append(_a("H1", "supports", f["evidence_id"], "Police report gives the same accident date"))
+                out.append(_a("H1", "supports", f["evidence_id"], f"{who} report gives the same {'incident' if is_property(case) else 'accident'} date"))
             else:
-                out.append(_a("H1", "weakens", f["evidence_id"], f"Police report gives a different date ({f['value']})"))
+                out.append(_a("H1", "weakens", f["evidence_id"], f"{who} report gives a different date ({f['value']})"))
 
     for doc in ("estimate", "invoice"):
         for f in current_facts(st, f"{doc}_date"):
@@ -176,7 +180,7 @@ def _questions(hid: str, st: dict, items: list[dict]) -> list[str]:
     kinds = {e["kind"] for e in st["evidence"].values() if e["status"] == "active"}
     if hid in ("H1", "H2") and any(a["hypothesis"] == "H2" and a["effect"] == "supports" for a in items):
         q.append("Do the early photos show this damage, or is the camera clock wrong?")
-    if hid == "H1" and "video_metadata" not in kinds:
+    if hid == "H1" and "video_metadata" not in kinds and not is_property(st["case"]):
         q.append("Is there dashcam or other timestamped footage of the collision?")
     if hid == "H3" and not ({"estimate", "invoice"} & kinds):
         q.append("No repair estimate or invoice yet.")

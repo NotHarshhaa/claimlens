@@ -172,10 +172,13 @@ def index_evidence(case_id: str, evidence_id: str, kind: str, filename: str, tex
     return len(parts)
 
 
+HOME_TYPES = ["property_fire", "property_flood", "property_theft", "property_structural"]
+
+
 def index_history(path: Path | None = None) -> int:
     """Index the synthetic past-claims file. Idempotent: ids are fixed."""
     path = path or Path(__file__).with_name("history.json")
-    claims = json.loads(path.read_text())
+    claims = json.loads(path.read_text(encoding="utf-8"))
     col = _col("history")
     if col.count() >= len(claims):
         return len(claims)  # already indexed: do not pay for embeddings again
@@ -256,10 +259,11 @@ def search_case(case_id: str, query: str, active_ids: set[str] | None = None, ki
     return out[:k]
 
 
-def search_history(query: str, k: int = 3) -> list[dict]:
+def search_history(query: str, k: int = 3, home: bool = False) -> list[dict]:
+    """Past claims of the same line: home and building claims, or motor claims. The two are never mixed."""
     index_history()
     col = _col("history")
-    got = _hybrid(col, query, {"claim_type": "motor_collision"}, k)
+    got = _hybrid(col, query, {"claim_type": {"$in": HOME_TYPES if home else ["motor_collision"]}}, k)
     return [{"source": "history", "claim_id": h["meta"]["claim_id"], "title": h["meta"]["title"],
              "outcome": h["meta"]["outcome"], "year": h["meta"]["year"], "text": h["text"],
              "score": round(h["score"], 3)} for h in got]

@@ -137,11 +137,13 @@ def sync() -> None:
         _synced = None if failed else state
 
 
-def search(query: str, k: int = 4) -> list[dict]:
+def search(query: str, k: int = 4, home: bool = True) -> list[dict]:
+    """The best passages. With home=False (a motor claim), documents named property-* are left out."""
     if not documents():
         return []
     sync()
     return [{"source": "knowledge", "filename": h["meta"]["filename"], "locator": json.loads(h["meta"]["locator"]),
              "text": h["text"], "score": round(h["score"], 3),
              "matched": [n for n, f in (("meaning", h["matched_vector"]), ("keywords", h["matched_keyword"])) if f]}
-            for h in rag._hybrid(rag._col("knowledge"), query, None, k)]
+            for h in rag._hybrid(rag._col("knowledge"), query, None, k if home else k * 3)
+            if home or not h["meta"]["filename"].startswith("property-")][:k]

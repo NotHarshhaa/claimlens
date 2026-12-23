@@ -5,7 +5,7 @@ finds exactly those. Everything here is invented. The files are written fresh, l
 """
 from pathlib import Path
 
-from . import sample
+from . import property_claims, sample
 
 FAR_AWAY = (51.7520, -1.2577)  # about 80 km from the reported place
 
@@ -35,12 +35,15 @@ CLAIMS = {
                  "loss_location": "Bridge St",
                  "description": "Another car hit mine from behind and drove off. I have no photos."}},
 }
+CLAIMS |= property_claims.CLAIMS
 LINES = [{"part": "rear_bumper", "amount": 820}, {"part": "tailgate", "amount": 1240},
          {"part": "rear_light_left", "amount": 210}, {"desc": "labour", "amount": 880}]
 
 
 def build(name: str, out: Path) -> tuple[dict, list[tuple[str, str]]]:
     """Write one claim's files into `out`. Returns the claim form and (kind, file name) in upload order."""
+    if name in property_claims.CLAIMS:
+        return property_claims.build(name, out)
     c = CLAIMS[name]
     out.mkdir(parents=True, exist_ok=True)
     fnol = {"claim_type": "motor_collision", "loss_gps": list(sample.LOSS_GPS), "sla_days": 14, **c["fnol"]}

@@ -69,7 +69,7 @@ def handle_extract(s, job: Job) -> None:
 def handle_vision(s, job: Job) -> None:
     """A vision model looks at the photo itself. Its reading is an inference, never a recorded fact."""
     ev = s.get(EvidenceVersion, job.payload["evidence_id"])
-    seen, prov = ai.read_photo(ev.path, ev.sha256)  # before any write, so no transaction waits for the model
+    seen, prov = ai.read_photo(ev.path, ev.sha256, home=rules.is_property(state(s, ev.case_id)["case"]))  # before any write, so no transaction waits for the model
     append_event(s, ev.case_id, "inference.recorded", "AI_INFERENCE",
                  {"evidence_id": ev.id, "field": "visible_damage", "value": [d["part"] for d in seen["damage"]],
                   "view": seen["view"], "damage": seen["damage"], "derivation": prov}, actor="svc:vision")

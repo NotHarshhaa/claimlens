@@ -19,6 +19,7 @@ from . import ai, knowledge, nba, rag, services
 from .config import settings
 from .events import append_event
 from .projection import open_issues
+from .rules import is_property
 
 log = logging.getLogger("claimlens.chat")
 
@@ -68,7 +69,7 @@ def _findings(case_id: str, st: dict) -> str:
     """What the rules and people have concluded so far. It lives in the event log, not in a file, so search cannot find it."""
     name = {e["evidence_id"]: e["filename"] for e in st["evidence"].values()}
     c = st["case"]
-    out = [f"Claim {c.get('claim_number')}, policy {c.get('policy_number')}, {c.get('claim_type')}. "
+    out = [f"Claim {c.get('claim_number')}, policy {c.get('policy_number')}, {str(c.get('claim_type')).replace('_', ' ')}. "
            f"Loss reported at {c.get('loss_time')}, {c.get('loss_location')}. {c.get('description', '')}"]
     for i in open_issues(st):
         files = ", ".join(name.get(e, e) for e in i.get("evidence", []))
@@ -96,13 +97,14 @@ def retrieve(case_id: str, st: dict, question: str, history: list[Turn]) -> list
     earlier = [t.text for t in history if t.role == "user"][-1:]
     query = " ".join([*earlier, question])  # so a follow-up such as "and who said that?" still finds its subject
     active = {e["evidence_id"] for e in st["evidence"].values() if e["status"] == "active"}
+    home = is_property(st["case"])
     sources = [{"kind": "findings", "label": "Case findings", "text": _findings(case_id, st)}]
     for h in rag.search_case(case_id, query, active, k=8):
         sources.append({"kind": "file", "label": h["filename"], "evidence_id": h["evidence_id"],
                         "locator": h["locator"], "text": h["text"]})
-    for h in rag.search_history(query, k=2):
+    for h in rag.search_history(query, k=2, home=home):
         sources.append({"kind": "history", "label": f"Past claim {h['claim_id']}", "text": h["text"]})
-    for h in knowledge.search(query, k=4):
+    for h in knowledge.search(query, k=4, home=home):
         sources.append({"kind": "knowledge", "label": f"Knowledge base: {h['filename']}", "locator": h["locator"], "text": h["text"]})
     return sources
 

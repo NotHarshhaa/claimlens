@@ -8,7 +8,7 @@ type Message = { role: 'user' | 'assistant'; text: string; citations?: Citation[
 
 const STARTERS = [
   'Why is this claim flagged?', 'What evidence is missing or in conflict?',
-  'Does the policy cover damage that existed before the crash?', 'What should I do next, and why?',
+  'Does the policy cover damage that existed before the loss?', 'What should I do next, and why?',
 ]
 
 /** Answer text with its [1] markers shown as small source numbers. Plain text only: nothing is rendered as HTML. */

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, ai, chat, investigator, knowledge, nba, problem_claims, rag, sample, services, worker
+from . import agents, ai, chat, investigator, knowledge, nba, problem_claims, rag, rules, sample, services, worker
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
@@ -237,10 +237,11 @@ def search(case_id: str, body: SearchIn, user=Depends(require_role(*READ_ROLES))
     """Find passages in this case's current documents (or its policy wording, similar past claims, or the shared knowledge base).
     Every hit names its source file and location. Retrieval only finds text; it concludes nothing."""
     st = services.state(s, case_id)
+    home = rules.is_property(st["case"])
     if body.scope == "history":
-        return {"scope": "history", "hits": rag.search_history(body.query)}
+        return {"scope": "history", "hits": rag.search_history(body.query, home=home)}
     if body.scope == "knowledge":
-        return {"scope": "knowledge", "hits": knowledge.search(body.query, k=5)}
+        return {"scope": "knowledge", "hits": knowledge.search(body.query, k=5, home=home)}
     active = {e["evidence_id"] for e in st["evidence"].values() if e["status"] == "active"}
     kinds = ["policy_wording", "policy"] if body.scope == "policy" else None
     return {"scope": body.scope, "hits": rag.search_case(case_id, body.query, active, kinds)}
@@ -425,7 +426,8 @@ def approvals_inbox(user=Depends(require_role(*READ_ROLES)), s: Session = Depend
 @app.get("/admin/problem-claims")
 def list_problem_claims(user=Depends(require_role(*READ_ROLES))):
     """Ready-made claims with known problems. Load one with POST /admin/load-sample?name=..."""
-    return [{"name": k, "title": c["title"], "summary": c["summary"], "claim_number": c["fnol"]["claim_number"]}
+    return [{"name": k, "title": c["title"], "summary": c["summary"], "claim_number": c["fnol"]["claim_number"],
+             "line": "property" if k in problem_claims.property_claims.CLAIMS else "motor"}
             for k, c in problem_claims.CLAIMS.items()]
 
 

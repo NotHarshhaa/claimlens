@@ -16,6 +16,16 @@ It keeps a hash-chained audit trail that you can replay to any point in time.
 **Coverage, liability, settlement and fraud decisions are human-owned.** Automation can't record them.
 The payment gateway refuses any payment that a recorded human settlement decision doesn't cover.
 
+## Motor and property claims
+
+| Line | Claims | Extra checks |
+|---|---|---|
+| Motor | Collision, vehicle theft | Vehicle on the policy, damage photographed before the crash |
+| Property | Fire, flood, break-in and theft, structural damage | Event listed on the policy, home insured for less than its rebuild cost, claim above the sum insured, old valuation, address that does not match |
+
+Both use the same agents, photo reading, search and human approval. Repair estimates, item lists and property valuations are checked too.
+Eight ready-made problem claims (four of each) are on the **Cases** page. All of them are synthetic.
+
 ## See it
 
 ![Case investigation: a timeline with two photos dated before the reported loss, and the list of open contradictions](docs/screenshots/02-investigation.png)

@@ -414,7 +414,7 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
             <form className="form inline" onSubmit={upload}>
               <label>Type<select name="kind" required disabled={sending} defaultValue=""><option value="" disabled>Choose a type</option>
                 {['photo', 'video_metadata', 'estimate', 'invoice', 'policy', 'witness_statement', 'expert_report',
-                  'police_report', 'claim_form', 'photo_damage_tags'].map((k) => <option key={k} value={k}>{k.replace(/_/g, ' ')}</option>)}
+                  'police_report', 'fire_report', 'valuation', 'item_list', 'policy_wording', 'claim_form', 'photo_damage_tags'].map((k) => <option key={k} value={k}>{k.replace(/_/g, ' ')}</option>)}
               </select></label>
               <label>File<input name="file" type="file" required disabled={sending} /></label>
               <label>Corrects<select name="supersedes" disabled={sending}><option value="">Nothing (new evidence)</option>

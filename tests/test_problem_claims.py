@@ -49,8 +49,9 @@ def test_an_estimate_older_than_the_crash_points_to_earlier_damage(load):
 def test_loading_again_gets_a_new_number_and_unknown_names_are_refused(client, load):
     load("missing_evidence")
     ada = auth(client, "ada")
+    before = sum(c["claim_number"].startswith("CLM-2026-0340") for c in client.get("/cases", headers=ada).json())  # other tests load it too
     again = client.post("/admin/load-sample?name=missing_evidence", headers=ada).json()["case_id"]
-    assert client.get(f"/cases/{again}", headers=ada).json()["case"]["claim_number"] == "CLM-2026-0340-2"
+    assert client.get(f"/cases/{again}", headers=ada).json()["case"]["claim_number"] == f"CLM-2026-0340-{before + 1}"
     assert client.post("/admin/load-sample?name=nope", headers=ada).status_code == 400
     assert client.post("/admin/load-sample?name=mismatches", headers=auth(client, "otto")).status_code == 403
 
