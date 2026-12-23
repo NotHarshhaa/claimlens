@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type QueueItem, type QueueView, type User } from './api'
 import { Empty, Panel, Pill, fmtTime } from './ui'
 
@@ -6,7 +6,9 @@ type Scope = QueueView['scope']
 const SCOPES: [Scope, string][] = [['mine', 'My work'], ['unassigned', 'Unassigned'], ['all', 'Everyone']]
 const EMPTY: Record<Scope, string> = {
   mine: 'Nothing needs you right now. Take a claim from Unassigned.', unassigned: 'Every open claim has someone working on it.', all: 'No claims yet. Load a sample below to start.' }
-const GROUPS: [QueueItem['status'], string][] = [['todo', 'To do'], ['waiting', 'Waiting for others'], ['done', 'Decided']]
+type Group = 'first' | QueueItem['status']
+const GROUPS: [Group, string][] = [['first', 'Most urgent'], ['todo', 'To do'], ['waiting', 'Waiting for others'], ['done', 'Decided']]
+const groupOf = (i: QueueItem): Group => (i.urgency === 'now' && i.status !== 'done' ? 'first' : i.status)
 const PAGE = 50
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
 
@@ -25,13 +27,23 @@ export function Queue({ user }: { user: User }) {
     return r
   }, [scope, find, offset, user])
 
+  // Only the newest request for the list now on screen may fill it. Slower, older answers are dropped.
+  const newest = useRef(0)
+  const current = useRef(load)
+  const refresh = useCallback(async () => {
+    const n = ++newest.current
+    try {
+      const r = await current.current()
+      if (n === newest.current) setQ(r)
+    } catch (e: any) { if (n === newest.current) setMsg(e.message) }
+  }, [])
+
   useEffect(() => {
-    let live = true
-    const go = () => load().then((r) => { if (live) setQ(r) }).catch((e) => { if (live) setMsg(e.message) })
-    const first = setTimeout(go, find ? 250 : 0)  // wait for a pause in typing
-    const id = setInterval(go, 10000)
-    return () => { live = false; clearTimeout(first); clearInterval(id) }
-  }, [load, find])
+    current.current = load
+    const first = setTimeout(refresh, find ? 250 : 0)  // wait for a pause in typing
+    const id = setInterval(refresh, 10000)
+    return () => { newest.current++; clearTimeout(first); clearInterval(id) }
+  }, [load, find, refresh])
 
   async function act(path: string, body: unknown, ok: string) {
     try {
@@ -39,7 +51,7 @@ export function Queue({ user }: { user: User }) {
       await api('/admin/run-worker', { method: 'POST' }).catch(() => {})
       setMsg(ok)
     } catch (e: any) { setMsg(e.message) }
-    setQ(await load())
+    await refresh()
   }
 
   if (!q) return <Panel title="Work queue"><p className="muted">{msg || 'Loading…'}</p></Panel>
@@ -53,11 +65,11 @@ export function Queue({ user }: { user: User }) {
       <p className="muted small">{q.counts.todo} to do, {q.counts.waiting} waiting for others{q.overdue > 0 && <>, <b className="bad-text">{q.overdue} overdue</b></>}</p>
       {msg && <p className="notice" role="status">{msg}</p>}
       {q.total === 0 && <Empty>{find ? `No claim number contains “${find}” here.` : EMPTY[q.scope]}</Empty>}
-      {GROUPS.map(([status, title]) => {
-        const items = q.items.filter((i) => i.status === status)
+      {GROUPS.map(([group, title]) => {
+        const items = q.items.filter((i) => groupOf(i) === group)
         return items.length > 0 && (
-          <section key={status} aria-label={title}>
-            <h3 className="q-head">{title} ({q.counts[status]})</h3>
+          <section key={group} aria-label={title}>
+            <h3 className="q-head">{title}</h3>
             <ul className="q-list">{items.map((i) => <Row key={i.case_id} item={i} user={user} act={act} />)}</ul>
           </section>)
       })}
@@ -83,7 +95,7 @@ function Row({ item: i, user, act }: { item: QueueItem; user: User; act: (path: 
         </div>
         <ul className="q-todos">
           {lines.slice(0, 3).map((t, n) => <li key={n} className={t.yours ? '' : 'muted'}>{t.text}{!t.yours && user.role !== 'auditor' && ' (someone else has to do this)'}
-            {t.kind === 'chase' && t.yours && canWork(user) && <>{' '}<button className="link" onClick={() => act(`/actions/${t.action_id}/remind`, {}, `Reminder sent for ${i.claim_number}.`)}>Send reminder</button></>}</li>)}
+            {t.kind === 'chase' && t.yours && canWork(user) && <>{' '}<button className="link" onClick={() => act(`/actions/${t.action_id}/remind`, {}, `Reminder queued for ${i.claim_number}. If it cannot be delivered, this list will say so.`)}>Send reminder</button></>}</li>)}
           {lines.length > 3 && <li className="muted">and {lines.length - 3} more</li>}
           {i.waits.map((w, n) => <li key={`w${n}`} className="muted">{w.text}{w.days > 0 && `, ${w.days} day${w.days > 1 ? 's' : ''} so far`}</li>)}
         </ul>

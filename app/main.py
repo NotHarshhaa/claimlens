@@ -495,7 +495,7 @@ def evidence_file(evidence_id: str, preview: bool = False, user=Depends(require_
 def approvals_inbox(user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
     """Actions waiting for approval across all cases."""
     out = []
-    waiting = {c for c, q in workqueue.summaries(s).items() if any(t["kind"] == "approval" for t in q["todos"])}
+    waiting = {c for c, q in workqueue.summaries(s).items() if any(t["kind"] in ("approval", "broken") for t in q["todos"])}
     for c in s.execute(select(Case).order_by(Case.created_at)).scalars():
         if c.id not in waiting:
             continue

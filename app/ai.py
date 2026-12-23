@@ -384,13 +384,18 @@ def _in_quote(field: str, value: str, quote: str):
         return amount if amount is not None and abs(amount) in seen else None
     if field.startswith("expert_") and _UNSURE.search(quote):
         return None  # an expert who cannot say has not said no
-    denials = len(_DENIAL.findall(quote))
+    # A denial counts only in its own sentence. "Consistent? No." is a question and its answer, so it stays together.
+    sentences = re.split(r"(?<=[.;!])\s+(?!(?:no|No|NO)\W*(?:$|[A-Z]))", quote)
     if field == "expert_consistent_with_loss":
-        says = _FITS.search(quote) and {0: True, 1: False}.get(denials)  # two denials in one sentence: a person must read it
-        return says if says is {"yes": True, "no": False}.get(value.strip().lower()) else None
+        # Two denials in one sentence, or two sentences that disagree: a person must read it.
+        says = {{0: True, 1: False}.get(len(_DENIAL.findall(t))) for t in sentences if _FITS.search(t)}
+        return next(iter(says)) if says == {{"yes": True, "no": False}.get(value.strip().lower())} else None
     if field == "expert_pre_existing_parts":
-        named = {forms.part_name(p) for p in re.split(r"[,;:&.]|\band\b|\bplus\b|\bwas\b|\bwere\b", quote.replace("_", " "))}
-        return sorted({p for v in value.split(",") if (p := forms.part_name(v.replace("_", " "))) in named and p}) or None if not denials else None
+        named: dict[bool, set] = {True: set(), False: set()}  # by whether the sentence denies something
+        for t in sentences:
+            named[bool(_DENIAL.search(t))] |= {forms.part_name(p) for p in re.split(
+                r"[,;:&.]|\band\b|\bplus\b|\bwas\b|\bwere\b", t.replace("_", " "), flags=re.I)}
+        return sorted({p for v in value.split(",") if (p := forms.part_name(v.replace("_", " "))) in named[False] - named[True] and p}) or None
     plain = lambda t: re.sub(r"[^a-z0-9]", "", t.lower())  # noqa: E731
     return value.strip() if plain(value) and plain(value) in plain(quote) else None
 
@@ -429,7 +434,7 @@ def extract_text_facts(s: Session, text: str, sha256: str, use_ai: bool = True) 
         raw, cache_hit = _ask_for_facts(s, text, _cache_key(sha256, model), model, SYSTEM_PROMPT, use_ai)
     except Exception as e:
         raise Unavailable(f"{type(e).__name__}: {e}") from e
-    if not use_ai:
+    if not use_ai and not cache_hit:  # an answer kept from the model is still the model's
         model = "mock-regex"
     verified = []
     for f in raw:
