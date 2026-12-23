@@ -391,7 +391,8 @@ Half of the documents were held out: they were scored without changing how value
 | Wrong, and marked for a person to check | 6 of 190 | 7 of 190 |
 | Wrong, and nobody told | 0 of 190 | 0 of 190 |
 
-The other 61 were left blank rather than guessed, all but 6 of them with a warning. **All results and limits:** [docs/documents.md](docs/documents.md).
+The other 61 were left blank rather than guessed. When these documents were first scored, 22 blanks had no warning. An alert added because of that
+brings it to 6, so the 6 is a fix made after the test, not a held-out result. **All results and limits:** [docs/documents.md](docs/documents.md).
 
 ```bash
 python scripts/timing_kit.py
