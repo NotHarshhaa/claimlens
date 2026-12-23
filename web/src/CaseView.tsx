@@ -6,6 +6,7 @@ import { Chat } from './Chat'
 import { Investigator } from './Investigator'
 import { Owner } from './Queue'
 import { SummaryTab } from './Summary'
+import { Upload } from './Upload'
 import { Contacts, MessageView, askEmail, isMailed } from './Mail'
 
 type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'policy' | 'decisions' | 'summary' | 'audit'
@@ -426,37 +427,15 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
   { st: CaseState; caseId: string; readOnly: boolean; run: RunFn; nameOf: (id: string) => string }) {
   const list = Object.values(st.evidence).reverse()
   const active = list.filter((e) => e.status === 'active')
-  const [sending, setSending] = useState(false)
   const hasDashcam = list.some((e) => e.kind === 'video_metadata')
   const hasRevised = list.some((e) => e.filename === 'estimate_v2.json')
-
-  async function upload(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const form = new FormData(e.currentTarget)
-    if (!form.get('supersedes')) form.delete('supersedes')
-    const el = e.currentTarget
-    setSending(true)  // the form is locked while a file is sent, so clearing it cannot undo a new choice
-    try {
-      const r = await run(() => api(`/cases/${caseId}/evidence`, { form }), 'Evidence received. Extraction and re-checks queued.')
-      if (r) el.reset()
-    } finally { setSending(false) }
-  }
 
   return (
     <div className="stack">
       {!readOnly && (
         <Panel title="Add evidence">
           <div className="add-ev">
-            <form className="form inline" onSubmit={upload}>
-              <label>Type<select name="kind" required disabled={sending} defaultValue=""><option value="" disabled>Choose a type</option>
-                {['photo', 'video_metadata', 'estimate', 'invoice', 'policy', 'witness_statement', 'expert_report',
-                  'police_report', 'fire_report', 'valuation', 'item_list', 'policy_wording', 'claim_form', 'photo_damage_tags'].map((k) => <option key={k} value={k}>{k.replace(/_/g, ' ')}</option>)}
-              </select></label>
-              <label>File<input name="file" type="file" required disabled={sending} /></label>
-              <label>Corrects<select name="supersedes" disabled={sending}><option value="">Nothing (new evidence)</option>
-                {active.map((e) => <option key={e.evidence_id} value={e.evidence_id}>{e.filename}</option>)}</select></label>
-              <button className="primary" type="submit" disabled={sending}>{sending ? 'Uploading…' : 'Upload'}</button>
-            </form>
+            <Upload key={caseId} caseId={caseId} active={active} run={run} />
             {isSample(st) && <div className="late">
               <span className="muted small">Late evidence</span>
               <button disabled={hasDashcam} onClick={() => run(() => api(`/cases/${caseId}/sample-evidence`, { body: { name: 'dashcam_meta.json' } }), 'Dashcam metadata arrived.')}>Dashcam footage arrives</button>
