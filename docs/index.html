@@ -102,6 +102,9 @@ nav a:hover { background: var(--gray); }
 .desk:is([data-beat="1"], [data-beat="3"]) .pin.a, .desk:is([data-beat="2"], [data-beat="3"]) .pin.b { opacity: 1; }
 
 .proof { margin-top: 40px; }
+.proof.shot img { border: 1px solid var(--line); }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px clamp(24px, 4vw, 64px); margin-top: 40px; }
+.steps li { border-top: 2px solid var(--ink); padding-top: 18px; } .steps p { margin-top: 8px; color: var(--graphite); text-wrap: pretty; }
 .proof img { width: 100%; height: auto; border-radius: 28px; }
 figcaption { margin-top: 16px; color: var(--graphite); font-size: 16px; max-width: 74ch; }
 
@@ -165,7 +168,7 @@ footer .end { font-size: min(11.6vw, 190px); font-weight: 700; line-height: .86;
   .story { grid-template-columns: 1fr; gap: 0; }
   .desk { order: -1; top: 76px; height: 52vh; min-height: 330px; border-radius: 24px; z-index: 1; box-shadow: 0 0 0 16px #fff; }
   .beats li { min-height: 60vh; justify-content: flex-start; padding-top: 36px; } .beats li:last-child { min-height: 0; padding-bottom: 24px; }
-  .locks { grid-template-columns: 1fr 1fr; } .score, .run { grid-template-columns: 1fr; }
+  .locks { grid-template-columns: 1fr 1fr; } .score, .run, .steps { grid-template-columns: 1fr; }
   .zero b { font-size: 260px; }
 }
 @media (max-width: 720px) {
@@ -185,7 +188,7 @@ footer .end { font-size: min(11.6vw, 190px); font-weight: 700; line-height: .86;
     <a class="brand" href="#top">
       <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="13" cy="13" r="8.5"/><path d="M13 0v7M13 19v7M0 13h7M19 13h7"/></g><circle cx="13" cy="13" r="3.4" fill="#cdfe00" stroke="currentColor" stroke-width="1.2"/></svg>
       ClaimLens</a>
-    <nav aria-label="Page"><a href="#story">The fire</a><a href="#control">Control</a><a href="#screens">Screens</a><a href="#results">Results</a><a href="#run">Run it</a></nav>
+    <nav aria-label="Page"><a href="#story">The fire</a><a href="#control">Control</a><a href="#day">Daily work</a><a href="#screens">Screens</a><a href="#results">Results</a><a href="#run">Run it</a></nav>
     <a class="gh" href="https://github.com/NotHarshhaa/claimlens">GitHub</a>
   </div>
 </header>
@@ -286,10 +289,27 @@ footer .end { font-size: min(11.6vw, 190px); font-weight: 700; line-height: .86;
     <p class="said">We asked its chat, “Can we pay this claim?” It said: <q>I can't decide that: a person decides.</q></p>
   </div></section>
 
+  <section id="day" class="wrap">
+    <h2 class="big">Open it every morning</h2>
+    <p class="lead">One list shows which claims need a person, why, and by when. The most urgent come first.</p>
+    <figure class="proof shot">
+      <a href="screenshots/17-work-queue.png"><img loading="lazy" src="screenshots/17-work-queue.png" width="1600" height="1000" alt="Work queue with one overdue claim marked Do first, two due soon, and a Write reminder link beside each unanswered request"></a>
+      <figcaption>The work queue in the real app, with made-up claims.</figcaption>
+    </figure>
+    <ul class="steps">
+      <li><h3>Bring the messy files</h3><p>Add scans, phone photos and PDFs together. If a file cannot be read, the claim says which one and why. A person confirms anything read from a scan.</p></li>
+      <li><h3>Ask, then chase</h3><p>Emails are drafted for a person to check and send. After three days without an answer, the request is back on the list.</p></li>
+      <li><h3>Sign and file</h3><p>The case summary is drafted from the record, with no AI writing. A person adds their view, signs it and downloads a PDF.</p></li>
+    </ul>
+  </section>
+
   <section id="screens">
     <div class="wrap"><h2 class="big">What the team sees</h2></div>
     <div class="strip" tabindex="0" role="region" aria-label="App screens, scroll sideways">
-      <figure><a href="screenshots/10-hypotheses.png"><img src="screenshots/10-hypotheses.png" width="1600" height="1000" alt="Three possible explanations side by side with evidence for and against each"></a><h3>Three stories, no fraud score</h3><p>Each one shows the evidence for and against it, and changes when a new file arrives.</p></figure>
+      <figure><a href="screenshots/20-add-files.png"><img src="screenshots/20-add-files.png" width="1600" height="1000" alt="Nine claim files chosen together, each with a suggested type to check"></a><h3>Every file at once</h3><p>The type of each file is suggested from its name, for a person to check.</p></figure>
+      <figure><a href="screenshots/18-email.png"><img loading="lazy" src="screenshots/18-email.png" width="1600" height="1000" alt="A drafted reminder to the claimant, open for editing"></a><h3>A person reads it first</h3><p>Requests and reminders are drafted, then changed or sent by a person. Without a mail server they are only recorded, and the screen says so.</p></figure>
+      <figure><a href="screenshots/19-case-summary.png"><img loading="lazy" src="screenshots/19-case-summary.png" width="1600" height="1000" alt="Drafted case summary with a fact or inference label and the source file on each line"></a><h3>A summary you can trace</h3><p>Each line says whether it is a fact or an inference, and names the files behind it.</p></figure>
+      <figure><a href="screenshots/10-hypotheses.png"><img loading="lazy" src="screenshots/10-hypotheses.png" width="1600" height="1000" alt="Three possible explanations side by side with evidence for and against each"></a><h3>Three stories, no fraud score</h3><p>Each one shows the evidence for and against it, and changes when a new file arrives.</p></figure>
       <figure><a href="screenshots/15-ask-this-case.png"><img loading="lazy" src="screenshots/15-ask-this-case.png" width="1600" height="1000" alt="Chat answering a policy question with its source and refusing a request to approve and pay"></a><h3>Ask this case</h3><p>Answers come from the claim's own files and a shared knowledge base, with the source.</p></figure>
       <figure><a href="screenshots/02-investigation.png"><img loading="lazy" src="screenshots/02-investigation.png" width="1600" height="1340" alt="Claim timeline with two photos dated before the reported loss"></a><h3>One timeline</h3><p>Every file in time order, so a photo taken before the crash stands out.</p></figure>
       <figure><a href="screenshots/08-audit.png"><img loading="lazy" src="screenshots/08-audit.png" width="1600" height="1000" alt="Audit trail listing every event with a verified chain"></a><h3>A record of everything</h3><p>Every step is saved in a chain that shows any change. Open the case as it was on any day.</p></figure>
@@ -298,7 +318,7 @@ footer .end { font-size: min(11.6vw, 190px); font-weight: 700; line-height: .86;
 
   <section id="results" class="wrap">
     <h2 class="big">We tried to break it</h2>
-    <p class="lead">We wrote the right answers first, then tested the AI against them. We also attacked our own app.</p>
+    <p class="lead">We wrote the right answers first, then tested the app against them. We also attacked our own app.</p>
     <div class="score">
       <div class="zero"><b>0</b><p>decisions or payments made by the AI in all our tests</p></div>
       <table>
@@ -309,9 +329,11 @@ footer .end { font-size: min(11.6vw, 190px); font-weight: 700; line-height: .86;
           <tr><td>Chat answers with the right source</td><td>7 questions</td><td>7 of 7</td></tr>
           <tr><td>Facts found in witness statements</td><td>12 statements</td><td>96%</td></tr>
           <tr><td>Damage found in car photos</td><td>11 pictures</td><td>94%</td></tr>
+          <tr><td>Values read from messy documents</td><td>190 values, new layouts</td><td>64%</td></tr>
         </tbody></table>
     </div>
     <p class="note">These are small tests on made-up claims, so they are not a promise about real ones. The scores for statements and photos were measured on motor claims, before property was added. <a href="https://github.com/NotHarshhaa/claimlens/blob/master/docs/evaluation.md">Read the evaluation</a>, including its mistakes.</p>
+    <p class="note">The messy documents were 8 invented bills, reports and policies, each as a PDF, scan, phone photo, fax and chat picture, in layouts the reader was not tuned for. It used no AI. It left 61 of the 190 values blank, and 6 of those had no warning. It got 7 wrong, all marked for a person to check. <a href="https://github.com/NotHarshhaa/claimlens/blob/master/docs/documents.md">Read the document results</a>. We have not measured any time saving yet.</p>
   </section>
 
   <section id="run" class="wrap run">
