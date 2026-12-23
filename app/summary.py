@@ -136,8 +136,10 @@ def sections(st: dict) -> list[dict]:
             line("USER_INPUT", f"{h['title']} was {r['status'].replace('_', ' ') if r['status'] != 'open' else 'left open'} by {_person(r['actor'])}: {r['reason']}")
     run = st["investigation"]
     if run.get("status") == "done":
+        late = any(e["seq"] > run["seq"] for e in st["evidence"].values())
         for f in run.get("findings") or []:
-            line("AI_INFERENCE", f"AI investigator: {f['statement']}")
+            line("AI_INFERENCE", f"AI investigator: {f['statement']}", [q.get("evidence_id") for q in f.get("evidence") or []],
+                 warn="files have arrived since: run the investigation again" if late else None)
 
     if clauses := st["agents"].get("policy_clauses"):
         section("Policy clauses to consider")

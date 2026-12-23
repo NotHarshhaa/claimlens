@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClaimLens timing test</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#111;background:#fff}
+h1{font-size:26px}h2{font-size:19px;margin-top:32px}fieldset{border:1px solid #bbb;border-radius:8px;margin:12px 0;padding:12px 16px}
+label{display:block;margin:8px 0}select,input[type=text],input[type=number],textarea{font:inherit;padding:6px;width:100%;box-sizing:border-box;border:1px solid #888;border-radius:5px}
+input[type=checkbox]{margin-right:8px}button{font:inherit;padding:9px 18px;border-radius:7px;border:1px solid #111;background:#fff;cursor:pointer}button.main{background:#111;color:#fff}
+#clock{font-size:46px;font-variant-numeric:tabular-nums;margin:8px 0}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:6px;text-align:left}.wrap{overflow-x:auto}
+</style></head><body>
+<h1>How long does a claim take?</h1>
+<p>Each person checks two claims: one by hand, one in ClaimLens. The claims have the same number of problems hidden in them.</p>
+<h2>Before you start</h2>
+<ol><li>Pick people who have <b>not</b> seen these claims. Whoever built the test cannot be timed. At least four people, better eight.</li>
+<li>Share the order out evenly: claim A by hand then B in ClaimLens; B by hand then A in ClaimLens; and both of those with ClaimLens first.</li>
+<li>Give everyone five minutes with the sample claim in ClaimLens first, off the clock.</li>
+<li><b>By hand:</b> the claim's folder, any PDF or picture viewer, a calculator. A photo's date is in its file properties.</li>
+<li><b>In ClaimLens:</b> start from an empty "New claim". Typing it in and adding every file counts towards the time.</li>
+<li>The job is the same both ways: write down everything that does not add up, then two sentences on what to do next.</li></ol>
+<fieldset><legend>One run</legend>
+<label>Who (initials)<input type="text" id="who" maxlength="20"></label>
+<label>Claim<select id="claim"><option>A</option><option>B</option></select></label>
+<label>How<select id="how"><option>By hand</option><option>ClaimLens</option></select></label>
+<div id="clock" role="timer">0:00</div><button class="main" id="go">Start</button>
+<label>What does not add up, and what to do next<textarea id="notes" rows="7"></textarea></label></fieldset>
+<fieldset id="mark" hidden><legend>Mark it</legend><p>Tick each problem that is in the notes above. Be strict: "something is wrong with the invoice" is not enough.</p><div id="answers"></div>
+<label>Things written down as wrong that are not in this list<input type="number" id="extra" min="0" value="0"></label><button class="main" id="save">Save this run</button></fieldset>
+<h2>Results</h2><p id="sum">No runs yet.</p><div class="wrap"><table id="runs"></table></div>
+<p><button id="csv">Download as CSV</button></p>
+<script>
+const ANSWERS = /*ANSWERS*/{}, $ = id => document.getElementById(id), KEY = 'claimlens-timing'
+let runs = JSON.parse(localStorage.getItem(KEY) || '[]'), began = 0, took = 0, tick
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+const middle = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }
+const lock = on => ['who', 'claim', 'how'].forEach(i => { $(i).disabled = on })
+function show() {
+  const t = $('runs'); t.replaceChildren()
+  const add = (cells, tag) => { const r = t.insertRow(); cells.forEach(c => { const e = document.createElement(tag); e.textContent = c; r.append(e) }) }
+  if (runs.length) add(['Who', 'Claim', 'How', 'Time', 'Problems found', 'Wrong extras'], 'th')
+  runs.forEach(r => add([r.who, r.claim, r.how, clock(r.seconds), `${r.found} of ${r.of}`, r.extra], 'td'))
+  const part = how => runs.filter(r => r.how === how), say = how => { const p = part(how); return p.length ? `${how}: middle time ${clock(middle(p.map(r => r.seconds)))}, ${p.reduce((n, r) => n + r.found, 0)} of ${p.reduce((n, r) => n + r.of, 0)} problems found, ${p.length} run${p.length > 1 ? 's' : ''}.` : `${how}: no runs yet.` }
+  const few = Math.min(part('By hand').length, part('ClaimLens').length) < 4 ? ' Too few runs to quote as a result.' : ''
+  if (runs.length) $('sum').textContent = `${say('By hand')} ${say('ClaimLens')}${few}`
+}
+$('go').onclick = () => {
+  if (!began) {
+    if (!$('who').value.trim()) return $('who').focus()
+    began = Date.now(); lock(true); $('mark').hidden = true; $('notes').value = ''; $('go').textContent = 'Stop'
+    tick = setInterval(() => { $('clock').textContent = clock((Date.now() - began) / 1000) }, 250)
+    return
+  }
+  clearInterval(tick); took = Math.round((Date.now() - began) / 1000); began = 0; $('clock').textContent = clock(took); $('go').disabled = true
+  $('notes').readOnly = true  // nothing is added after the clock stops, or once the answers are on screen
+  $('answers').replaceChildren(...ANSWERS[$('claim').value].map(a => { const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; l.append(c, a); return l }))
+  $('mark').hidden = false
+}
+$('save').onclick = () => {
+  const boxes = [...document.querySelectorAll('#answers input')]
+  runs.push({ who: $('who').value.trim(), claim: $('claim').value, how: $('how').value, seconds: took, found: boxes.filter(b => b.checked).length, of: boxes.length, extra: Number($('extra').value) || 0, notes: $('notes').value })
+  localStorage.setItem(KEY, JSON.stringify(runs)); $('mark').hidden = true; $('extra').value = 0; $('notes').value = ''; $('notes').readOnly = false
+  $('go').textContent = 'Start'; $('go').disabled = false; $('clock').textContent = '0:00'; lock(false); show()
+}
+$('csv').onclick = () => {
+  const safe = v => `"${String(v).replace(/^([=+@-])/, "'$1").replace(/"/g, '""')}"`, cols = ['who', 'claim', 'how', 'seconds', 'found', 'of', 'extra', 'notes']
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[cols, ...runs.map(r => cols.map(c => r[c]))].map(r => r.map(safe).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = 'claimlens-timing.csv'; a.click()
+}
+show()
+</script></body></html>

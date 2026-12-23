@@ -1,0 +1,3083 @@
+{
+ "scores": {
+  "practice": {
+   "original PDF": {
+    "values": 40,
+    "right": 16,
+    "missing": 18,
+    "wrong_told": 5,
+    "wrong_quiet": 1,
+    "bad_sums": 1,
+    "bad_sums_found": 1,
+    "good_sums": 3,
+    "false_alarms": 2
+   },
+   "office scan": {
+    "values": 40,
+    "right": 15,
+    "missing": 21,
+    "wrong_told": 4,
+    "wrong_quiet": 0,
+    "bad_sums": 1,
+    "bad_sums_found": 1,
+    "good_sums": 3,
+    "false_alarms": 1
+   },
+   "phone photo": {
+    "values": 40,
+    "right": 15,
+    "missing": 21,
+    "wrong_told": 4,
+    "wrong_quiet": 0,
+    "bad_sums": 1,
+    "bad_sums_found": 1,
+    "good_sums": 3,
+    "false_alarms": 1
+   },
+   "fax": {
+    "values": 40,
+    "right": 12,
+    "missing": 23,
+    "wrong_told": 5,
+    "wrong_quiet": 0,
+    "bad_sums": 1,
+    "bad_sums_found": 1,
+    "good_sums": 3,
+    "false_alarms": 1
+   },
+   "chat app picture": {
+    "values": 40,
+    "right": 15,
+    "missing": 21,
+    "wrong_told": 4,
+    "wrong_quiet": 0,
+    "bad_sums": 1,
+    "bad_sums_found": 1,
+    "good_sums": 3,
+    "false_alarms": 1
+   },
+   "all": {
+    "values": 200,
+    "right": 73,
+    "missing": 104,
+    "wrong_told": 22,
+    "wrong_quiet": 1,
+    "bad_sums": 5,
+    "bad_sums_found": 5,
+    "good_sums": 15,
+    "false_alarms": 6
+   }
+  },
+  "held_out": {
+   "original PDF": {
+    "values": 38,
+    "right": 17,
+    "missing": 20,
+    "wrong_told": 1,
+    "wrong_quiet": 0,
+    "bad_sums": 1,
+    "bad_sums_found": 1,
+    "good_sums": 3,
+    "false_alarms": 0
+   },
+   "office scan": {
+    "values": 38,
+    "right": 16,
+    "missing": 21,
+    "wrong_told": 1,
+    "wrong_quiet": 0,
+    "bad_sums": 1,
+    "bad_sums_found": 1,
+    "good_sums": 3,
+    "false_alarms": 0
+   },
+   "phone photo": {
+    "values": 38,
+    "right": 16,
+    "missing": 21,
+    "wrong_told": 1,
+    "wrong_quiet": 0,
+    "bad_sums": 1,
+    "bad_sums_found": 1,
+    "good_sums": 3,
+    "false_alarms": 0
+   },
+   "fax": {
+    "values": 38,
+    "right": 15,
+    "missing": 21,
+    "wrong_told": 2,
+    "wrong_quiet": 0,
+    "bad_sums": 1,
+    "bad_sums_found": 1,
+    "good_sums": 3,
+    "false_alarms": 1
+   },
+   "chat app picture": {
+    "values": 38,
+    "right": 16,
+    "missing": 21,
+    "wrong_told": 1,
+    "wrong_quiet": 0,
+    "bad_sums": 1,
+    "bad_sums_found": 1,
+    "good_sums": 3,
+    "false_alarms": 0
+   },
+   "all": {
+    "values": 190,
+    "right": 80,
+    "missing": 104,
+    "wrong_told": 6,
+    "wrong_quiet": 0,
+    "bad_sums": 5,
+    "bad_sums_found": 5,
+    "good_sums": 15,
+    "false_alarms": 1
+   }
+  }
+ },
+ "results": [
+  {
+   "set": "practice",
+   "document": "sole trader invoice",
+   "how": "original PDF",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the amount of every line"
+   ],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "practice",
+   "document": "sole trader invoice",
+   "how": "office scan",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the amount of every line"
+   ],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "practice",
+   "document": "sole trader invoice",
+   "how": "phone photo",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the amount of every line"
+   ],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "practice",
+   "document": "sole trader invoice",
+   "how": "fax",
+   "fields": {
+    "invoice_total": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "The invoice total \"\u00a31;300.20\" is not an amount the app understands, so it was not checked",
+    "Could not find the amount of every line"
+   ],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "practice",
+   "document": "sole trader invoice",
+   "how": "chat app picture",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the amount of every line"
+   ],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "practice",
+   "document": "body shop invoice in sections",
+   "how": "original PDF",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "quiet",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "1551.5"
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "wrong",
+     "quiet",
+     "Invoice Date"
+    ],
+    "invoice_parts": [
+     "wrong",
+     "told",
+     "['tailgate']"
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": true
+   }
+  },
+  {
+   "set": "practice",
+   "document": "body shop invoice in sections",
+   "how": "office scan",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "1693.6"
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "wrong",
+     "told",
+     "Invoice Date"
+    ],
+    "invoice_parts": [
+     "wrong",
+     "told",
+     "['rear_light_left', 'tailgate']"
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": true
+   }
+  },
+  {
+   "set": "practice",
+   "document": "body shop invoice in sections",
+   "how": "phone photo",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "1551.5"
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "wrong",
+     "told",
+     "Invoice Date"
+    ],
+    "invoice_parts": [
+     "wrong",
+     "told",
+     "['tailgate']"
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": true
+   }
+  },
+  {
+   "set": "practice",
+   "document": "body shop invoice in sections",
+   "how": "fax",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "1980.0"
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "wrong",
+     "told",
+     "Invoice Date"
+    ],
+    "invoice_parts": [
+     "wrong",
+     "told",
+     "['rear_light_left', 'tailgate']"
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": true
+   }
+  },
+  {
+   "set": "practice",
+   "document": "body shop invoice in sections",
+   "how": "chat app picture",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "1693.6"
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "wrong",
+     "told",
+     "Invoice Date"
+    ],
+    "invoice_parts": [
+     "wrong",
+     "told",
+     "['rear_light_left', 'tailgate']"
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": true
+   }
+  },
+  {
+   "set": "practice",
+   "document": "estimate from repair software",
+   "how": "original PDF",
+   "fields": {
+    "estimate_total": [
+     "right",
+     "quiet",
+     null
+    ],
+    "estimate_line_sum": [
+     "wrong",
+     "told",
+     "1415.64"
+    ],
+    "estimate_date": [
+     "right",
+     "quiet",
+     null
+    ],
+    "estimate_number": [
+     "right",
+     "quiet",
+     null
+    ],
+    "estimate_parts": [
+     "wrong",
+     "told",
+     "[]"
+    ],
+    "vehicle_registration": [
+     "right",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": true
+   }
+  },
+  {
+   "set": "practice",
+   "document": "estimate from repair software",
+   "how": "office scan",
+   "fields": {
+    "estimate_total": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_date": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_number": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "practice",
+   "document": "estimate from repair software",
+   "how": "phone photo",
+   "fields": {
+    "estimate_total": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_date": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_number": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "practice",
+   "document": "estimate from repair software",
+   "how": "fax",
+   "fields": {
+    "estimate_total": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_date": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_number": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "practice",
+   "document": "estimate from repair software",
+   "how": "chat app picture",
+   "fields": {
+    "estimate_total": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_date": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_number": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "practice",
+   "document": "till receipt that does not add up",
+   "how": "original PDF",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "quiet",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "499.98"
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": true,
+    "did": true
+   }
+  },
+  {
+   "set": "practice",
+   "document": "till receipt that does not add up",
+   "how": "office scan",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "499.98"
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": true,
+    "did": true
+   }
+  },
+  {
+   "set": "practice",
+   "document": "till receipt that does not add up",
+   "how": "phone photo",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "499.98"
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": true,
+    "did": true
+   }
+  },
+  {
+   "set": "practice",
+   "document": "till receipt that does not add up",
+   "how": "fax",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "299.99"
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_parts": [
+     "wrong",
+     "told",
+     "[]"
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": true,
+    "did": true
+   }
+  },
+  {
+   "set": "practice",
+   "document": "till receipt that does not add up",
+   "how": "chat app picture",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "499.98"
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": true,
+    "did": true
+   }
+  },
+  {
+   "set": "practice",
+   "document": "police letter",
+   "how": "original PDF",
+   "fields": {
+    "police_incident_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_report_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicles_mentioned": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "police letter",
+   "how": "office scan",
+   "fields": {
+    "police_incident_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_report_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicles_mentioned": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "police letter",
+   "how": "phone photo",
+   "fields": {
+    "police_incident_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_report_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicles_mentioned": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "police letter",
+   "how": "fax",
+   "fields": {
+    "police_incident_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_report_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicles_mentioned": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "police letter",
+   "how": "chat app picture",
+   "fields": {
+    "police_incident_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_report_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicles_mentioned": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "police form with boxes",
+   "how": "original PDF",
+   "fields": {
+    "police_incident_date": [
+     "right",
+     "quiet",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "police_report_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "police form with boxes",
+   "how": "office scan",
+   "fields": {
+    "police_incident_date": [
+     "right",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "police_report_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "police form with boxes",
+   "how": "phone photo",
+   "fields": {
+    "police_incident_date": [
+     "right",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "police_report_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "police form with boxes",
+   "how": "fax",
+   "fields": {
+    "police_incident_date": [
+     "right",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "police_report_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "police form with boxes",
+   "how": "chat app picture",
+   "fields": {
+    "police_incident_date": [
+     "right",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "police_report_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "policy schedule",
+   "how": "original PDF",
+   "fields": {
+    "policy_policy_number": [
+     "right",
+     "told",
+     null
+    ],
+    "policy_start": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_end": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_vehicle_registration": [
+     "right",
+     "told",
+     null
+    ],
+    "policy_excess": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the start date or the end date"
+   ],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "policy schedule",
+   "how": "office scan",
+   "fields": {
+    "policy_policy_number": [
+     "right",
+     "told",
+     null
+    ],
+    "policy_start": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_end": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_vehicle_registration": [
+     "right",
+     "told",
+     null
+    ],
+    "policy_excess": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the start date or the end date"
+   ],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "policy schedule",
+   "how": "phone photo",
+   "fields": {
+    "policy_policy_number": [
+     "right",
+     "told",
+     null
+    ],
+    "policy_start": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_end": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_vehicle_registration": [
+     "right",
+     "told",
+     null
+    ],
+    "policy_excess": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the start date or the end date"
+   ],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "policy schedule",
+   "how": "fax",
+   "fields": {
+    "policy_policy_number": [
+     "right",
+     "told",
+     null
+    ],
+    "policy_start": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_end": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_vehicle_registration": [
+     "right",
+     "told",
+     null
+    ],
+    "policy_excess": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the start date or the end date"
+   ],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "policy schedule",
+   "how": "chat app picture",
+   "fields": {
+    "policy_policy_number": [
+     "right",
+     "told",
+     null
+    ],
+    "policy_start": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_end": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_vehicle_registration": [
+     "right",
+     "told",
+     null
+    ],
+    "policy_excess": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the start date or the end date"
+   ],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "engineer report",
+   "how": "original PDF",
+   "fields": {
+    "expert_inspection_date": [
+     "right",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "quiet",
+     null
+    ],
+    "expert_pre_existing_parts": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "expert_consistent_with_loss": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "engineer report",
+   "how": "office scan",
+   "fields": {
+    "expert_inspection_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "expert_pre_existing_parts": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "expert_consistent_with_loss": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "engineer report",
+   "how": "phone photo",
+   "fields": {
+    "expert_inspection_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "expert_pre_existing_parts": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "expert_consistent_with_loss": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "engineer report",
+   "how": "fax",
+   "fields": {
+    "expert_inspection_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "expert_pre_existing_parts": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "expert_consistent_with_loss": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "practice",
+   "document": "engineer report",
+   "how": "chat app picture",
+   "fields": {
+    "expert_inspection_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "expert_pre_existing_parts": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "expert_consistent_with_loss": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "invoice with a discount and part payment",
+   "how": "original PDF",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "quiet",
+     null
+    ],
+    "invoice_line_sum": [
+     "right",
+     "quiet",
+     null
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "invoice with a discount and part payment",
+   "how": "office scan",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "invoice with a discount and part payment",
+   "how": "phone photo",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "invoice with a discount and part payment",
+   "how": "fax",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "1445.0"
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": true
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "invoice with a discount and part payment",
+   "how": "chat app picture",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "small estimate in whole pounds",
+   "how": "original PDF",
+   "fields": {
+    "estimate_total": [
+     "right",
+     "quiet",
+     null
+    ],
+    "estimate_line_sum": [
+     "right",
+     "quiet",
+     null
+    ],
+    "estimate_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "estimate_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "estimate_parts": [
+     "right",
+     "quiet",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "small estimate in whole pounds",
+   "how": "office scan",
+   "fields": {
+    "estimate_total": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "estimate_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "estimate_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "small estimate in whole pounds",
+   "how": "phone photo",
+   "fields": {
+    "estimate_total": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "estimate_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "estimate_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "small estimate in whole pounds",
+   "how": "fax",
+   "fields": {
+    "estimate_total": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "estimate_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "estimate_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "small estimate in whole pounds",
+   "how": "chat app picture",
+   "fields": {
+    "estimate_total": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "estimate_date": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "estimate_number": [
+     "missing",
+     "quiet",
+     null
+    ],
+    "estimate_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "two page invoice carried forward",
+   "how": "original PDF",
+   "fields": {
+    "invoice_total": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "3840.0"
+    ],
+    "invoice_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the total"
+   ],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "two page invoice carried forward",
+   "how": "office scan",
+   "fields": {
+    "invoice_total": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "3840.0"
+    ],
+    "invoice_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the total"
+   ],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "two page invoice carried forward",
+   "how": "phone photo",
+   "fields": {
+    "invoice_total": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "3840.0"
+    ],
+    "invoice_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the total"
+   ],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "two page invoice carried forward",
+   "how": "fax",
+   "fields": {
+    "invoice_total": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "3840.0"
+    ],
+    "invoice_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the total"
+   ],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "two page invoice carried forward",
+   "how": "chat app picture",
+   "fields": {
+    "invoice_total": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "wrong",
+     "told",
+     "3840.0"
+    ],
+    "invoice_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the total"
+   ],
+   "unreadable": false,
+   "sum": {
+    "should": false,
+    "did": false
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "invoice with a wrong sum",
+   "how": "original PDF",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "quiet",
+     null
+    ],
+    "invoice_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "right",
+     "quiet",
+     null
+    ],
+    "invoice_number": [
+     "right",
+     "quiet",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": true,
+    "did": true
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "invoice with a wrong sum",
+   "how": "office scan",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": true,
+    "did": true
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "invoice with a wrong sum",
+   "how": "phone photo",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": true,
+    "did": true
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "invoice with a wrong sum",
+   "how": "fax",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": true,
+    "did": true
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "invoice with a wrong sum",
+   "how": "chat app picture",
+   "fields": {
+    "invoice_total": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_line_sum": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_date": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_number": [
+     "right",
+     "told",
+     null
+    ],
+    "invoice_parts": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": {
+    "should": true,
+    "did": true
+   }
+  },
+  {
+   "set": "held_out",
+   "document": "police web printout",
+   "how": "original PDF",
+   "fields": {
+    "police_incident_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_report_number": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the incident date"
+   ],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "police web printout",
+   "how": "office scan",
+   "fields": {
+    "police_incident_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_report_number": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the incident date"
+   ],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "police web printout",
+   "how": "phone photo",
+   "fields": {
+    "police_incident_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_report_number": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the incident date"
+   ],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "police web printout",
+   "how": "fax",
+   "fields": {
+    "police_incident_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_report_number": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the incident date"
+   ],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "police web printout",
+   "how": "chat app picture",
+   "fields": {
+    "police_incident_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_incident_time": [
+     "missing",
+     "told",
+     null
+    ],
+    "police_report_number": [
+     "right",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "Could not find the incident date"
+   ],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "certificate of motor insurance",
+   "how": "original PDF",
+   "fields": {
+    "policy_policy_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_start": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_end": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "certificate of motor insurance",
+   "how": "office scan",
+   "fields": {
+    "policy_policy_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_start": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_end": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "certificate of motor insurance",
+   "how": "phone photo",
+   "fields": {
+    "policy_policy_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_start": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_end": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "certificate of motor insurance",
+   "how": "fax",
+   "fields": {
+    "policy_policy_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_start": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_end": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "certificate of motor insurance",
+   "how": "chat app picture",
+   "fields": {
+    "policy_policy_number": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_start": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_end": [
+     "missing",
+     "told",
+     null
+    ],
+    "policy_vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "assessor letter",
+   "how": "original PDF",
+   "fields": {
+    "expert_inspection_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ],
+    "expert_pre_existing_parts": [
+     "missing",
+     "told",
+     null
+    ],
+    "expert_consistent_with_loss": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "assessor letter",
+   "how": "office scan",
+   "fields": {
+    "expert_inspection_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ],
+    "expert_pre_existing_parts": [
+     "missing",
+     "told",
+     null
+    ],
+    "expert_consistent_with_loss": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "assessor letter",
+   "how": "phone photo",
+   "fields": {
+    "expert_inspection_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ],
+    "expert_pre_existing_parts": [
+     "missing",
+     "told",
+     null
+    ],
+    "expert_consistent_with_loss": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "assessor letter",
+   "how": "fax",
+   "fields": {
+    "expert_inspection_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ],
+    "expert_pre_existing_parts": [
+     "missing",
+     "told",
+     null
+    ],
+    "expert_consistent_with_loss": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "assessor letter",
+   "how": "chat app picture",
+   "fields": {
+    "expert_inspection_date": [
+     "missing",
+     "told",
+     null
+    ],
+    "vehicle_registration": [
+     "missing",
+     "told",
+     null
+    ],
+    "expert_pre_existing_parts": [
+     "missing",
+     "told",
+     null
+    ],
+    "expert_consistent_with_loss": [
+     "missing",
+     "told",
+     null
+    ]
+   },
+   "problems": [
+    "None of the expected details could be found in it"
+   ],
+   "unreadable": true,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "fire service report",
+   "how": "original PDF",
+   "fields": {
+    "fire_incident_date": [
+     "right",
+     "quiet",
+     null
+    ],
+    "fire_report_number": [
+     "right",
+     "quiet",
+     null
+    ],
+    "fire_cause": [
+     "right",
+     "quiet",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "fire service report",
+   "how": "office scan",
+   "fields": {
+    "fire_incident_date": [
+     "right",
+     "told",
+     null
+    ],
+    "fire_report_number": [
+     "right",
+     "told",
+     null
+    ],
+    "fire_cause": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "fire service report",
+   "how": "phone photo",
+   "fields": {
+    "fire_incident_date": [
+     "right",
+     "told",
+     null
+    ],
+    "fire_report_number": [
+     "right",
+     "told",
+     null
+    ],
+    "fire_cause": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "fire service report",
+   "how": "fax",
+   "fields": {
+    "fire_incident_date": [
+     "right",
+     "told",
+     null
+    ],
+    "fire_report_number": [
+     "right",
+     "told",
+     null
+    ],
+    "fire_cause": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  },
+  {
+   "set": "held_out",
+   "document": "fire service report",
+   "how": "chat app picture",
+   "fields": {
+    "fire_incident_date": [
+     "right",
+     "told",
+     null
+    ],
+    "fire_report_number": [
+     "right",
+     "told",
+     null
+    ],
+    "fire_cause": [
+     "right",
+     "told",
+     null
+    ]
+   },
+   "problems": [],
+   "unreadable": false,
+   "sum": null
+  }
+ ]
+}

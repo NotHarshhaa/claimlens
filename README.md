@@ -357,6 +357,20 @@ python scripts/evaluate.py
 This scores the live AI against answers written in advance: reading statements and photos, finding the right passage, the chatbot, and full
 investigations, including a clean claim and a document that gives the AI orders. **Results, every mistake and the limits:** [docs/evaluation.md](docs/evaluation.md).
 
+```bash
+python scripts/measure_documents.py
+```
+
+This scores the document reader, without AI, on invoices, reports and policies in many layouts, sent as PDFs, scans, phone photos, faxes and chat pictures.
+Half of the documents were never used to improve it. **Results and limits:** [docs/documents.md](docs/documents.md).
+
+```bash
+python scripts/timing_kit.py
+```
+
+This writes two test claims and a stopwatch page to `data/timing-kit`, to time people checking a claim by hand and in ClaimLens. **No time saving has been
+measured yet.** `--check` runs both claims through the app and lists the planted problems it finds.
+
 ## Security
 
 ```bash
