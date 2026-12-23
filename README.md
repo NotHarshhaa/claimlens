@@ -12,6 +12,7 @@ A small, fast, low-cost build of the multimodal claims investigation workspace.
 It turns claim forms, photos, video metadata, estimates, policies and witness statements into one case.
 It flags contradictions and gaps, ranks the next useful step, and runs approved actions exactly once.
 It keeps a hash-chained audit trail that you can replay to any point in time.
+A daily work queue, email requests and a drafted case summary carry the claim through to a signed file.
 
 **Coverage, liability, settlement and fraud decisions are human-owned.** Automation can't record them.
 The payment gateway refuses any payment that a recorded human settlement decision doesn't cover.
@@ -26,6 +27,23 @@ The payment gateway refuses any payment that a recorded human settlement decisio
 Both use the same agents, photo reading, search and human approval. Repair estimates, item lists and property valuations are checked too.
 Eight ready-made problem claims (four of each) are on the **Cases** page. All of them are synthetic.
 
+## A working day
+
+From the morning list to a signed summary. All claims shown are made up.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/17-work-queue.png" alt="Work queue with one overdue claim marked Do first, two due soon, and a Write reminder link beside each unanswered request"><br><b>1. Start with the queue.</b> What needs a person, why, and by when. Requests nobody answered for 3 days come back to be chased.</td>
+<td width="50%"><img src="docs/screenshots/20-add-files.png" alt="Nine claim files chosen together, each with a suggested type to check and a Remove button"><br><b>2. Add every file at once.</b> PDFs, scans and phone photos. Types are suggested from the names for a person to check.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/18-email.png" alt="A drafted reminder to the claimant, open for editing, with a note that email is not set up so nothing will be sent"><br><b>3. Ask for what is missing.</b> The email is drafted, and a person can change it before it goes. It is sent for real once a mail server is set up (<a href="#real-email">how</a>).</td>
+<td><img src="docs/screenshots/19-case-summary.png" alt="Drafted case summary: each line has a tick box, a fact or inference label and the file it came from"><br><b>4. Sign the summary.</b> Drafted from the record with no AI writing. Every line is marked as fact or inference, with its files. A person adds their view and signs.</td>
+</tr>
+</table>
+
+A file that cannot be read is never skipped quietly: the claim says which file and why.
+
 ## See it
 
 ![Case investigation: a timeline with two photos dated before the reported loss, and the list of open contradictions](docs/screenshots/02-investigation.png)
@@ -35,7 +53,7 @@ Eight ready-made problem claims (four of each) are on the **Cases** page. All of
 **AI investigator.** An AI agent gets a goal and read-only tools, looks at the photos, and picks its own steps. A second agent challenges its
 findings, and code checks every quote. It has no tool to approve, decide or pay.
 
-All screens below come from the synthetic sample case, in the order of the [3-minute demo](docs/demo-script.md).
+The screens below come from the synthetic sample case, in the order of the [3-minute demo](docs/demo-script.md).
 
 <table>
 <tr>
@@ -56,7 +74,7 @@ All screens below come from the synthetic sample case, in the order of the [3-mi
 </tr>
 <tr>
 <td><img src="docs/screenshots/09-replay.png" alt="The case replayed read-only as it was before the revised estimate, with 5 contradictions"><br><b>Replay.</b> The case exactly as the system knew it at any past event.</td>
-<td><img src="docs/screenshots/11-streamlit-hypotheses.png" alt="Streamlit dashboard: three hypotheses with support labels after the expert report arrives"><br><b>Streamlit dashboard.</b> A case banner, an event map and five tabs on the same API. After the expert report, pre-existing damage has strong support.</td>
+<td><img src="docs/screenshots/11-streamlit-hypotheses.png" alt="Streamlit dashboard: three hypotheses with support labels after the expert report arrives"><br><b>Streamlit dashboard.</b> A case banner, an event map and six tabs on the same API. After the expert report, pre-existing damage has strong support.</td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/01-sign-in.png" alt="Sign-in screen with four demo users: claims handler, senior adjuster, SIU investigator and auditor"><br><b>Demo users.</b> Four roles with different powers. Synthetic data only.</td>
@@ -247,7 +265,7 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
   the exact error if a file cannot be indexed. The same data is at `GET /cases/{id}/index`, `GET /cases/{id}/index/{evidence_id}` and `POST /cases/{id}/reindex`.
 
 The Streamlit dashboard has the eight screens: claims dashboard, evidence workspace, event timeline, contradictions and gaps,
-hypotheses, next best action, policy and search, and approvals and audit.
+hypotheses, next best action, policy and search, and approvals and audit. It also has the case summary.
 
 ```bash
 streamlit run streamlit_app.py
@@ -265,7 +283,10 @@ It talks to the API at `API_URL` (default http://127.0.0.1:8000). `docker compos
 | 4–5 Sources connected, contradictions surfaced | `GET /cases/{id}/issues`, `GET /cases/{id}` (includes "what we don't know") |
 | 6 Gaps prioritised | `GET /cases/{id}/next-actions` (ranked, with reasons) |
 | 7 Evidence requested | `POST /cases/{id}/actions` → policy → `POST /actions/{id}/approve` → worker |
+| Values to check | `POST /cases/{id}/evidence/{eid}/confirm`, `POST /cases/{id}/evidence/{eid}/retry` |
+| Emails | `POST /cases/{id}/draft`, `GET /actions/{id}/draft`, `POST /cases/{id}/contacts` |
 | Human decision | `POST /cases/{id}/decisions` |
+| Case summary | `GET /cases/{id}/summary`, `POST /cases/{id}/summary` (sign), `GET /cases/{id}/summary.pdf` |
 | Audit and replay | `GET /cases/{id}?as_of=…`, `GET /cases/{id}/audit`, `GET /cases/{id}/audit/verify` |
 | Retrieval and agents | `POST /cases/{id}/search`, `GET /cases/{id}/policy-clauses`, `GET /cases/{id}/agent-run`, `GET /cases/{id}/similar-claims` |
 | AI investigator | `POST /cases/{id}/investigation` (optional `goal`), `GET /cases/{id}/investigation` |
@@ -277,7 +298,7 @@ It talks to the API at `API_URL` (default http://127.0.0.1:8000). `docker compos
 
 Documents (`estimate`, `invoice`, `item_list`, `policy`, `policy_wording`, `police_report`, `fire_report`, `expert_report`, `valuation`,
 `claim_form`, `witness_statement`) can be a PDF in any layout, a scan, or a photo of the paper (JPG, PNG, HEIC). Statements can also be plain text,
-and structured documents JSON. Also `photo` (JPG, PNG, HEIC), `video` (mp4), and `video_metadata` and `photo_damage_tags` (JSON).
+and structured documents JSON. The API takes one file per call; the web page sends several in turn and keeps any that fail on the list with the reason. Also `photo` (JPG, PNG, HEIC), `video` (mp4), and `video_metadata` and `photo_damage_tags` (JSON).
 
 ## Design in one screen
 
@@ -334,7 +355,7 @@ To use Claude, set `AI_MODE=claude` and `ANTHROPIC_API_KEY` (or sign in with `an
 
 - Free-text extraction uses **Claude Haiku 5.5** (`EXTRACT_MODEL=claude-haiku-5-5`), the cheapest and fastest model, at low effort with structured output.
 - The system prompt is prompt-cached, and every result is cached in `ai_cache` by (file hash, prompt version, model), so repeat runs make no calls.
-- `REASONING_MODEL=claude-opus-5-5` is reserved for on-demand summaries (not built yet).
+- `REASONING_MODEL` is not used yet. Case summaries are built from the record, without a model.
 - Every returned fact must quote the document word for word, or it's dropped. Values are mapped onto a fixed
   vocabulary (for example, weather is one of dry, rain, snow, fog, ice), so wording can't create false contradictions.
 - A refusal returns no facts rather than an error.
@@ -362,7 +383,15 @@ python scripts/measure_documents.py
 ```
 
 This scores the document reader, without AI, on invoices, reports and policies in many layouts, sent as PDFs, scans, phone photos, faxes and chat pictures.
-Half of the documents were held out: they were scored without changing how values are read because of them. **Results and limits:** [docs/documents.md](docs/documents.md).
+Half of the documents were held out: they were scored without changing how values are read because of them. On those:
+
+| Held-out documents (8 invented documents, 5 versions of each) | Before | Now |
+|---|---|---|
+| Values read correctly | 42% (80 of 190) | 64% (122 of 190) |
+| Wrong, and marked for a person to check | 6 of 190 | 7 of 190 |
+| Wrong, and nobody told | 0 of 190 | 0 of 190 |
+
+The other 61 were left blank rather than guessed, all but 6 of them with a warning. **All results and limits:** [docs/documents.md](docs/documents.md).
 
 ```bash
 python scripts/timing_kit.py
