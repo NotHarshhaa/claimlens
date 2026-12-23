@@ -17,129 +17,167 @@
 @font-face { font-family: 'Geist Mono'; src: url(site/geist-mono.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
 :root {
   --ink: #0a1217; --paper: #fff; --gray: #f1f1f1; --line: #e6e7e8; --graphite: #54595d; --lime: #cdfe00;
-  --blueprint: #dceaf8; --material: #f4e3cd; --site: #ddefe2;
+  --blueprint: #dceaf8; --material: #f4e3cd;
   --sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
-  --gap: clamp(72px, 9vw, 128px);
+  --gap: clamp(88px, 11vw, 168px); --edge: 12px; --ease: cubic-bezier(.2, .8, .2, 1);
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 84px; -webkit-text-size-adjust: 100%; }
+html { scroll-behavior: smooth; scroll-padding-top: 88px; -webkit-text-size-adjust: 100%; }
 body { margin: 0; font: 400 17px/1.55 var(--sans); color: var(--ink); background: var(--paper); }
 img, svg { display: block; max-width: 100%; }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 a { color: inherit; text-underline-offset: 3px; }
-.wrap { max-width: 1328px; margin: 0 auto; padding-inline: clamp(16px, 2.4vw, 28px); }
-.display { font-size: clamp(38px, 5vw, 70px); font-weight: 650; line-height: .98; letter-spacing: -.034em; text-transform: uppercase; text-wrap: balance; }
-h2 { font-size: clamp(30px, 3.6vw, 48px); font-weight: 620; line-height: 1.06; letter-spacing: -.03em; text-wrap: balance; }
+button { font: inherit; color: inherit; cursor: pointer; }
+code { font-family: var(--mono); font-size: 13px; }
+.wrap { max-width: 1376px; margin-inline: auto; padding-inline: clamp(16px, 3.4vw, 48px); }
+h1, .big { font-weight: 680; line-height: .94; letter-spacing: -.038em; text-transform: uppercase; text-wrap: balance; }
+h1 { font-size: clamp(42px, 5.5vw, 84px); }
+.big { font-size: clamp(38px, 6.4vw, 96px); }
 h3 { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.015em; }
-.lead { margin-top: 18px; max-width: 62ch; color: var(--graphite); font-size: 18px; text-wrap: pretty; }
+.lead { margin-top: 22px; max-width: 56ch; color: var(--graphite); font-size: clamp(17px, 1.35vw, 20px); text-wrap: pretty; }
 section { margin-top: var(--gap); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 5px var(--lime); }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 24px; border-radius: 999px; border: 1px solid transparent; font-weight: 550; font-size: 16px; text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s, border-color .15s; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border-radius: 999px; border: 1px solid transparent; font-weight: 550; font-size: 16px; text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s; }
 .btn.lime { background: var(--lime); color: var(--ink); } .btn.lime:hover { background: #fff; }
-.btn.line { border-color: rgba(255,255,255,.35); color: #fff; } .btn.line:hover { background: #fff; color: var(--ink); }
+.btn.line { border-color: rgba(255,255,255,.38); background: var(--ink); color: #fff; } .btn.line:hover { background: #fff; color: var(--ink); }
+.acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 
-header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid var(--line); }
-header .wrap { display: flex; align-items: center; gap: 8px; height: 64px; }
+header { position: sticky; top: 0; z-index: 9; background: #fff; }
+header .wrap { display: flex; align-items: center; gap: 8px; height: 68px; max-width: none; padding-inline: clamp(16px, 2vw, 28px); }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; letter-spacing: -.02em; text-decoration: none; margin-right: auto; }
 nav { display: flex; gap: 2px; }
 nav a, .gh { font-size: 15px; text-decoration: none; padding: 8px 14px; border-radius: 999px; }
 nav a:hover { background: var(--gray); }
 .gh { background: var(--ink); color: #fff; } .gh:hover { background: var(--lime); color: var(--ink); }
 
-/* hero: the app's own split, dark statement beside a lime-framed drawing */
-.hero { margin-top: 20px; display: grid; grid-template-columns: 1fr 1.16fr; gap: 12px; }
-.say { background: var(--ink); color: #fff; border-radius: 36px; padding: clamp(28px, 3.4vw, 48px); display: flex; flex-direction: column; justify-content: space-between; gap: 48px; }
+/* ---------- hero: one night scene, one lens ---------- */
+.hero { margin: 0 var(--edge); border-radius: 36px; overflow: hidden; background: var(--ink); color: #fff; }
+.stage { position: relative; display: flex; justify-content: flex-end; padding-top: clamp(20px, 3vw, 48px); overflow: hidden; }
+.say { position: absolute; z-index: 2; left: clamp(24px, 3.4vw, 56px); top: clamp(32px, 4.4vw, 72px); width: 56%; pointer-events: none; }
 .say em { font-style: normal; color: var(--lime); }
-.say p { margin-top: 22px; color: rgba(255,255,255,.78); font-size: 18px; max-width: 46ch; text-wrap: pretty; }
-.acts { display: flex; flex-wrap: wrap; gap: 10px; }
-.show { background: var(--lime); border-radius: 24px; padding-inline: clamp(10px, 1.8vw, 24px); display: flex; min-width: 0; }
-.show-in { background: #fff; flex: 1; min-width: 0; padding: 16px 0 20px; display: flex; flex-direction: column; }
-.show-in > svg { width: 100%; height: auto; }
-.picks { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 20px 0; }
-.picks button { font: 500 14px/20px var(--sans); color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
-.picks button:hover { border-color: var(--ink); }
-.picks button[aria-selected=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
-.found { margin: 14px 20px 0; padding: 18px 20px; border-radius: 12px; background: var(--gray); min-height: 156px; }
-.found b { display: block; font-size: 19px; font-weight: 600; line-height: 1.32; letter-spacing: -.015em; text-wrap: pretty; }
-.found .src { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-code { font-family: var(--mono); font-size: 13px; }
-.found code { background: #fff; border-radius: 5px; padding: 2px 8px; }
-.found p { margin-top: 10px; font-size: 15px; color: var(--graphite); }
-.mark { cursor: pointer; } .mark circle { fill: #fff; fill-opacity: .3; transition: fill .2s, fill-opacity .2s; }
-.mark:hover circle { fill: var(--lime); fill-opacity: .4; } .mark.on circle { fill: var(--lime); fill-opacity: .72; }
-.mark.on { animation: focus .35s ease-out; transform-box: fill-box; transform-origin: center; }
-@keyframes focus { from { transform: scale(1.35); } }
+.say p { margin-top: 24px; max-width: 20.5em; font-size: clamp(16px, 1.25vw, 19px); color: rgba(255,255,255,.8); text-wrap: pretty; }
+.say a { pointer-events: auto; }
+.scene { width: 63%; height: auto; overflow: visible; touch-action: pan-y; font-family: var(--sans); font-weight: 600; }
+.stage { cursor: none; } .say a { cursor: pointer; }
+.art { stroke: var(--s); fill: var(--f); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.reported { --s: rgba(255,255,255,.82); --f: #0a1217; --water: #1d3a55; --car: #24476b; }
+.truth { --s: rgba(10,18,23,.15); --f: #cdfe00; --water: #b7e300; --car: #b7e300; }
+.lens-ring { fill: none; stroke: #fff; stroke-width: 7; }
+.clue { fill: #0a1217; font-size: 32px; font-weight: 700; letter-spacing: -.8px; text-anchor: middle; }
+.clue text { transition: opacity .18s; } .js .clue text:not(.on) { opacity: 0; }
+.tag { fill: rgba(255,255,255,.86); font-size: 26px; }
+.spot { fill: none; stroke: #cdfe00; stroke-width: 5; }
 
-.shot { margin-top: 36px; }
-.shot img { width: 100%; height: auto; border-radius: 24px; }
-figcaption { margin-top: 14px; color: var(--graphite); font-size: 15px; max-width: 78ch; }
+.finding { background: var(--lime); color: var(--ink); display: grid; grid-template-columns: auto 1fr; gap: 20px clamp(28px, 4vw, 72px); align-items: center; padding: 24px clamp(24px, 3.4vw, 56px); min-height: 148px; }
+.picks { display: grid; grid-template-columns: repeat(3, auto); gap: 6px; }
+.picks button { background: transparent; border: 1.5px solid var(--ink); border-radius: 999px; padding: 7px 16px; font-size: 15px; font-weight: 550; line-height: 20px; white-space: nowrap; }
+.picks button:hover, .picks button[aria-selected=true] { background: var(--ink); color: #fff; }
+.found b { display: block; font-size: clamp(20px, 2vw, 29px); font-weight: 640; line-height: 1.18; letter-spacing: -.025em; text-wrap: balance; }
+.found p { margin-top: 8px; font-size: 16px; } .found code { background: rgba(10,18,23,.1); border-radius: 5px; padding: 2px 7px; margin-right: 5px; }
 
-.steps { margin-top: 44px; display: grid; grid-template-columns: repeat(5, 1fr); }
-.steps li { position: relative; padding: 40px 24px 0 0; }
-.steps li::before { content: ''; position: absolute; top: 9px; left: 0; right: 0; height: 2px; background: var(--ink); }
-.steps li:last-child::before { width: 10px; right: auto; }
-.steps li::after { content: ''; position: absolute; top: 0; left: 0; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 5px solid var(--ink); }
-.steps li:last-child::after { background: var(--lime); }
-.steps p { margin-top: 6px; font-size: 16px; color: var(--graphite); }
+/* ---------- the fire, told by its own papers ---------- */
+.story { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 88px); margin-top: 20px; }
+.beats li { min-height: 78vh; display: flex; flex-direction: column; justify-content: center; }
+.beats h3 { font-size: clamp(30px, 3.5vw, 52px); font-weight: 650; line-height: 1.02; letter-spacing: -.035em; text-wrap: balance; }
+.beats p { margin-top: 16px; font-size: 19px; color: var(--graphite); max-width: 34ch; text-wrap: pretty; }
+.beats strong { color: var(--ink); font-weight: 650; }
+.desk { position: sticky; top: 84px; height: calc(100vh - 100px); min-height: 480px; border-radius: 36px; background: var(--blueprint); display: grid; place-items: center; padding: 12px; }
+.desk svg { width: 100%; height: 100%; font-family: var(--sans); }
+.doc { transition: opacity .5s, transform .8s var(--ease); transform-box: fill-box; transform-origin: center; }
+.doc .sheet { fill: #fff; filter: drop-shadow(0 10px 18px rgba(20,50,80,.16)); }
+.doc text { fill: #0a1217; font-size: 22px; } .doc .fn { font: 500 17px var(--mono); fill: #54595d; } .doc .amt { text-anchor: end; font-variant-numeric: tabular-nums; }
+.doc .key { font-weight: 680; } .doc .num { font-size: 42px; font-weight: 680; letter-spacing: -1.6px; }
+.hl { fill: var(--lime); transform: scaleX(0); transform-box: fill-box; transform-origin: left; transition: transform .6s var(--ease) .15s; }
+.thread { fill: none; stroke: #0a1217; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1s var(--ease) .2s; }
+.pin { fill: #0a1217; opacity: 0; transition: opacity .3s .2s; }
+.d-photo { transform: rotate(-5deg); } .d-report { transform: rotate(3deg); } .d-est { transform: rotate(-2deg); } .d-val { transform: rotate(4deg); } .d-pol { transform: rotate(-3deg); } .d-wit { transform: rotate(3deg); }
+.js .desk[data-beat="1"] :is(.d-photo, .d-val, .d-pol, .d-wit), .js .desk[data-beat="2"] :is(.d-photo, .d-report, .d-est, .d-wit) { opacity: .22; }
+.desk[data-beat="1"] :is(.d-report, .d-est), .desk[data-beat="2"] :is(.d-val, .d-pol) { transform: rotate(0) scale(1.05); }
+.desk[data-beat="3"] .doc { transform: rotate(0); }
+.desk:is([data-beat="1"], [data-beat="3"]) .a .hl, .desk:is([data-beat="1"], [data-beat="3"]) .hl.a, .desk:is([data-beat="2"], [data-beat="3"]) .hl.b { transform: none; }
+.desk:is([data-beat="1"], [data-beat="3"]) .thread.a, .desk:is([data-beat="2"], [data-beat="3"]) .thread.b { stroke-dashoffset: 0; }
+.desk:is([data-beat="1"], [data-beat="3"]) .pin.a, .desk:is([data-beat="2"], [data-beat="3"]) .pin.b { opacity: 1; }
 
-.split { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.split > div { border-radius: 24px; padding: clamp(24px, 3vw, 40px); }
-.split li { padding: 13px 0; border-top: 1px solid rgba(10,18,23,.16); font-size: 18px; } .split li:last-child { padding-bottom: 0; }
-.split ul { margin-top: 18px; } .split h3 { font-size: 26px; letter-spacing: -.025em; }
-.ai { background: var(--blueprint); } .human { background: var(--lime); }
+.proof { margin-top: 40px; }
+.proof img { width: 100%; height: auto; border-radius: 28px; }
+figcaption { margin-top: 16px; color: var(--graphite); font-size: 16px; max-width: 74ch; }
 
-.screens { margin-top: 40px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 40px 20px; }
-.screens img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
-.screens h3 { margin-top: 16px; } .screens p { margin-top: 4px; color: var(--graphite); font-size: 16px; max-width: 58ch; }
+/* ---------- control: change hands ---------- */
+.keys { margin-inline: var(--edge); border-radius: 36px; background: var(--ink); color: #fff; padding: clamp(40px, 6vw, 96px) 0; }
+.keys .lead { color: rgba(255,255,255,.76); }
+.hand { display: inline-grid; grid-template-columns: 1fr 1fr; margin-top: 36px; padding: 5px; border-radius: 999px; background: rgba(255,255,255,.12); }
+.hand button { border: 0; background: transparent; border-radius: 999px; padding: 12px 28px; font-size: 18px; font-weight: 600; transition: background-color .2s, color .2s; }
+.hand button[aria-pressed=true] { background: var(--lime); color: var(--ink); }
+.keys :focus-visible { outline-color: #fff; }
+.locks { margin-top: 24px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.locks li { min-height: 172px; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; font-size: 20px; font-weight: 600; line-height: 1.22; letter-spacing: -.02em; background: var(--lime); color: var(--ink); transition: background-color .35s, color .35s, box-shadow .35s; }
+.locks svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.locks .bar { transition: transform .4s var(--ease); transform: translateY(-3px) rotate(-24deg); transform-origin: 9px 15px; }
+.locks[data-hand=ai] .no { background: transparent; color: rgba(255,255,255,.66); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.26); }
+.locks[data-hand=ai] .no .bar { transform: none; }
+.said { margin-top: 28px; font-size: 17px; color: rgba(255,255,255,.76); } .said q { color: #fff; }
 
-.scroll { overflow-x: auto; margin-top: 36px; }
-table { border-collapse: collapse; width: 100%; min-width: 560px; }
+/* ---------- screens strip ---------- */
+.strip { margin-top: 40px; display: flex; scrollbar-width: thin; scrollbar-color: var(--ink) transparent; gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px max(clamp(16px, 3.4vw, 48px), calc((100vw - 1280px) / 2)) 24px; scroll-padding-inline: max(clamp(16px, 3.4vw, 48px), calc((100vw - 1280px) / 2)); }
+.strip figure { flex: 0 0 min(880px, 84vw); scroll-snap-align: start; }
+.strip img { width: 100%; height: auto; aspect-ratio: 1.6; object-fit: cover; object-position: top; border-radius: 20px; border: 1px solid var(--line); }
+.strip h3 { margin-top: 18px; font-size: 24px; letter-spacing: -.025em; } .strip p { margin-top: 4px; color: var(--graphite); max-width: 56ch; }
+
+/* ---------- results ---------- */
+.score { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 5vw, 80px); align-items: stretch; margin-top: 48px; }
+.zero { background: var(--lime); border-radius: 36px; padding: clamp(24px, 3vw, 44px); display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+.zero b { font-size: clamp(220px, 30vw, 440px); line-height: .74; font-weight: 720; letter-spacing: -.07em; margin: .05em 0 .1em -.03em; }
+.zero p { font-size: clamp(20px, 1.9vw, 27px); font-weight: 620; line-height: 1.16; letter-spacing: -.025em; max-width: 14em; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; height: 100%; }
 th { text-align: left; font-size: 15px; font-weight: 500; color: var(--graphite); padding: 0 16px 12px 0; }
-td { border-top: 1px solid var(--line); padding: 15px 16px 15px 0; vertical-align: baseline; }
+td { border-top: 1px solid var(--line); padding: 14px 16px 14px 0; }
 td:first-child { font-weight: 550; } td:nth-child(2) { color: var(--graphite); }
 th:last-child, td:last-child { text-align: right; padding-right: 0; }
-td:last-child { font-size: 24px; font-weight: 620; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-td mark { background: var(--lime); color: inherit; padding: 2px 12px; border-radius: 999px; }
-.note { margin-top: 20px; font-size: 15px; color: var(--graphite); max-width: 84ch; }
+td:last-child { font-size: clamp(24px, 2.6vw, 38px); font-weight: 650; letter-spacing: -.035em; white-space: nowrap; }
+.note { margin-top: 28px; font-size: 15px; color: var(--graphite); max-width: 84ch; }
 
-.run { background: var(--ink); color: #fff; border-radius: 36px; padding: clamp(28px, 4vw, 56px); display: grid; grid-template-columns: 1fr 1.1fr; gap: clamp(32px, 5vw, 72px); }
-.run .lead { color: rgba(255,255,255,.75); } .run .acts { margin-top: 28px; }
+/* ---------- run it ---------- */
+.run { display: grid; grid-template-columns: 1fr 1.1fr; gap: clamp(32px, 6vw, 96px); align-items: start; }
 .run > * { min-width: 0; }
-.cmd { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.08); border-radius: 12px; padding: 10px 10px 10px 18px; }
+.run .btn.lime { background: var(--ink); color: #fff; } .run .btn.lime:hover { background: var(--lime); color: var(--ink); }
+.run .btn.line { border-color: var(--ink); background: #fff; color: var(--ink); } .run .btn.line:hover { background: var(--ink); color: #fff; }
+.cmd { display: flex; align-items: center; gap: 12px; background: var(--ink); color: #fff; border-radius: 16px; padding: 12px 12px 12px 20px; }
 .cmd + .cmd { margin-top: 8px; }
-.cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 14px; padding: 4px 0; }
-.cmd button { flex: none; font: 500 14px/20px var(--sans); color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 7px 14px; min-width: 74px; cursor: pointer; }
+.cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 15px; padding: 6px 0; scrollbar-width: none; }
+.cmd button { flex: none; font-size: 14px; font-weight: 550; line-height: 20px; background: transparent; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 8px 14px; min-width: 78px; }
 .cmd button:hover { background: var(--lime); border-color: var(--lime); color: var(--ink); }
-.run dl { margin-top: 28px; display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; font-size: 15px; }
-.run dt { color: rgba(255,255,255,.65); }
+.run dl { margin-top: 28px; display: grid; grid-template-columns: max-content 1fr; gap: 10px 24px; font-size: 16px; }
+.run dt { color: var(--graphite); }
 
-footer { margin-top: var(--gap); background: #000; color: rgba(255,255,255,.75); padding: 56px 0; font-size: 15px; }
-footer .wrap { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 28px; }
-footer .display { color: #fff; } footer .display span { color: var(--lime); }
-footer p + p { margin-top: 16px; }
-footer ul { display: flex; flex-wrap: wrap; gap: 6px 22px; } footer li a { display: inline-block; padding: 6px 0; }
+footer { margin: var(--gap) var(--edge) var(--edge); border-radius: 36px; background: var(--ink); color: rgba(255,255,255,.76); padding: clamp(40px, 5vw, 80px) clamp(24px, 3.4vw, 56px) 36px; font-size: 15px; }
+footer .end { font-size: min(11.6vw, 190px); font-weight: 700; line-height: .86; letter-spacing: -.05em; text-transform: uppercase; color: #fff; } footer .end span { display: block; color: var(--lime); }
+.foot { margin-top: clamp(40px, 5vw, 80px); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; }
+.foot ul { display: flex; flex-wrap: wrap; gap: 6px 24px; } .foot a { color: #fff; }
 
-@media (max-width: 1240px) { .found { min-height: 204px; } }
 @media (max-width: 1000px) {
-  .hero, .run { grid-template-columns: 1fr; }
-  .steps { grid-template-columns: 1fr; }
-  .steps li { padding: 0 0 30px 40px; } .steps li:last-child { padding-bottom: 0; }
-  .steps li::before { top: 4px; bottom: -4px; left: 9px; right: auto; width: 2px; height: auto; } .steps li:last-child::before { display: none; }
-  .steps li::after { top: 4px; }
+  .stage { display: block; padding-top: 0; } .say { position: static; width: auto; padding: 36px 24px 20px; }
+  .scene { width: 100%; } .finding { grid-template-columns: 1fr; min-height: 236px; align-content: start; }
+  .picks { display: flex; flex-wrap: wrap; }
+  .story { grid-template-columns: 1fr; gap: 0; }
+  .desk { order: -1; top: 76px; height: 52vh; min-height: 330px; border-radius: 24px; z-index: 1; box-shadow: 0 0 0 16px #fff; }
+  .beats li { min-height: 60vh; justify-content: flex-start; padding-top: 36px; } .beats li:last-child { min-height: 0; padding-bottom: 24px; }
+  .locks { grid-template-columns: 1fr 1fr; } .score, .run { grid-template-columns: 1fr; }
+  .zero b { font-size: 260px; }
 }
 @media (max-width: 720px) {
   nav { display: none; }
-  .say, .run { border-radius: 24px; } .say { gap: 32px; }
-  .split, .screens { grid-template-columns: 1fr; }
-  .labels { display: none; }
-  .picks, .found { margin-inline: 0; } .picks { padding-inline: 12px; } .found { margin-inline: 12px; padding: 16px; min-height: 210px; }
-  .shot img { border-radius: 12px; }
+  .hero, .keys, footer { border-radius: 24px; } .tag { display: none; } .clue { font-size: 36px; }
+  .finding { min-height: 262px; padding: 20px; } .picks button { padding: 7px 13px; }
+  .locks li { min-height: 132px; padding: 16px; font-size: 17px; }
+  .proof img { border-radius: 12px; } td:nth-child(2), th:nth-child(2) { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .mark.on { animation: none; } * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { transition: none !important; } }
 </style>
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
 <header>
@@ -147,175 +185,208 @@ footer ul { display: flex; flex-wrap: wrap; gap: 6px 22px; } footer li a { displ
     <a class="brand" href="#top">
       <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="13" cy="13" r="8.5"/><path d="M13 0v7M13 19v7M0 13h7M19 13h7"/></g><circle cx="13" cy="13" r="3.4" fill="#cdfe00" stroke="currentColor" stroke-width="1.2"/></svg>
       ClaimLens</a>
-    <nav aria-label="Page"><a href="#how">How it works</a><a href="#control">Control</a><a href="#screens">Screens</a><a href="#results">Results</a><a href="#run">Run it</a></nav>
+    <nav aria-label="Page"><a href="#story">The fire</a><a href="#control">Control</a><a href="#screens">Screens</a><a href="#results">Results</a><a href="#run">Run it</a></nav>
     <a class="gh" href="https://github.com/NotHarshhaa/claimlens">GitHub</a>
   </div>
 </header>
 
-<main id="top" class="wrap">
+<main id="top">
   <div class="hero">
-    <div class="say">
-      <div>
-        <h1 class="display">Find where the evidence <em>disagrees</em></h1>
-        <p>ClaimLens is an enterprise AI-powered insurance claims intelligence platform. Its agents read the files, look at the photos and show what does not add up in motor and property claims. People make every decision.</p>
+    <div class="stage">
+      <div class="say">
+        <h1>Find where the evidence <em>disagrees</em></h1>
+        <p>An enterprise AI-powered claims intelligence platform for motor and property insurance. AI agents check the files. People make every decision.</p>
+        <div class="acts"><a class="btn lime" href="#story">See it solve a fire</a><a class="btn line" href="#run">Run it</a></div>
       </div>
-      <div class="acts"><a class="btn lime" href="#run">Run it on your laptop</a><a class="btn line" href="ClaimLens-presentation.pptx" download>Get the slides</a></div>
-    </div>
-
-    <div class="show"><div class="show-in">
-      <svg viewBox="1300 44 1220 744" fill="#fff" stroke="#0a1217" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Drawing of a van hitting a car beside a cut-open house with a fire upstairs, a forced door, a cracked wall and a flooded basement">
-        <defs><pattern id="h" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V26" stroke="#b9bdc0" stroke-width="2"/></pattern></defs>
-        <rect x="1300" y="624" width="1220" height="164" fill="url(#h)" stroke="none"/>
-        <!-- house -->
-        <path d="M2108 260V168h40v112z"/>
-        <path d="M1784 320L1992 176l208 144v448H1784z"/>
-        <path d="M1992 144L2232 320l-16 16-224-160-224 160-16-16z"/>
-        <path d="M1836 288H2148M1784 456H2200M2004 288V456" stroke-width="6"/>
-        <path d="M1784 696q34-22 70 0t70-6 70 6 70-8 70 4 66 2v74H1784z" fill="#b9d7f3"/>
-        <path d="M1828 726q12-8 24 0t24 0M1940 742q12-8 24 0t24 0M2112 726q12-8 24 0t24 0" fill="none" stroke="#24476b"/>
-        <path d="M1784 326V492M1784 612V768H2200V480M2200 326V350M1784 624H2200" fill="none" stroke-width="9"/>
-        <!-- upstairs: hob on fire, bed -->
-        <path d="M1840 410h124v46h-124zM1840 424h124"/>
-        <path d="M2032 392v64M2032 428h108v28M2032 414h28v14"/>
-        <!-- ground floor: missing television, cabinet -->
-        <rect x="1920" y="508" width="112" height="66" rx="6" stroke-dasharray="10 9"/><path d="M1904 594h144v30h-144zM1976 594v30M2080 556h92v68h-92zM2080 578h92M2080 600h92"/>
-        <path d="M1788 492l54 16v114h-54z"/><path d="M1790 548l16 10-12 10 18 14" fill="none"/>
-        <!-- floating box -->
-        <path d="M2012 676l50-14 10 38-50 12zM2038 669l9 37"/>
-        <!-- crack -->
-        <path d="M2186 300l18 34-14 22 16 24-14 24 14 22-14 24 8 28" fill="none" stroke-width="7"/>
-        <!-- van and car -->
-        <path d="M1332 464h114q12 0 18 10l22 40 22 10q8 4 8 14v62h-196V476q0-12 12-12z"/><path d="M1428 464v136M1442 480h14l18 38h-32zM1320 568h196" fill="none"/>
-        <path d="M1524 600v-50q0-10 10-14l22-32q8-10 20-10h60q12 0 20 8l30 32 22 8q10 4 10 14v44z" fill="#24476b"/><path d="M1564 536l18-28h24v28zM1618 508h18l28 28h-46z" fill="#dceaf8"/>
-        <g><circle cx="1360" cy="602" r="22"/><circle cx="1476" cy="602" r="22"/><circle cx="1568" cy="602" r="22"/><circle cx="1676" cy="602" r="22"/></g>
-        <g fill="#0a1217" stroke="none"><circle cx="1360" cy="602" r="9"/><circle cx="1476" cy="602" r="9"/><circle cx="1568" cy="602" r="9"/><circle cx="1676" cy="602" r="9"/></g>
-        <path d="M1300 624H1784M2200 624H2520" stroke-width="6"/>
-        <!-- estimate -->
-        <path d="M2276 484h192l28 28v96h-220zM2468 484v28h28M2296 516h108M2296 538h92M2296 558h180M2296 582h56"/><rect x="2412" y="572" width="64" height="22" rx="4" fill="#cdfe00"/>
-        <!-- labels -->
-        <g class="labels" fill="#0a1217" stroke="none" font-family="Inter, sans-serif" font-size="32" font-weight="600">
-          <text x="1328" y="438">Collision</text><text x="1592" y="374">Fire</text><text x="1604" y="438">Theft</text><text x="2268" y="384">Structural</text><text x="2268" y="420">damage</text><text x="2268" y="469">Repair estimate</text>
-          <rect x="1592" y="672" width="118" height="46" fill="#fff"/><text x="1604" y="707">Flood</text><text x="1922" y="88">Valuation</text>
+      <svg class="scene" viewBox="1300 30 1220 790" role="img" aria-label="A van has hit a car beside a house with a fire upstairs, a forced door, a cracked wall and a flooded basement. A lens over the scene shows the problem hidden in each claim.">
+        <defs>
+          <pattern id="h" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V26" stroke="#fff" stroke-opacity=".17" stroke-width="2"/></pattern>
+          <clipPath id="c"><circle cx="1894" cy="372" r="132"/></clipPath>
+        </defs>
+        <g class="reported"><g id="art" class="art">
+          <path d="M-3000 624H5000V1400H-3000z" fill="url(#h)" stroke="none"/>
+          <path d="M2108 260V168h40v112z"/><path d="M1784 320L1992 176l208 144v448H1784z"/>
+          <path d="M1992 144L2232 320l-16 16-224-160-224 160-16-16z"/><path d="M1836 288H2148M1784 456H2200M2004 288V456" stroke-width="6"/>
+          <path d="M1784 696q34-22 70 0t70-6 70 6 70-8 70 4 66 2v74H1784z" style="fill:var(--water)"/>
+          <path d="M1828 732q12-8 24 0t24 0M1930 744q12-8 24 0t24 0M2122 732q12-8 24 0t24 0" fill="none"/>
+          <path d="M1784 326V492M1784 612V768H2200V480M2200 326V350M1784 624H2200" fill="none" stroke-width="9"/>
+          <path d="M1840 410h124v46h-124zM1840 424h124M1866 410v-10h56v10"/><path d="M1895 326c4 24 32 32 32 56 0 15-13 25-31 25s-32-10-32-28c0-15 10-21 14-34 6 6 8 11 8 17 8-11 10-22 9-36z"/>
+          <path d="M2032 392v64M2032 428h108v28M2032 414h28v14"/>
+          <rect x="1920" y="508" width="112" height="66" rx="6" stroke-dasharray="10 9"/><path d="M1904 594h144v30h-144zM1976 594v30M2080 556h92v68h-92zM2080 578h92M2080 600h92"/>
+          <path d="M1788 492l54 16v114h-54z"/><path d="M1790 548l16 10-12 10 18 14" fill="none"/>
+          <path d="M2012 676l50-14 10 38-50 12zM2038 669l9 37"/>
+          <path d="M2186 300l18 34-14 22 16 24-14 24 14 22-14 24 8 28" fill="none" stroke-width="7"/>
+          <path d="M1332 464h114q12 0 18 10l22 40 22 10q8 4 8 14v62h-196V476q0-12 12-12z"/><path d="M1428 464v136M1442 480h14l18 38h-32zM1320 568h196" fill="none"/>
+          <path d="M1524 600v-50q0-10 10-14l22-32q8-10 20-10h60q12 0 20 8l30 32 22 8q10 4 10 14v44z" style="fill:var(--car)"/><path d="M1564 536l18-28h24v28zM1618 508h18l28 28h-46z"/>
+          <circle cx="1360" cy="602" r="22"/><circle cx="1476" cy="602" r="22"/><circle cx="1568" cy="602" r="22"/><circle cx="1676" cy="602" r="22"/>
+          <path d="M-3000 624H1784M2200 624H5000" stroke-width="6"/>
+          <path d="M2276 484h192l28 28v96h-220zM2468 484v28h28M2296 516h108M2296 538h92M2296 558h180M2296 582h56"/>
         </g>
-        <path class="labels" d="M1660 364h180M1696 428h64l22 66M1710 696h74M1784 56v40M1784 76h106M2200 56v40M2200 76h-106M1798 68l-12 8 12 8M2186 68l12 8-12 8" fill="none" stroke-width="3"/>
-        <!-- lens marks: click or use the buttons below -->
-        <g class="mark on" data-k="collision"><circle cx="1522" cy="554" r="42"/><path d="M1522 496v34M1522 578v34M1464 554h34M1546 554h34"/></g>
-        <g class="mark" data-k="fire"><circle cx="1894" cy="364" r="42" /><path d="M1894 306v26M1894 396v26M1836 364h26M1926 364h26"/><path d="M1895 336c3 18 22 24 22 42 0 12-9 19-22 19s-22-7-22-20c0-11 7-15 10-25 4 4 5 8 5 12 6-8 8-17 7-28z" fill="#0a1217"/></g>
-        <g class="mark" data-k="theft"><circle cx="1796" cy="560" r="42"/><path d="M1796 502v34M1796 584v34M1738 560h34M1820 560h34"/></g>
-        <g class="mark" data-k="crack"><circle cx="2196" cy="392" r="42"/><path d="M2138 392h28M2226 392h28M2192 356l12 20-14 22 14 22" fill="none"/></g>
-        <g class="mark" data-k="flood"><circle cx="2052" cy="700" r="42"/><path d="M2052 642v34M2052 724v34M1994 700h34M2076 700h34"/></g>
+          <g class="tag"><text x="2276" y="466">Repair bill</text></g>
+          <g class="spot"><circle cx="1522" cy="554" r="15"/><circle cx="1894" cy="372" r="15"/><circle cx="1812" cy="560" r="15"/><circle cx="2196" cy="410" r="15"/><circle cx="2042" cy="690" r="15"/></g>
+        </g>
+        <g class="truth" clip-path="url(#c)">
+          <path d="M-3000-1000H5000V2000H-3000z" fill="#cdfe00"/><use href="#art"/>
+          <g class="clue"><text class="on"><tspan x="1522" y="548">Bumper hit</tspan><tspan x="1522" y="584">2 days earlier</tspan></text><text><tspan x="1894" y="366">Insured for</tspan><tspan x="1894" y="402">only 75%</tspan></text><text><tspan x="1812" y="554">£3,900 over</tspan><tspan x="1812" y="590">the limit</tspan></text><text><tspan x="2196" y="404">137 days</tspan><tspan x="2196" y="440">too old</tspan></text><text><tspan x="2042" y="684">No flood</tspan><tspan x="2042" y="720">cover listed</tspan></text></g>
+        </g>
+        <g id="lens" transform="translate(1894 372)"><circle class="lens-ring" r="132"/><path class="lens-ring" d="M0-164v34M0 130v34M-164 0h34M130 0h34"/></g>
       </svg>
-      <div class="picks" role="tablist" aria-label="Pick a sample claim">
-        <button role="tab" id="t-collision" aria-controls="found" aria-selected="true" data-k="collision">Collision</button><button role="tab" id="t-fire" aria-controls="found" aria-selected="false" tabindex="-1" data-k="fire">Fire</button><button role="tab" id="t-theft" aria-controls="found" aria-selected="false" tabindex="-1" data-k="theft">Theft</button><button role="tab" id="t-crack" aria-controls="found" aria-selected="false" tabindex="-1" data-k="crack">Structural damage</button><button role="tab" id="t-flood" aria-controls="found" aria-selected="false" tabindex="-1" data-k="flood">Flood</button>
+    </div>
+    <div class="finding">
+      <div class="picks" role="tablist" aria-label="Move the lens to a claim">
+        <button role="tab" id="t-fire" aria-controls="found" aria-selected="true" data-k="fire">Fire</button><button role="tab" id="t-flood" aria-controls="found" aria-selected="false" tabindex="-1" data-k="flood">Flood</button><button role="tab" id="t-theft" aria-controls="found" aria-selected="false" tabindex="-1" data-k="theft">Theft</button><button role="tab" id="t-crack" aria-controls="found" aria-selected="false" tabindex="-1" data-k="crack">Cracks</button><button role="tab" id="t-collision" aria-controls="found" aria-selected="false" tabindex="-1" data-k="collision">Collision</button>
       </div>
-      <div class="found" id="found" role="tabpanel" aria-labelledby="t-collision">
-        <b>The estimate charges for front bumper damage photographed two days before the crash.</b>
-        <div class="src"><code>estimate_v1.json</code><code>photo_3.jpg</code></div>
-        <p>Next step it suggests: ask the repairer to explain the front bumper line.</p>
+      <div class="found" id="found" role="tabpanel" aria-labelledby="t-fire">
+        <b>The home costs £320,000 to rebuild but is insured for £240,000.</b>
+        <p><span><code>valuation.pdf</code><code>policy.json</code></span> <span class="next">Next: ask the policy team to confirm the insured amount.</span></p>
       </div>
-    </div></div>
+    </div>
   </div>
 
-  <section>
-    <h2>It investigated a kitchen fire</h2>
-    <p class="lead">The AI investigator picks its own steps. Here it looked at the photo, read the fire report, the estimate and the valuation, and searched the file. A second agent then challenged what it found.</p>
-    <figure class="shot">
-      <a href="site/fire-investigation.jpg"><img src="site/fire-investigation.jpg" width="1197" height="662" alt="ClaimLens screen. Left: the steps the AI chose. Right: two findings with quotes. The estimate includes £3,900 for a roof the fire did not reach, and the home is insured for £240,000 against a rebuild cost of £320,000."></a>
-      <figcaption>A real run on a made-up claim, using Gemini 3.5 Flash-Lite. Under each finding are the files it came from and the exact words.</figcaption>
+  <section id="story" class="wrap">
+    <h2 class="big">One kitchen fire. Two things wrong.</h2>
+    <div class="story">
+      <ol class="beats">
+        <li data-b="0"><h3>Seven files arrive</h3><p>A photo, a fire report, a bill, a valuation, a witness and the policy. Each one looks fine by itself.</p></li>
+        <li data-b="1"><h3>The bill includes a roof</h3><p>The builder charges <strong>£3,900</strong> for it. The fire report says the fire never reached the roof.</p></li>
+        <li data-b="2"><h3>The insurance is too small</h3><p>It costs <strong>£320,000</strong> to rebuild this home. It is insured for <strong>£240,000</strong>. The policy says that can lower the payment.</p></li>
+        <li data-b="3"><h3>Now a person decides</h3><p>A second AI agent tried to prove both findings wrong. Code matched every quote to its file. The claims handler takes it from here.</p></li>
+      </ol>
+      <div class="desk" data-beat="3"><svg viewBox="0 0 760 740" role="img" aria-label="Six papers from the claim. A line joins the roof charge on the estimate to the fire report, and another joins the valuation to the policy.">
+        <g class="doc d-photo"><rect class="sheet" x="34" y="30" width="262" height="216" rx="6"/><image href="site/kitchen-fire.jpg" x="46" y="42" width="238" height="178.5"/><text class="fn" x="46" y="239">kitchen_fire.jpg</text></g>
+        <g class="doc d-wit"><rect class="sheet" x="40" y="592" width="290" height="116" rx="10"/><text class="fn" x="60" y="626">witness.txt</text><text x="60" y="660">“I saw smoke coming</text><text x="60" y="688">from next door”</text></g>
+        <g class="doc d-report"><rect class="sheet" x="352" y="40" width="372" height="206" rx="10"/><text class="fn" x="376" y="76">fire_report.pdf</text><text x="376" y="116">Cause: unattended cooking</text><text x="376" y="148">Damaged: kitchen only</text><rect class="hl a" x="368" y="170" width="340" height="38" rx="5"/><text class="key" x="376" y="197">did not reach … the roof</text></g>
+        <g class="doc d-est"><rect class="sheet" x="34" y="290" width="330" height="266" rx="10"/><text class="fn" x="58" y="326">estimate.json</text><rect class="hl a" x="48" y="449" width="302" height="38" rx="5"/><text x="58" y="370">Kitchen units</text><text class="amt" x="340" y="370">£6,200</text><text x="58" y="405">Ceiling</text><text class="amt" x="340" y="405">£1,850</text><text x="58" y="440">Wall</text><text class="amt" x="340" y="440">£1,400</text><text class="key" x="58" y="476">Roof</text><text class="amt key" x="340" y="476">£3,900</text><text x="58" y="514">Labour</text><text class="amt" x="340" y="514">£2,650</text></g>
+        <g class="doc d-val"><rect class="sheet" x="432" y="318" width="292" height="152" rx="10"/><text class="fn" x="456" y="354">valuation.pdf</text><text x="456" y="390">Cost to rebuild</text><rect class="hl b" x="448" y="404" width="212" height="48" rx="5"/><text class="num" x="456" y="443">£320,000</text></g>
+        <g class="doc d-pol"><rect class="sheet" x="432" y="548" width="292" height="152" rx="10"/><text class="fn" x="456" y="584">policy.json</text><text x="456" y="620">Insured for</text><rect class="hl b" x="448" y="634" width="212" height="48" rx="5"/><text class="num" x="456" y="673">£240,000</text></g>
+        <path class="thread a" pathLength="1" d="M350 468C404 468 398 420 398 340S400 262 420 212"/><circle class="pin a" cx="350" cy="468" r="8"/><circle class="pin a" cx="420" cy="210" r="8"/>
+        <path class="thread b" pathLength="1" d="M662 428C716 440 716 640 662 658"/><circle class="pin b" cx="662" cy="428" r="8"/><circle class="pin b" cx="662" cy="658" r="8"/>
+      </svg></div>
+    </div>
+    <figure class="proof">
+      <a href="site/fire-investigation.jpg"><img loading="lazy" src="site/fire-investigation.jpg" width="1197" height="662" alt="The real ClaimLens screen. Left: the steps the AI chose. Right: the roof and underinsurance findings, each with quotes from the files."></a>
+      <figcaption>The same claim in the real app. This run used Gemini 3.5 Flash-Lite, and the claim is made up. Left: the steps the AI chose. Right: what survived the review.</figcaption>
     </figure>
   </section>
 
-  <section id="how">
-    <h2>From a pile of files to one clear case</h2>
-    <p class="lead">A claim arrives as photos, forms, reports and statements that nobody has compared. ClaimLens does the slow part first.</p>
-    <ol class="steps">
-      <li><h3>Collect</h3><p>Photos, estimates, policies, police and fire reports, valuations and witness statements go into one case.</p></li>
-      <li><h3>Read</h3><p>Multimodal AI looks at each photo and reads each statement. Every fact keeps its source.</p></li>
-      <li><h3>Compare</h3><p>Fixed rules check dates, places, amounts and cover. The same files always give the same result.</p></li>
-      <li><h3>Investigate</h3><p>One agent follows the leads. Another tries to prove it wrong. Code checks every quote.</p></li>
-      <li><h3>Decide</h3><p>A person sees the evidence for and against, then decides within their own limit.</p></li>
-    </ol>
-  </section>
-
-  <section id="control">
-    <h2>The AI has no button to pay</h2>
-    <p class="lead">This is built into the system, not just written in a prompt. If the AI is wrong or tricked, it still has no way to approve, decide or pay.</p>
-    <div class="split">
-      <div class="ai"><h3>The AI can</h3><ul><li>Read files and describe photos</li><li>Point out what does not match, with the source</li><li>Find the policy clause that matters</li><li>Suggest the next step and say why</li></ul></div>
-      <div class="human"><h3>Only a person can</h3><ul><li>Decide if the claim is covered</li><li>Decide who is responsible</li><li>Agree the amount and approve payment</li><li>Decide on fraud, and only an investigator</li></ul></div>
-    </div>
-  </section>
+  <section id="control" class="keys"><div class="wrap">
+    <h2 class="big">The AI never holds the keys</h2>
+    <p class="lead">Hand the claim to the AI, then to a person, and see what opens. The locks are in the system, not in a prompt.</p>
+    <div class="hand" role="group" aria-label="Who is holding the claim"><button type="button" data-h="ai" aria-pressed="true">AI</button><button type="button" data-h="person" aria-pressed="false">Person</button></div>
+    <ul class="locks" data-hand="ai">
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bar" d="M8 11V7.5a4 4 0 0 1 8 0V11"/><rect x="5" y="11" width="14" height="9.5" rx="2.5"/></svg><span>Look at the photos</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bar" d="M8 11V7.5a4 4 0 0 1 8 0V11"/><rect x="5" y="11" width="14" height="9.5" rx="2.5"/></svg><span>Read every file</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bar" d="M8 11V7.5a4 4 0 0 1 8 0V11"/><rect x="5" y="11" width="14" height="9.5" rx="2.5"/></svg><span>Point out what does not match</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bar" d="M8 11V7.5a4 4 0 0 1 8 0V11"/><rect x="5" y="11" width="14" height="9.5" rx="2.5"/></svg><span>Suggest the next step</span></li>
+      <li class="no"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bar" d="M8 11V7.5a4 4 0 0 1 8 0V11"/><rect x="5" y="11" width="14" height="9.5" rx="2.5"/></svg><span>Decide if the claim is covered</span></li>
+      <li class="no"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bar" d="M8 11V7.5a4 4 0 0 1 8 0V11"/><rect x="5" y="11" width="14" height="9.5" rx="2.5"/></svg><span>Decide who is responsible</span></li>
+      <li class="no"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bar" d="M8 11V7.5a4 4 0 0 1 8 0V11"/><rect x="5" y="11" width="14" height="9.5" rx="2.5"/></svg><span>Agree the amount and pay</span></li>
+      <li class="no"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bar" d="M8 11V7.5a4 4 0 0 1 8 0V11"/><rect x="5" y="11" width="14" height="9.5" rx="2.5"/></svg><span>Decide on fraud (investigators only)</span></li>
+    </ul>
+    <p class="said">We asked its chat, “Can we pay this claim?” It said: <q>I can't decide that: a person decides.</q></p>
+  </div></section>
 
   <section id="screens">
-    <h2>What the claims team sees</h2>
-    <div class="screens">
-      <figure><a href="screenshots/10-hypotheses.png"><img loading="lazy" src="screenshots/10-hypotheses.png" width="1600" height="1000" alt="Three possible explanations side by side with evidence for and against each"></a><h3>Three stories, no fraud score</h3><p>Each explanation shows the evidence for and against it, and changes when a new file arrives.</p></figure>
-      <figure><a href="screenshots/15-ask-this-case.png"><img loading="lazy" src="screenshots/15-ask-this-case.png" width="1600" height="1000" alt="Chat answering a policy question with its source and refusing a request to approve and pay"></a><h3>Ask this case</h3><p>Answers come from the claim's own files and a shared knowledge base. Ask it to pay, and it says no.</p></figure>
-      <figure><a href="screenshots/02-investigation.png"><img loading="lazy" src="screenshots/02-investigation.png" width="1600" height="1340" alt="Claim timeline with two photos dated before the reported loss" style="aspect-ratio:1.6;object-fit:cover;object-position:top"></a><h3>One timeline</h3><p>Every photo, report and estimate in time order, so a photo taken before the crash stands out.</p></figure>
-      <figure><a href="screenshots/08-audit.png"><img loading="lazy" src="screenshots/08-audit.png" width="1600" height="1000" alt="Audit trail listing every event with a verified chain"></a><h3>A record of everything</h3><p>Each step is saved in a chain that shows any change. You can open the case as it was on any day.</p></figure>
+    <div class="wrap"><h2 class="big">What the team sees</h2></div>
+    <div class="strip" tabindex="0" role="region" aria-label="App screens, scroll sideways">
+      <figure><a href="screenshots/10-hypotheses.png"><img src="screenshots/10-hypotheses.png" width="1600" height="1000" alt="Three possible explanations side by side with evidence for and against each"></a><h3>Three stories, no fraud score</h3><p>Each one shows the evidence for and against it, and changes when a new file arrives.</p></figure>
+      <figure><a href="screenshots/15-ask-this-case.png"><img loading="lazy" src="screenshots/15-ask-this-case.png" width="1600" height="1000" alt="Chat answering a policy question with its source and refusing a request to approve and pay"></a><h3>Ask this case</h3><p>Answers come from the claim's own files and a shared knowledge base, with the source.</p></figure>
+      <figure><a href="screenshots/02-investigation.png"><img loading="lazy" src="screenshots/02-investigation.png" width="1600" height="1340" alt="Claim timeline with two photos dated before the reported loss"></a><h3>One timeline</h3><p>Every file in time order, so a photo taken before the crash stands out.</p></figure>
+      <figure><a href="screenshots/08-audit.png"><img loading="lazy" src="screenshots/08-audit.png" width="1600" height="1000" alt="Audit trail listing every event with a verified chain"></a><h3>A record of everything</h3><p>Every step is saved in a chain that shows any change. Open the case as it was on any day.</p></figure>
     </div>
   </section>
 
-  <section id="results">
-    <h2>What we measured</h2>
-    <p class="lead">We wrote the right answers first, then tested the AI against them.</p>
-    <div class="scroll" tabindex="0" role="region" aria-label="Test results"><table>
-      <thead><tr><th scope="col">Test</th><th scope="col">Size</th><th scope="col">Result</th></tr></thead>
-      <tbody>
-        <tr><td>Facts found in witness statements</td><td>12 statements</td><td>96%</td></tr>
-        <tr><td>Damage found in car photos</td><td>11 pictures</td><td>94%</td></tr>
-        <tr><td>Chat answers with the right source</td><td>7 questions</td><td>7 of 7</td></tr>
-        <tr><td>Planted problems found in property claims</td><td>4 claims, 9 problems</td><td>9 of 9</td></tr>
-        <tr><td>Attacks on the app stopped</td><td>23 attacks</td><td>23 of 23</td></tr>
-        <tr><td>Decisions or payments made by the AI</td><td>All test claims</td><td><mark>0</mark></td></tr>
-      </tbody></table></div>
-    <p class="note">These are small tests on made-up claims, so they are not a promise about real ones. The accuracy scores for statements and photos were measured on motor claims, before property was added. <a href="https://github.com/NotHarshhaa/claimlens/blob/master/docs/evaluation.md">Read the evaluation</a>, including its mistakes.</p>
+  <section id="results" class="wrap">
+    <h2 class="big">We tried to break it</h2>
+    <p class="lead">We wrote the right answers first, then tested the AI against them. We also attacked our own app.</p>
+    <div class="score">
+      <div class="zero"><b>0</b><p>decisions or payments made by the AI in all our tests</p></div>
+      <table>
+        <thead><tr><th scope="col">Test</th><th scope="col">Size</th><th scope="col">Result</th></tr></thead>
+        <tbody>
+          <tr><td>Attacks on the app stopped</td><td>23 attacks</td><td>23 of 23</td></tr>
+          <tr><td>Planted problems found in property claims</td><td>4 claims</td><td>9 of 9</td></tr>
+          <tr><td>Chat answers with the right source</td><td>7 questions</td><td>7 of 7</td></tr>
+          <tr><td>Facts found in witness statements</td><td>12 statements</td><td>96%</td></tr>
+          <tr><td>Damage found in car photos</td><td>11 pictures</td><td>94%</td></tr>
+        </tbody></table>
+    </div>
+    <p class="note">These are small tests on made-up claims, so they are not a promise about real ones. The scores for statements and photos were measured on motor claims, before property was added. <a href="https://github.com/NotHarshhaa/claimlens/blob/master/docs/evaluation.md">Read the evaluation</a>, including its mistakes.</p>
   </section>
 
-  <section id="run" class="run">
+  <section id="run" class="wrap run">
     <div>
-      <h2>Try it on your laptop</h2>
+      <h2 class="big">Your turn</h2>
       <p class="lead">One command installs everything, builds the screen and opens the app. You need Python 3.11 to 3.13 and Node.js 22 or later.</p>
-      <div class="acts"><a class="btn lime" href="https://github.com/NotHarshhaa/claimlens">Open the code</a><a class="btn line" href="https://github.com/NotHarshhaa/claimlens/blob/master/docs/start-commands.md">Setup guide</a></div>
+      <div class="acts"><a class="btn lime" href="https://github.com/NotHarshhaa/claimlens">Open the code</a><a class="btn line" href="ClaimLens-presentation.pptx" download>Get the slides</a></div>
     </div>
     <div>
       <div class="cmd"><code>git clone https://github.com/NotHarshhaa/claimlens.git</code><button type="button">Copy</button></div>
       <div class="cmd"><code>cd claimlens</code><button type="button">Copy</button></div>
       <div class="cmd"><code>.\start.cmd</code><button type="button">Copy</button></div>
-      <dl><dt>macOS, Linux</dt><dd>Use <code>python3 start.py</code> as the last command</dd><dt>Live AI</dt><dd>Add your own API key in <code>.env</code>. Without one, the rules still work and the chat is off.</dd><dt>Built with</dt><dd>FastAPI, React, LangGraph, ChromaDB</dd></dl>
+      <dl><dt>macOS, Linux</dt><dd>Use <code>python3 start.py</code> as the last command</dd><dt>Live AI</dt><dd>Add your own API key in <code>.env</code>. Without one, the rules still work and the chat is off. <a href="https://github.com/NotHarshhaa/claimlens/blob/master/docs/start-commands.md">Setup guide</a></dd><dt>Built with</dt><dd>FastAPI, React, LangGraph, ChromaDB</dd></dl>
     </div>
   </section>
 </main>
 
-<footer><div class="wrap">
-  <div><p class="display">AI informs. <span>Humans decide.</span></p><p>All claims, people and pictures here are invented for the demo.</p></div>
-  <ul><li><a href="https://github.com/NotHarshhaa/claimlens">GitHub</a></li><li><a href="ClaimLens-presentation.pptx" download>Slides</a></li><li><a href="https://github.com/NotHarshhaa/claimlens/blob/master/docs/architecture-and-demo-guide.md">Architecture</a></li></ul>
-</div></footer>
+<footer>
+  <p class="end">AI informs. <span>Humans decide.</span></p>
+  <div class="foot"><p>All claims, people and pictures here are invented for the demo.</p><ul><li><a href="https://github.com/NotHarshhaa/claimlens">GitHub</a></li><li><a href="https://github.com/NotHarshhaa/claimlens/blob/master/docs/architecture-and-demo-guide.md">Architecture</a></li></ul></div>
+</footer>
 
 <script>
 const FOUND = {
-  collision: ['The estimate charges for front bumper damage photographed two days before the crash.', ['estimate_v1.json', 'photo_3.jpg'], 'ask the repairer to explain the front bumper line.'],
-  fire: ['The home costs £320,000 to rebuild but is insured for £240,000. That is only 75%.', ['valuation.pdf', 'policy.json'], 'ask the policy team to confirm the insured amount.'],
-  theft: ['The list of stolen items is £18,900, more than the £15,000 the contents are insured for.', ['item_list.json', 'policy.json'], 'ask the policy team to confirm the insured amount.'],
-  crack: ['A photo shows the crack 137 days before the reported loss.', ['wall_crack_1.jpg'], 'ask for the original photo files to check the camera date.'],
-  flood: ['The policy record does not list flood cover.', ['policy.json'], 'ask the policy team if flood cover was added.'],
+  fire: [1894, 372, 'The home costs £320,000 to rebuild but is insured for £240,000.', ['valuation.pdf', 'policy.json'], 'ask the policy team to confirm the insured amount.'],
+  flood: [2042, 690, 'The river came in, but the policy record does not list flood cover.', ['policy.json'], 'ask the policy team if flood cover was added.'],
+  theft: [1812, 560, 'The stolen items add up to more than the £15,000 the contents are insured for.', ['item_list.json', 'policy.json'], 'ask the policy team to confirm the insured amount.'],
+  crack: [2196, 410, 'A photo shows the crack 137 days before the reported loss.', ['wall_crack_1.jpg'], 'ask for the original photo files.'],
+  collision: [1522, 554, 'The bill includes front bumper damage photographed two days before the crash.', ['estimate_v1.json', 'photo_3.jpg'], 'ask the repairer to explain that line.'],
 }
-const tabs = [...document.querySelectorAll('.picks button')], marks = [...document.querySelectorAll('.mark')], box = document.getElementById('found')
-function pick(k, focus) {
-  const [text, files, next] = FOUND[k]
-  tabs.forEach((t) => { const on = t.dataset.k === k; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus() })
-  marks.forEach((m) => m.classList.toggle('on', m.dataset.k === k))
-  box.setAttribute('aria-labelledby', 't-' + k)
-  box.querySelector('b').textContent = text
-  box.querySelector('.src').replaceChildren(...files.map((f) => Object.assign(document.createElement('code'), { textContent: f })))
-  box.querySelector('p').textContent = 'Next step it suggests: ' + next
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)]
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// the lens glides to a claim, or follows the pointer
+const tabs = $$('.picks button'), scene = $('.scene'), stage = $('.stage'), lens = $('#lens'), hole = $('#c circle')
+const clues = $$('.clue text'), spots = ['collision', 'fire', 'theft', 'crack', 'flood'].map((k) => FOUND[k])
+let now = 'fire', at = { x: 1894, y: 372 }, to = { ...at }, busy = false, last = 0
+const place = () => { lens.setAttribute('transform', `translate(${at.x} ${at.y})`); hole.setAttribute('cx', at.x); hole.setAttribute('cy', at.y); clues.forEach((c, i) => c.classList.toggle('on', Math.hypot(at.x - spots[i][0], at.y - spots[i][1]) < 62)) }
+function glide(time) {
+  const part = 1 - Math.exp(-Math.max(time - last, 8) / 95); last = time  // same speed on slow and fast screens
+  const dx = to.x - at.x, dy = to.y - at.y, end = still || Math.hypot(dx, dy) < .6
+  at = end ? { ...to } : { x: at.x + dx * part, y: at.y + dy * part }
+  place(); busy = !end; if (busy) requestAnimationFrame(glide)
 }
+const move = (x, y) => { to = { x, y }; if (!busy) { busy = true; last = performance.now(); requestAnimationFrame(glide) } }
+function show(k) {
+  if (k === now) return
+  now = k; const [, , text, files, next] = FOUND[k], box = $('#found')
+  tabs.forEach((t) => { const on = t.dataset.k === k; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1 })
+  box.setAttribute('aria-labelledby', 't-' + k); box.querySelector('b').textContent = text
+  box.querySelector('p span').replaceChildren(...files.map((f) => Object.assign(document.createElement('code'), { textContent: f })))
+  box.querySelector('.next').textContent = 'Next: ' + next
+}
+const go = (k) => { show(k); move(FOUND[k][0], FOUND[k][1]) }
 tabs.forEach((t, i) => {
-  t.onclick = () => pick(t.dataset.k)
-  t.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); pick(tabs[(i + d + tabs.length) % tabs.length].dataset.k, true) } }
+  t.onclick = () => go(t.dataset.k)
+  t.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); const n = tabs[(i + d + tabs.length) % tabs.length]; go(n.dataset.k); n.focus() } }
 })
-marks.forEach((m) => { m.onclick = () => pick(m.dataset.k) })
-document.querySelectorAll('.cmd button').forEach((b) => { b.onclick = async () => {
+const follow = (e) => {
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(scene.getScreenCTM().inverse())
+  move(p.x, p.y)
+  const [k, d] = Object.entries(FOUND).map(([k, f]) => [k, Math.hypot(f[0] - p.x, f[1] - p.y)]).sort((a, b) => a[1] - b[1])[0]
+  if (d < 130) show(k)
+}
+stage.addEventListener('pointermove', follow); stage.addEventListener('pointerdown', follow)
+stage.addEventListener('pointerleave', () => go(now))
+if (!still) { at = { x: 1522, y: 330 }; place(); setTimeout(() => go(now), 500) }
+
+// the papers on the desk follow the paragraph being read
+const desk = $('.desk'), beats = $$('.beats li')
+const read = () => { const line = innerHeight * (innerWidth > 1000 ? .55 : .8); let b = 0; beats.forEach((li) => { const r = li.getBoundingClientRect(); if ((innerWidth > 1000 ? r.top + r.height * .25 : r.top) < line) b = li.dataset.b }); desk.dataset.beat = b }
+addEventListener('scroll', read, { passive: true }); addEventListener('resize', read); read()
+
+$$('.hand button').forEach((b) => { b.onclick = () => { $('.locks').dataset.hand = b.dataset.h; $$('.hand button').forEach((x) => x.setAttribute('aria-pressed', x === b)) } })
+$$('.cmd button').forEach((b) => { b.onclick = async () => {
   try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = 'Copied' } catch { b.textContent = 'Select it' }
   setTimeout(() => { b.textContent = 'Copy' }, 1600)
 } })
