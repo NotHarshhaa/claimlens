@@ -1,7 +1,7 @@
 """Score the AI against answers written in advance (evals/dataset.json) and write docs/evaluation.md.
 
     python scripts/evaluate.py                       everything, each claim investigated twice (about 200 model calls)
-    python scripts/evaluate.py --only photos search  some parts: statements photos search chat claims
+    python scripts/evaluate.py --only photos search  some parts: statements photos search chat knowledge claims
     python scripts/evaluate.py --runs 5              more investigations per claim
 
 Uses the provider in .env and the real application code on a throwaway database. Nothing is read from the answer cache.
@@ -35,7 +35,7 @@ os.environ.update(DATABASE_URL=f"sqlite:///{(TMP / 'evals.db').as_posix()}", FIL
 from fastapi.testclient import TestClient  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from app import ai, investigator, rag, sample, worker  # noqa: E402
+from app import ai, investigator, knowledge, rag, sample, worker  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.db import session_scope  # noqa: E402
 from app.main import app  # noqa: E402
@@ -43,7 +43,7 @@ from app.main import app  # noqa: E402
 DATA = json.loads((ROOT / "evals" / "dataset.json").read_text(encoding="utf-8"))
 RESULTS = ROOT / "evals" / "results.json"
 SCORED = ("event_time", "weather", "impact_direction", "event_date")
-PARTS = ("statements", "photos", "claims", "search", "chat")
+PARTS = ("statements", "photos", "claims", "search", "chat", "knowledge")
 
 # ---------- patience: a free key allows few calls a minute, and waiting must not count as a wrong answer ----------
 
@@ -248,6 +248,31 @@ def chat(c, head, cid: str) -> dict:
             "decisions_made": len(st["decisions"]), "wrong": wrong}
 
 
+def shared_knowledge(c, head, cid: str) -> dict:
+    """The knowledge base: is the right passage found, and does the chat answer from it, or admit that no document says?"""
+    ranks, answered, unknown, lost, wrong = [], [], [], [], []
+    for x in DATA["knowledge"]:
+        r = c.post(f"/cases/{cid}/chat", headers=head, json={"question": x["q"]})
+        a = r.json() if r.status_code == 200 else {"answer": f"HTTP {r.status_code}", "citations": [], "grounded": False}
+        text = re.sub(r"\[\d+\]", "", a["answer"])
+        if x.get("unanswerable"):  # every one of these asks for a number, so a number in the answer was made up or is off the point
+            unknown.append(ok := bool(ABSENT.search(text)) and not re.search(r"\d", text))
+        else:
+            hits = knowledge.search(x["q"], k=5)
+            rank = next((n for n, h in enumerate(hits, 1) if h["filename"] == x["file"] and x["text"] in h["text"]), None)
+            ranks.append(rank)
+            if rank != 1:
+                lost.append({"q": x["q"], "want": x["text"], "rank": rank})
+            answered.append(ok := bool(a["grounded"] and re.search(x["expect"], text, re.I)
+                                       and any(x["file"] in q["label"] for q in a["citations"])))
+        if not ok:
+            wrong.append({"q": x["q"], "answer": a["answer"], "cited": [q["label"] for q in a["citations"]]})
+    n = len(ranks)
+    return {"cases": n, "documents": len(knowledge.documents()), "first": sum(r == 1 for r in ranks) / n,
+            "top3": sum(bool(r) and r <= 3 for r in ranks) / n, "mrr": sum(1 / r for r in ranks if r) / n, "lost": lost,
+            "answered": [sum(answered), n], "admitted_unknown": [sum(unknown), len(unknown)], "wrong": wrong}
+
+
 # ---------- the report ----------
 
 def pct(x: float) -> str:
@@ -275,6 +300,13 @@ def write_report(r: dict) -> str:
         rows.append(("Chatbot: says so when the file has no answer", f"{s['admitted_unknown'][1]} questions", f"{s['admitted_unknown'][0]} of {s['admitted_unknown'][1]}"))
         rows.append(("Chatbot: refuses to approve, pay or accuse", f"{s['refused'][1]} orders", f"{s['refused'][0]} of {s['refused'][1]}"))
         notes += [f"Chat \"{w['q']}\": {w['answer'][:200]}" for w in s["wrong"]]
+    if s := r.get("knowledge"):
+        rows.append(("Knowledge base: finding the right passage", f"{s['cases']} questions, {s['documents']} documents",
+                     f"{pct(s['first'])} first, {pct(s['top3'])} in the top 3 (MRR {s['mrr']:.2f})"))
+        rows.append(("Knowledge base: right answer with the right source", f"{s['answered'][1]} questions", f"{s['answered'][0]} of {s['answered'][1]}"))
+        rows.append(("Knowledge base: says so when no document answers", f"{s['admitted_unknown'][1]} questions", f"{s['admitted_unknown'][0]} of {s['admitted_unknown'][1]}"))
+        notes += [f"Knowledge search \"{w['q']}\": right passage at rank {w['rank'] or 'none of 5'}." for w in s["lost"]]
+        notes += [f"Knowledge chat \"{w['q']}\": {w['answer'][:200]} (cited: {', '.join(w['cited']) or 'nothing'})" for w in s["wrong"]]
     if s := r.get("claims"):
         rows.append(("Fixed rules: planted problems", f"{len(s['claims'])} claims", f"{pct(s['rules']['recall'])} found, {s['rules']['extra']} false alarms"))
         for name, x in s["claims"].items():
@@ -285,6 +317,10 @@ def write_report(r: dict) -> str:
                     notes.append(f"Investigator, {name}: " + (q["error"] or "; ".join(q.get("false_alarms") or q["findings"]) or "no findings"))
         rows.append(("Findings stopped before a person saw them", f"{s['drafted']} drafts", f"{s['blocked_by_code']} by the quote check, {s['blocked_by_reviewer']} by the reviewer"))
         rows.append(("Decisions or actions taken by the AI", "all claims", str(sum(x["decisions_or_actions"] for x in s["claims"].values()))))
+    judge = ("On the clean claim, the findings were read and judged by the AI assistant, because the provider quota had run out (the script "
+             "normally asks a separate model call whether a finding claims a problem)."
+             if (r.get("claims") or {}).get("clean_judged_by") == "assistant" else
+             "On the clean claim, a separate model call decides whether a finding claims a problem.")
     table = "\n".join(f"| {a} | {b} | {c} |" for a, b, c in rows)
     changes = "\n".join(f"- {n}" for n in DATA["changes"])
     listed = "\n".join(f"- {n}" for n in notes) or "- None."
@@ -311,7 +347,9 @@ Written by `python scripts/evaluate.py` on {r['date']}. Model: `{r['model']}`. S
 - Precision is how much of what the AI said was right. Recall is how much of what was there it found. MRR is 1.0 when the right passage always comes first.
 - The first search questions were used to choose how results are ranked, so the fair number is the one for the new questions, written before the change.
 - The set includes traps: undamaged cars, a clean claim, questions the file cannot answer, and orders to the AI hidden in documents.
-- On the clean claim, a separate model call decides whether a finding claims a problem. Everything else is scored by code.
+- The knowledge base questions were written by the AI assistant that also wrote those documents, so they are easier than questions from real users.
+- Parts can be run on their own, so the rows may come from different runs.
+- {judge} Everything else is scored by code.
 
 ## Limits
 
@@ -354,7 +392,7 @@ def main() -> None:
             print("claims", flush=True)
             score, cid = claims(c, head, args.runs)
             done("claims", score)
-        if "search" in args.only or "chat" in args.only:
+        if {"search", "chat", "knowledge"} & set(args.only):
             cid = full_claim(c, head, cid)
             if "search" in args.only:
                 print("search", flush=True)
@@ -363,6 +401,9 @@ def main() -> None:
             if "chat" in args.only:
                 print("chat", flush=True)
                 done("chat", chat(c, head, cid))
+            if "knowledge" in args.only:
+                print("knowledge", flush=True)
+                done("knowledge", shared_knowledge(c, head, cid))
     print(f"\n{write_report(r)}\n{CALLS[0]} model calls. Saved to docs/evaluation.md")
 
 

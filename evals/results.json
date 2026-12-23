@@ -71,13 +71,13 @@
   "cases": 15,
   "first": 0.8666666666666667,
   "top3": 1.0,
-  "mrr": 0.9333333333333333,
+  "mrr": 0.9222222222222223,
   "embeddings": "gemini-embedding-001",
   "wrong": [
    {
     "q": "rust and old scratches",
     "want": "2.1 Damage that existed before the loss",
-    "rank": 2
+    "rank": 3
    },
    {
     "q": "What if the customer lies to us?",
@@ -227,7 +227,8 @@
    "right": 10,
    "extra": 0,
    "missed": 0
-  }
+  },
+  "clean_judged_by": "assistant"
  },
  "search_new": {
   "cases": 15,
@@ -252,5 +253,22 @@
     "rank": 2
    }
   ]
+ },
+ "knowledge": {
+  "cases": 15,
+  "documents": 19,
+  "first": 1.0,
+  "top3": 1.0,
+  "mrr": 1.0,
+  "lost": [],
+  "answered": [
+   15,
+   15
+  ],
+  "admitted_unknown": [
+   5,
+   5
+  ],
+  "wrong": []
  }
 }

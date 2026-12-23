@@ -142,6 +142,14 @@ def test_the_committed_knowledge_base_is_up_to_date(monkeypatch):
         assert json.loads(knowledge.chunk_file(p.name).read_text(encoding="utf-8"))["chunks"], f"{p.name} has no text"
 
 
+def test_the_golden_questions_match_the_documents(monkeypatch):
+    """Editing a document must not leave evals/dataset.json expecting a passage that is gone."""
+    monkeypatch.setattr(knowledge, "settings", dataclasses.replace(settings, knowledge_dir=str(ROOT / "knowledge")))
+    text = {p.name: [c["text"] for c in knowledge.make_chunks(p)] for p in knowledge.documents()}
+    questions = json.loads((ROOT / "evals" / "dataset.json").read_text(encoding="utf-8"))["knowledge"]
+    assert [x["q"] for x in questions if "file" in x and not any(x["text"] in c for c in text.get(x["file"], []))] == []
+
+
 def test_the_build_command_runs(folder):
     import os
     (folder / "guide.md").write_text(GUIDE, encoding="utf-8")
