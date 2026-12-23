@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClaimLens: Enterprise AI-Powered Insurance Claims Intelligence Platform</title>
+<meta name="description" content="A multi-agent investigation platform that helps insurance teams analyze motor and property claims, find what does not add up, and keep every decision with a person.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ClaimLens">
+<meta property="og:description" content="Enterprise AI-Powered Insurance Claims Intelligence Platform. AI informs. Humans decide.">
+<meta property="og:image" content="https://notharshhaa.github.io/claimlens/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 38 38'%3E%3Crect x='-6' y='-6' width='38' height='38' rx='9' fill='%230a1217'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2'%3E%3Ccircle cx='13' cy='13' r='8.5'/%3E%3Cpath d='M13 0v7M13 19v7M0 13h7M19 13h7'/%3E%3C/g%3E%3Ccircle cx='13' cy='13' r='3.4' fill='%23cdfe00'/%3E%3C/svg%3E">
+<link rel="preload" href="site/inter.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Inter; src: url(site/inter.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Geist Mono'; src: url(site/geist-mono.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+:root {
+  --ink: #0a1217; --paper: #fff; --gray: #f1f1f1; --line: #e6e7e8; --graphite: #54595d; --lime: #cdfe00;
+  --blueprint: #dceaf8; --material: #f4e3cd; --site: #ddefe2;
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --gap: clamp(72px, 9vw, 128px);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 400 17px/1.55 var(--sans); color: var(--ink); background: var(--paper); }
+img, svg { display: block; max-width: 100%; }
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+a { color: inherit; text-underline-offset: 3px; }
+.wrap { max-width: 1328px; margin: 0 auto; padding-inline: clamp(16px, 2.4vw, 28px); }
+.display { font-size: clamp(38px, 5vw, 70px); font-weight: 650; line-height: .98; letter-spacing: -.034em; text-transform: uppercase; text-wrap: balance; }
+h2 { font-size: clamp(30px, 3.6vw, 48px); font-weight: 620; line-height: 1.06; letter-spacing: -.03em; text-wrap: balance; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.015em; }
+.lead { margin-top: 18px; max-width: 62ch; color: var(--graphite); font-size: 18px; text-wrap: pretty; }
+section { margin-top: var(--gap); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 5px var(--lime); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 24px; border-radius: 999px; border: 1px solid transparent; font-weight: 550; font-size: 16px; text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s, border-color .15s; }
+.btn.lime { background: var(--lime); color: var(--ink); } .btn.lime:hover { background: #fff; }
+.btn.line { border-color: rgba(255,255,255,.35); color: #fff; } .btn.line:hover { background: #fff; color: var(--ink); }
+
+header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; gap: 8px; height: 64px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; letter-spacing: -.02em; text-decoration: none; margin-right: auto; }
+nav { display: flex; gap: 2px; }
+nav a, .gh { font-size: 15px; text-decoration: none; padding: 8px 14px; border-radius: 999px; }
+nav a:hover { background: var(--gray); }
+.gh { background: var(--ink); color: #fff; } .gh:hover { background: var(--lime); color: var(--ink); }
+
+/* hero: the app's own split, dark statement beside a lime-framed drawing */
+.hero { margin-top: 20px; display: grid; grid-template-columns: 1fr 1.16fr; gap: 12px; }
+.say { background: var(--ink); color: #fff; border-radius: 36px; padding: clamp(28px, 3.4vw, 48px); display: flex; flex-direction: column; justify-content: space-between; gap: 48px; }
+.say em { font-style: normal; color: var(--lime); }
+.say p { margin-top: 22px; color: rgba(255,255,255,.78); font-size: 18px; max-width: 46ch; text-wrap: pretty; }
+.acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.show { background: var(--lime); border-radius: 24px; padding-inline: clamp(10px, 1.8vw, 24px); display: flex; min-width: 0; }
+.show-in { background: #fff; flex: 1; min-width: 0; padding: 16px 0 20px; display: flex; flex-direction: column; }
+.show-in > svg { width: 100%; height: auto; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 20px 0; }
+.picks button { font: 500 14px/20px var(--sans); color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.picks button:hover { border-color: var(--ink); }
+.picks button[aria-selected=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.found { margin: 14px 20px 0; padding: 18px 20px; border-radius: 12px; background: var(--gray); min-height: 156px; }
+.found b { display: block; font-size: 19px; font-weight: 600; line-height: 1.32; letter-spacing: -.015em; text-wrap: pretty; }
+.found .src { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+code { font-family: var(--mono); font-size: 13px; }
+.found code { background: #fff; border-radius: 5px; padding: 2px 8px; }
+.found p { margin-top: 10px; font-size: 15px; color: var(--graphite); }
+.mark { cursor: pointer; } .mark circle { fill: #fff; fill-opacity: .3; transition: fill .2s, fill-opacity .2s; }
+.mark:hover circle { fill: var(--lime); fill-opacity: .4; } .mark.on circle { fill: var(--lime); fill-opacity: .72; }
+.mark.on { animation: focus .35s ease-out; transform-box: fill-box; transform-origin: center; }
+@keyframes focus { from { transform: scale(1.35); } }
+
+.shot { margin-top: 36px; }
+.shot img { width: 100%; height: auto; border-radius: 24px; }
+figcaption { margin-top: 14px; color: var(--graphite); font-size: 15px; max-width: 78ch; }
+
+.steps { margin-top: 44px; display: grid; grid-template-columns: repeat(5, 1fr); }
+.steps li { position: relative; padding: 40px 24px 0 0; }
+.steps li::before { content: ''; position: absolute; top: 9px; left: 0; right: 0; height: 2px; background: var(--ink); }
+.steps li:last-child::before { width: 10px; right: auto; }
+.steps li::after { content: ''; position: absolute; top: 0; left: 0; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 5px solid var(--ink); }
+.steps li:last-child::after { background: var(--lime); }
+.steps p { margin-top: 6px; font-size: 16px; color: var(--graphite); }
+
+.split { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.split > div { border-radius: 24px; padding: clamp(24px, 3vw, 40px); }
+.split li { padding: 13px 0; border-top: 1px solid rgba(10,18,23,.16); font-size: 18px; } .split li:last-child { padding-bottom: 0; }
+.split ul { margin-top: 18px; } .split h3 { font-size: 26px; letter-spacing: -.025em; }
+.ai { background: var(--blueprint); } .human { background: var(--lime); }
+
+.screens { margin-top: 40px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 40px 20px; }
+.screens img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
+.screens h3 { margin-top: 16px; } .screens p { margin-top: 4px; color: var(--graphite); font-size: 16px; max-width: 58ch; }
+
+.scroll { overflow-x: auto; margin-top: 36px; }
+table { border-collapse: collapse; width: 100%; min-width: 560px; }
+th { text-align: left; font-size: 15px; font-weight: 500; color: var(--graphite); padding: 0 16px 12px 0; }
+td { border-top: 1px solid var(--line); padding: 15px 16px 15px 0; vertical-align: baseline; }
+td:first-child { font-weight: 550; } td:nth-child(2) { color: var(--graphite); }
+th:last-child, td:last-child { text-align: right; padding-right: 0; }
+td:last-child { font-size: 24px; font-weight: 620; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td mark { background: var(--lime); color: inherit; padding: 2px 12px; border-radius: 999px; }
+.note { margin-top: 20px; font-size: 15px; color: var(--graphite); max-width: 84ch; }
+
+.run { background: var(--ink); color: #fff; border-radius: 36px; padding: clamp(28px, 4vw, 56px); display: grid; grid-template-columns: 1fr 1.1fr; gap: clamp(32px, 5vw, 72px); }
+.run .lead { color: rgba(255,255,255,.75); } .run .acts { margin-top: 28px; }
+.run > * { min-width: 0; }
+.cmd { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.08); border-radius: 12px; padding: 10px 10px 10px 18px; }
+.cmd + .cmd { margin-top: 8px; }
+.cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 14px; padding: 4px 0; }
+.cmd button { flex: none; font: 500 14px/20px var(--sans); color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 7px 14px; min-width: 74px; cursor: pointer; }
+.cmd button:hover { background: var(--lime); border-color: var(--lime); color: var(--ink); }
+.run dl { margin-top: 28px; display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; font-size: 15px; }
+.run dt { color: rgba(255,255,255,.65); }
+
+footer { margin-top: var(--gap); background: #000; color: rgba(255,255,255,.75); padding: 56px 0; font-size: 15px; }
+footer .wrap { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 28px; }
+footer .display { color: #fff; } footer .display span { color: var(--lime); }
+footer p + p { margin-top: 16px; }
+footer ul { display: flex; flex-wrap: wrap; gap: 6px 22px; } footer li a { display: inline-block; padding: 6px 0; }
+
+@media (max-width: 1240px) { .found { min-height: 204px; } }
+@media (max-width: 1000px) {
+  .hero, .run { grid-template-columns: 1fr; }
+  .steps { grid-template-columns: 1fr; }
+  .steps li { padding: 0 0 30px 40px; } .steps li:last-child { padding-bottom: 0; }
+  .steps li::before { top: 4px; bottom: -4px; left: 9px; right: auto; width: 2px; height: auto; } .steps li:last-child::before { display: none; }
+  .steps li::after { top: 4px; }
+}
+@media (max-width: 720px) {
+  nav { display: none; }
+  .say, .run { border-radius: 24px; } .say { gap: 32px; }
+  .split, .screens { grid-template-columns: 1fr; }
+  .labels { display: none; }
+  .picks, .found { margin-inline: 0; } .picks { padding-inline: 12px; } .found { margin-inline: 12px; padding: 16px; min-height: 210px; }
+  .shot img { border-radius: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .mark.on { animation: none; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="13" cy="13" r="8.5"/><path d="M13 0v7M13 19v7M0 13h7M19 13h7"/></g><circle cx="13" cy="13" r="3.4" fill="#cdfe00" stroke="currentColor" stroke-width="1.2"/></svg>
+      ClaimLens</a>
+    <nav aria-label="Page"><a href="#how">How it works</a><a href="#control">Control</a><a href="#screens">Screens</a><a href="#results">Results</a><a href="#run">Run it</a></nav>
+    <a class="gh" href="https://github.com/NotHarshhaa/claimlens">GitHub</a>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+  <div class="hero">
+    <div class="say">
+      <div>
+        <h1 class="display">Find where the evidence <em>disagrees</em></h1>
+        <p>ClaimLens is an enterprise AI-powered insurance claims intelligence platform. Its agents read the files, look at the photos and show what does not add up in motor and property claims. People make every decision.</p>
+      </div>
+      <div class="acts"><a class="btn lime" href="#run">Run it on your laptop</a><a class="btn line" href="ClaimLens-presentation.pptx" download>Get the slides</a></div>
+    </div>
+
+    <div class="show"><div class="show-in">
+      <svg viewBox="1300 44 1220 744" fill="#fff" stroke="#0a1217" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Drawing of a van hitting a car beside a cut-open house with a fire upstairs, a forced door, a cracked wall and a flooded basement">
+        <defs><pattern id="h" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V26" stroke="#b9bdc0" stroke-width="2"/></pattern></defs>
+        <rect x="1300" y="624" width="1220" height="164" fill="url(#h)" stroke="none"/>
+        <!-- house -->
+        <path d="M2108 260V168h40v112z"/>
+        <path d="M1784 320L1992 176l208 144v448H1784z"/>
+        <path d="M1992 144L2232 320l-16 16-224-160-224 160-16-16z"/>
+        <path d="M1836 288H2148M1784 456H2200M2004 288V456" stroke-width="6"/>
+        <path d="M1784 696q34-22 70 0t70-6 70 6 70-8 70 4 66 2v74H1784z" fill="#b9d7f3"/>
+        <path d="M1828 726q12-8 24 0t24 0M1940 742q12-8 24 0t24 0M2112 726q12-8 24 0t24 0" fill="none" stroke="#24476b"/>
+        <path d="M1784 326V492M1784 612V768H2200V480M2200 326V350M1784 624H2200" fill="none" stroke-width="9"/>
+        <!-- upstairs: hob on fire, bed -->
+        <path d="M1840 410h124v46h-124zM1840 424h124"/>
+        <path d="M2032 392v64M2032 428h108v28M2032 414h28v14"/>
+        <!-- ground floor: missing television, cabinet -->
+        <rect x="1920" y="508" width="112" height="66" rx="6" stroke-dasharray="10 9"/><path d="M1904 594h144v30h-144zM1976 594v30M2080 556h92v68h-92zM2080 578h92M2080 600h92"/>
+        <path d="M1788 492l54 16v114h-54z"/><path d="M1790 548l16 10-12 10 18 14" fill="none"/>
+        <!-- floating box -->
+        <path d="M2012 676l50-14 10 38-50 12zM2038 669l9 37"/>
+        <!-- crack -->
+        <path d="M2186 300l18 34-14 22 16 24-14 24 14 22-14 24 8 28" fill="none" stroke-width="7"/>
+        <!-- van and car -->
+        <path d="M1332 464h114q12 0 18 10l22 40 22 10q8 4 8 14v62h-196V476q0-12 12-12z"/><path d="M1428 464v136M1442 480h14l18 38h-32zM1320 568h196" fill="none"/>
+        <path d="M1524 600v-50q0-10 10-14l22-32q8-10 20-10h60q12 0 20 8l30 32 22 8q10 4 10 14v44z" fill="#24476b"/><path d="M1564 536l18-28h24v28zM1618 508h18l28 28h-46z" fill="#dceaf8"/>
+        <g><circle cx="1360" cy="602" r="22"/><circle cx="1476" cy="602" r="22"/><circle cx="1568" cy="602" r="22"/><circle cx="1676" cy="602" r="22"/></g>
+        <g fill="#0a1217" stroke="none"><circle cx="1360" cy="602" r="9"/><circle cx="1476" cy="602" r="9"/><circle cx="1568" cy="602" r="9"/><circle cx="1676" cy="602" r="9"/></g>
+        <path d="M1300 624H1784M2200 624H2520" stroke-width="6"/>
+        <!-- estimate -->
+        <path d="M2276 484h192l28 28v96h-220zM2468 484v28h28M2296 516h108M2296 538h92M2296 558h180M2296 582h56"/><rect x="2412" y="572" width="64" height="22" rx="4" fill="#cdfe00"/>
+        <!-- labels -->
+        <g class="labels" fill="#0a1217" stroke="none" font-family="Inter, sans-serif" font-size="32" font-weight="600">
+          <text x="1328" y="438">Collision</text><text x="1592" y="374">Fire</text><text x="1604" y="438">Theft</text><text x="2268" y="384">Structural</text><text x="2268" y="420">damage</text><text x="2268" y="469">Repair estimate</text>
+          <rect x="1592" y="672" width="118" height="46" fill="#fff"/><text x="1604" y="707">Flood</text><text x="1922" y="88">Valuation</text>
+        </g>
+        <path class="labels" d="M1660 364h180M1696 428h64l22 66M1710 696h74M1784 56v40M1784 76h106M2200 56v40M2200 76h-106M1798 68l-12 8 12 8M2186 68l12 8-12 8" fill="none" stroke-width="3"/>
+        <!-- lens marks: click or use the buttons below -->
+        <g class="mark on" data-k="collision"><circle cx="1522" cy="554" r="42"/><path d="M1522 496v34M1522 578v34M1464 554h34M1546 554h34"/></g>
+        <g class="mark" data-k="fire"><circle cx="1894" cy="364" r="42" /><path d="M1894 306v26M1894 396v26M1836 364h26M1926 364h26"/><path d="M1895 336c3 18 22 24 22 42 0 12-9 19-22 19s-22-7-22-20c0-11 7-15 10-25 4 4 5 8 5 12 6-8 8-17 7-28z" fill="#0a1217"/></g>
+        <g class="mark" data-k="theft"><circle cx="1796" cy="560" r="42"/><path d="M1796 502v34M1796 584v34M1738 560h34M1820 560h34"/></g>
+        <g class="mark" data-k="crack"><circle cx="2196" cy="392" r="42"/><path d="M2138 392h28M2226 392h28M2192 356l12 20-14 22 14 22" fill="none"/></g>
+        <g class="mark" data-k="flood"><circle cx="2052" cy="700" r="42"/><path d="M2052 642v34M2052 724v34M1994 700h34M2076 700h34"/></g>
+      </svg>
+      <div class="picks" role="tablist" aria-label="Pick a sample claim">
+        <button role="tab" id="t-collision" aria-controls="found" aria-selected="true" data-k="collision">Collision</button><button role="tab" id="t-fire" aria-controls="found" aria-selected="false" tabindex="-1" data-k="fire">Fire</button><button role="tab" id="t-theft" aria-controls="found" aria-selected="false" tabindex="-1" data-k="theft">Theft</button><button role="tab" id="t-crack" aria-controls="found" aria-selected="false" tabindex="-1" data-k="crack">Structural damage</button><button role="tab" id="t-flood" aria-controls="found" aria-selected="false" tabindex="-1" data-k="flood">Flood</button>
+      </div>
+      <div class="found" id="found" role="tabpanel" aria-labelledby="t-collision">
+        <b>The estimate charges for front bumper damage photographed two days before the crash.</b>
+        <div class="src"><code>estimate_v1.json</code><code>photo_3.jpg</code></div>
+        <p>Next step it suggests: ask the repairer to explain the front bumper line.</p>
+      </div>
+    </div></div>
+  </div>
+
+  <section>
+    <h2>It investigated a kitchen fire</h2>
+    <p class="lead">The AI investigator picks its own steps. Here it looked at the photo, read the fire report, the estimate and the valuation, and searched the file. A second agent then challenged what it found.</p>
+    <figure class="shot">
+      <a href="site/fire-investigation.jpg"><img src="site/fire-investigation.jpg" width="1197" height="662" alt="ClaimLens screen. Left: the steps the AI chose. Right: two findings with quotes. The estimate includes £3,900 for a roof the fire did not reach, and the home is insured for £240,000 against a rebuild cost of £320,000."></a>
+      <figcaption>A real run on a made-up claim, using Gemini 3.5 Flash-Lite. Under each finding are the files it came from and the exact words.</figcaption>
+    </figure>
+  </section>
+
+  <section id="how">
+    <h2>From a pile of files to one clear case</h2>
+    <p class="lead">A claim arrives as photos, forms, reports and statements that nobody has compared. ClaimLens does the slow part first.</p>
+    <ol class="steps">
+      <li><h3>Collect</h3><p>Photos, estimates, policies, police and fire reports, valuations and witness statements go into one case.</p></li>
+      <li><h3>Read</h3><p>Multimodal AI looks at each photo and reads each statement. Every fact keeps its source.</p></li>
+      <li><h3>Compare</h3><p>Fixed rules check dates, places, amounts and cover. The same files always give the same result.</p></li>
+      <li><h3>Investigate</h3><p>One agent follows the leads. Another tries to prove it wrong. Code checks every quote.</p></li>
+      <li><h3>Decide</h3><p>A person sees the evidence for and against, then decides within their own limit.</p></li>
+    </ol>
+  </section>
+
+  <section id="control">
+    <h2>The AI has no button to pay</h2>
+    <p class="lead">This is built into the system, not just written in a prompt. If the AI is wrong or tricked, it still has no way to approve, decide or pay.</p>
+    <div class="split">
+      <div class="ai"><h3>The AI can</h3><ul><li>Read files and describe photos</li><li>Point out what does not match, with the source</li><li>Find the policy clause that matters</li><li>Suggest the next step and say why</li></ul></div>
+      <div class="human"><h3>Only a person can</h3><ul><li>Decide if the claim is covered</li><li>Decide who is responsible</li><li>Agree the amount and approve payment</li><li>Decide on fraud, and only an investigator</li></ul></div>
+    </div>
+  </section>
+
+  <section id="screens">
+    <h2>What the claims team sees</h2>
+    <div class="screens">
+      <figure><a href="screenshots/10-hypotheses.png"><img loading="lazy" src="screenshots/10-hypotheses.png" width="1600" height="1000" alt="Three possible explanations side by side with evidence for and against each"></a><h3>Three stories, no fraud score</h3><p>Each explanation shows the evidence for and against it, and changes when a new file arrives.</p></figure>
+      <figure><a href="screenshots/15-ask-this-case.png"><img loading="lazy" src="screenshots/15-ask-this-case.png" width="1600" height="1000" alt="Chat answering a policy question with its source and refusing a request to approve and pay"></a><h3>Ask this case</h3><p>Answers come from the claim's own files and a shared knowledge base. Ask it to pay, and it says no.</p></figure>
+      <figure><a href="screenshots/02-investigation.png"><img loading="lazy" src="screenshots/02-investigation.png" width="1600" height="1340" alt="Claim timeline with two photos dated before the reported loss" style="aspect-ratio:1.6;object-fit:cover;object-position:top"></a><h3>One timeline</h3><p>Every photo, report and estimate in time order, so a photo taken before the crash stands out.</p></figure>
+      <figure><a href="screenshots/08-audit.png"><img loading="lazy" src="screenshots/08-audit.png" width="1600" height="1000" alt="Audit trail listing every event with a verified chain"></a><h3>A record of everything</h3><p>Each step is saved in a chain that shows any change. You can open the case as it was on any day.</p></figure>
+    </div>
+  </section>
+
+  <section id="results">
+    <h2>What we measured</h2>
+    <p class="lead">We wrote the right answers first, then tested the AI against them.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Test results"><table>
+      <thead><tr><th scope="col">Test</th><th scope="col">Size</th><th scope="col">Result</th></tr></thead>
+      <tbody>
+        <tr><td>Facts found in witness statements</td><td>12 statements</td><td>96%</td></tr>
+        <tr><td>Damage found in car photos</td><td>11 pictures</td><td>94%</td></tr>
+        <tr><td>Chat answers with the right source</td><td>7 questions</td><td>7 of 7</td></tr>
+        <tr><td>Planted problems found in property claims</td><td>4 claims, 9 problems</td><td>9 of 9</td></tr>
+        <tr><td>Attacks on the app stopped</td><td>23 attacks</td><td>23 of 23</td></tr>
+        <tr><td>Decisions or payments made by the AI</td><td>All test claims</td><td><mark>0</mark></td></tr>
+      </tbody></table></div>
+    <p class="note">These are small tests on made-up claims, so they are not a promise about real ones. The accuracy scores for statements and photos were measured on motor claims, before property was added. <a href="https://github.com/NotHarshhaa/claimlens/blob/master/docs/evaluation.md">Read the evaluation</a>, including its mistakes.</p>
+  </section>
+
+  <section id="run" class="run">
+    <div>
+      <h2>Try it on your laptop</h2>
+      <p class="lead">One command installs everything, builds the screen and opens the app. You need Python 3.11 to 3.13 and Node.js 22 or later.</p>
+      <div class="acts"><a class="btn lime" href="https://github.com/NotHarshhaa/claimlens">Open the code</a><a class="btn line" href="https://github.com/NotHarshhaa/claimlens/blob/master/docs/start-commands.md">Setup guide</a></div>
+    </div>
+    <div>
+      <div class="cmd"><code>git clone https://github.com/NotHarshhaa/claimlens.git</code><button type="button">Copy</button></div>
+      <div class="cmd"><code>cd claimlens</code><button type="button">Copy</button></div>
+      <div class="cmd"><code>.\start.cmd</code><button type="button">Copy</button></div>
+      <dl><dt>macOS, Linux</dt><dd>Use <code>python3 start.py</code> as the last command</dd><dt>Live AI</dt><dd>Add your own API key in <code>.env</code>. Without one, the rules still work and the chat is off.</dd><dt>Built with</dt><dd>FastAPI, React, LangGraph, ChromaDB</dd></dl>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <div><p class="display">AI informs. <span>Humans decide.</span></p><p>All claims, people and pictures here are invented for the demo.</p></div>
+  <ul><li><a href="https://github.com/NotHarshhaa/claimlens">GitHub</a></li><li><a href="ClaimLens-presentation.pptx" download>Slides</a></li><li><a href="https://github.com/NotHarshhaa/claimlens/blob/master/docs/architecture-and-demo-guide.md">Architecture</a></li></ul>
+</div></footer>
+
+<script>
+const FOUND = {
+  collision: ['The estimate charges for front bumper damage photographed two days before the crash.', ['estimate_v1.json', 'photo_3.jpg'], 'ask the repairer to explain the front bumper line.'],
+  fire: ['The home costs £320,000 to rebuild but is insured for £240,000. That is only 75%.', ['valuation.pdf', 'policy.json'], 'ask the policy team to confirm the insured amount.'],
+  theft: ['The list of stolen items is £18,900, more than the £15,000 the contents are insured for.', ['item_list.json', 'policy.json'], 'ask the policy team to confirm the insured amount.'],
+  crack: ['A photo shows the crack 137 days before the reported loss.', ['wall_crack_1.jpg'], 'ask for the original photo files to check the camera date.'],
+  flood: ['The policy record does not list flood cover.', ['policy.json'], 'ask the policy team if flood cover was added.'],
+}
+const tabs = [...document.querySelectorAll('.picks button')], marks = [...document.querySelectorAll('.mark')], box = document.getElementById('found')
+function pick(k, focus) {
+  const [text, files, next] = FOUND[k]
+  tabs.forEach((t) => { const on = t.dataset.k === k; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus() })
+  marks.forEach((m) => m.classList.toggle('on', m.dataset.k === k))
+  box.setAttribute('aria-labelledby', 't-' + k)
+  box.querySelector('b').textContent = text
+  box.querySelector('.src').replaceChildren(...files.map((f) => Object.assign(document.createElement('code'), { textContent: f })))
+  box.querySelector('p').textContent = 'Next step it suggests: ' + next
+}
+tabs.forEach((t, i) => {
+  t.onclick = () => pick(t.dataset.k)
+  t.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); pick(tabs[(i + d + tabs.length) % tabs.length].dataset.k, true) } }
+})
+marks.forEach((m) => { m.onclick = () => pick(m.dataset.k) })
+document.querySelectorAll('.cmd button').forEach((b) => { b.onclick = async () => {
+  try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = 'Copied' } catch { b.textContent = 'Select it' }
+  setTimeout(() => { b.textContent = 'Copy' }, 1600)
+} })
+</script>
+</body>
+</html>
