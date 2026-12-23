@@ -5,9 +5,10 @@ import { TimelinePlan } from './drawings'
 import { Chat } from './Chat'
 import { Investigator } from './Investigator'
 import { Owner } from './Queue'
+import { SummaryTab } from './Summary'
 import { Contacts, MessageView, askEmail, isMailed } from './Mail'
 
-type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'policy' | 'decisions' | 'audit'
+type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'policy' | 'decisions' | 'summary' | 'audit'
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
 
 /** The late files belong to the sample claim, so they are only offered there. */
@@ -135,7 +136,7 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
       <div className="tabs" role="tablist">
         {([['investigate', '1. Overview'], ['evidence', `2. Evidence (${Object.keys(st.evidence).length})`],
           ['hypotheses', `3. Hypotheses (${hyps.length})`], ['policy', '4. AI agents'],
-          ['decisions', `5. Decisions (${st.decisions.length})`], ['audit', `6. Audit (${events.length})`]] as [Tab, string][]).map(([k, label]) => (
+          ['decisions', `5. Decisions (${st.decisions.length})`], ['summary', '6. Summary'], ['audit', `7. Audit (${events.length})`]] as [Tab, string][]).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>))}
       </div>
 
@@ -151,6 +152,7 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
           <PolicyAgentsTab caseId={caseId} nameOf={nameOf} />
         </div>)}
       {tab === 'decisions' && <DecisionsTab st={st} caseId={caseId} readOnly={readOnly} run={run} user={user} nameOf={nameOf} />}
+      {tab === 'summary' && <SummaryTab key={`${caseId}${user.id}`} caseId={caseId} seq={st.as_of_seq} asOf={asOf} readOnly={readOnly} user={user} onSigned={load} />}
       {tab === 'audit' && <AuditTab events={events} caseId={caseId} onReplay={(s) => setAsOfSeq(s)} />}
 
       <Chat key={caseId} caseId={caseId} asOf={asOf} onAnswer={() => { load().catch(() => {}) }} />

@@ -350,6 +350,20 @@ input[type=file]::file-selector-button { font: inherit; font-size: 13px; border:
 .problem-list button { flex: none; }
 .case-list b { font-size: 20px; font-weight: 550; letter-spacing: -.4px; }
 
+/* ---------- summary ---------- */
+.sum-section h3 { margin: 18px 0 6px; font-size: 16px; }
+.sum-section ul { list-style: none; margin: 0; padding: 0; }
+.sum-section li { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.sum-section label { display: flex; gap: 10px; align-items: flex-start; }
+.sum-section input { flex: none; margin-top: 4px; }
+.sum-src { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.sum-out { text-decoration: line-through; color: var(--graphite); }
+.sum-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sum-field { display: flex; flex-direction: column; gap: 5px; margin: 14px 0; font-size: 13px; font-weight: 550; }
+.sum-field textarea { font-size: 15px; }
+.sum-changed { display: block; }
+.sum-changed ul { margin: 6px 0 0; }
+
 /* ---------- hypotheses ---------- */
 .hyp { display: flex; flex-direction: column; gap: 16px; }
 .hyp > .banner { margin: 0; }

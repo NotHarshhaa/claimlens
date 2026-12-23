@@ -23,7 +23,7 @@ def test_every_screen_renders(client):
     assert not at.exception, [e.value for e in at.exception]
     at.session_state["case_id"] = case
     at.run()
-    assert [t.label for t in at.tabs] == ["Investigation", "Hypotheses", "Evidence", "Policy and search", "Approvals and audit"]
+    assert [t.label for t in at.tabs] == ["Investigation", "Hypotheses", "Evidence", "Policy and search", "Approvals and audit", "Summary"]
     page = " ".join(m.value for m in at.markdown)
     assert "Clause 2.1" in page and "pre-existing damage" in page.lower()          # policy tab
     assert "H2 · Pre-existing damage" in page and "Strong support" in page          # hypotheses tab
@@ -54,6 +54,21 @@ def test_a_request_is_checked_before_it_goes(client):
     after = client.get(f"/cases/{case}", headers=auth(client, "ada")).json()["actions"]
     new = next(a for k, a in after.items() if k not in before)
     assert new["message"]["body"] == "Changed by Ada" and new["message"]["to"] == "desk@police.test"
+
+
+def test_a_summary_is_signed_and_downloaded(client):
+    case = client.post("/admin/load-sample", headers=auth(client, "ada")).json()["case_id"]
+    at = _app(client)
+    at.session_state["case_id"] = case
+    at.run()
+    next(t for t in at.text_area if t.label == "Your view of the claim").set_value("Pay the rear repairs only.")
+    next(b for b in at.button if b.label == "Sign as Ada").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert client.get(f"/cases/{case}/summary", headers=auth(client, "ada")).json()["signed"]["assessment"] == "Pay the rear repairs only."
+    next(b for b in at.button if b.label == "Prepare signed PDF").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    v = client.get(f"/cases/{case}/summary", headers=auth(client, "ada")).json()
+    assert at.session_state[f"pdf-{case}-{v['signature']}-1"].startswith(b"%PDF")
 
 
 def test_auditor_is_read_only(client):
