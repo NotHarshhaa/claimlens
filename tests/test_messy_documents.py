@@ -60,6 +60,17 @@ def test_a_heading_row_over_items_is_not_taken_for_the_total():
     assert got["invoice_total"]["value"] == "150.00" and got["invoice_line_sum"]["value"] == 150
 
 
+@pytest.mark.parametrize("rows", [
+    ["Date   Reg   Total", "01/03/2026   AB12 CDE   100.00", "Grand total   100.00"],
+    ["Date   Ref   Description", "01/03/2026   77   Rear bumper", "Grand total   100.00"],
+    ["Date   Description   Total", "01/03/2026   Rear bumper   100.00", "Grand total   100.00"]])
+def test_the_day_of_one_job_is_not_taken_for_the_date_of_the_bill(rows):
+    got, _ = facts("invoice", *rows)
+    assert "invoice_number" not in got and ("invoice_date" not in got or got["invoice_date"].get("unconfirmed"))
+    got, _ = facts("invoice", "Invoice date: 12/03/2026", *rows)
+    assert got["invoice_date"]["value"] == "12/03/2026"
+
+
 def test_a_year_that_runs_into_the_time_is_still_the_year():
     assert reading.dates_in("07/03/2614:22") == ["2026-03-07"] and reading.dates_in("07/03/2026 14:22") == ["2026-03-07"]
 

@@ -56,5 +56,6 @@ written before the reader was changed. Eight documents were used to improve it (
 - The five versions of a document share a layout, so 190 held-out values are 38 different ones, each read five ways.
 - The reader was frozen before the held-out set was scored. One change came after, because of what that showed: an engineer's report with no
   clear answer on earlier damage is now flagged. It changes which gaps are warned about, not any value read.
+- Code review later led to stricter rules on what counts as a bill's date and number. No held-out score changed.
 - "With no warning" means a detail the app did not find and did not mention. A warning on the file counts as telling a person.
 - With an AI provider set, the AI also looks for needed details the labels miss, and a person confirms them. That is not measured here.
