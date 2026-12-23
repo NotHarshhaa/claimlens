@@ -540,12 +540,24 @@ with tabs[2]:
     for row in range(0, len(evs), 2):
         cols = st.columns(2, gap="medium")
         for col, e in zip(cols, evs[row:row + 2]):
-            facts = [f for f in case["facts"] if f["evidence_id"] == e["evidence_id"]]
+            facts = [f for f in case["facts"] if f["evidence_id"] == e["evidence_id"] and f["status"] != "replaced"]
+            to_check = [f for f in facts if f.get("unconfirmed")]
             tone = {"active": "ok", "superseded": "muted", "duplicate": "muted"}.get(e["status"], "muted")
             note = (f' · replaces {esc(nm(e["supersedes"]))}' if e.get("supersedes") else "") + (f' · replaced by {esc(nm(e["superseded_by"]))}' if e.get("superseded_by") else "")
             with col:
                 show(f'<div class="card"><b>{esc(e["filename"])}</b> {pill(e["status"], tone)}<br>'
                      f'<span class="muted small">{esc(e["kind"].replace("_", " "))} · {e["size"]:,} bytes · sha256 {esc(e["sha256"][:12])}…{note}</span></div>')
+                if me != "otto" and e["status"] == "active" and (to_check or e.get("read_problems")):
+                    with st.form(f"confirm-{e['evidence_id']}"):
+                        st.caption("Compare with the file, then correct or confirm. " + ". ".join(e.get("read_problems") or []))
+                        shown = {f["field"]: ", ".join(map(str, f["value"])) if isinstance(f["value"], list) else
+                                 {True: "yes", False: "no"}.get(f["value"], str(f["value"])) if isinstance(f["value"], bool) else str(f["value"])
+                                 for f in to_check} | {k: "" for k in e.get("missing", [])}
+                        typed = {k: st.text_input(k.replace("_", " ").capitalize(), v) for k, v in shown.items()}
+                        why = st.text_input("Note (needed if something cannot be filled in)")
+                        if st.form_submit_button("I checked these"):
+                            do("POST", f"/cases/{cid}/evidence/{e['evidence_id']}/confirm", "Confirmed. Checks ran again.",
+                               json={"values": {k: v for k, v in typed.items() if v.strip() != shown[k]}, "note": why or None})
                 with st.expander(f"{len(facts)} facts read from it" if facts else "No structured facts (text is still searchable)"):
                     for f in facts:
                         quote = f.get("quote") or str(f.get("locator"))

@@ -59,7 +59,7 @@ def claim(client):
 
 @pytest.mark.parametrize("kind, name, data, says", [
     ("police_report", "scan.pdf", pdf(), "no readable text"),
-    ("police_report", "met.pdf", pdf("Crime Ref: 4412/26\nDate of incident: 05/03/2026"), "None of the expected details"),
+    ("police_report", "met.pdf", pdf("Please see the attached notes."), "None of the expected details"),
     ("estimate", "odd.json", js(lines="none"), "not laid out"),
     ("estimate", "empty.json", b"{}", "None of the expected details")])
 def test_an_unreadable_file_is_flagged_and_does_not_count_as_received(claim, kind, name, data, says):
@@ -70,7 +70,7 @@ def test_an_unreadable_file_is_flagged_and_does_not_count_as_received(claim, kin
 
 
 @pytest.mark.parametrize("kind, name, data, says", [
-    ("police_report", "uk.pdf", pdf("Incident date: 05/03/2026\nReport number: 7"), '"05/03/2026" is not a date'),
+    ("police_report", "uk.pdf", pdf("Incident date: 31/02/2026\nReport number: 7"), '"31/02/2026" is not a date'),
     ("estimate", "a.json", js(total="about 900", lines=[{"part": "door", "amount": 900}]), '"about 900" is not an amount'),
     ("estimate", "b.json", js(total=10, lines=[{"part": "door"}]), "the amount of every line"),
     ("video_metadata", "v.json", js(gps="51.5,-0.1", creation_time="2026-03-03T18:41:00"), "not a latitude"),

@@ -8,7 +8,7 @@ from collections import Counter
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
@@ -16,13 +16,13 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, ai, chat, investigator, knowledge, nba, problem_claims, rag, reading, rules, sample, services, worker
+from . import agents, ai, chat, investigator, knowledge, nba, ocr, problem_claims, rag, reading, rules, sample, services, worker
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
 from .events import InvalidPayload, load_events, to_dict, verify_chain
 from .models import ActionExecution, Case, EvidenceVersion, FaultInjection, Job, MockDelivery
-from .projection import open_issues, photo_damage
+from .projection import current_facts, open_issues, photo_damage
 
 logging.basicConfig(level=logging.INFO)
 
@@ -159,6 +159,9 @@ def get_case(case_id: str, as_of: str | None = None, user=Depends(require_role(*
              s: Session = Depends(get_session)):
     """Whole case view. `as_of` (ISO time) shows exactly what the system knew then."""
     st = services.state(s, case_id, as_of)
+    for e in st["evidence"].values():
+        if e.get("read_problems"):  # what a person can fill in
+            e["missing"] = reading.missing(e["kind"], [f for f in current_facts(st) if f["evidence_id"] == e["evidence_id"]])
     unknown = [i for i in open_issues(st) if i["type"].startswith(("gap", "contradiction"))]
     return {**st, "what_we_dont_know": {"open_gaps": sum(i["type"].startswith("gap") for i in unknown),
                                         "open_contradictions": sum(i["type"].startswith("contradiction") for i in unknown)}}
@@ -180,6 +183,18 @@ async def upload_evidence(case_id: str, kind: str = Form(...), file: UploadFile 
 def retry_reading(case_id: str, evidence_id: str, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
     """Read a file again after the reader was unavailable."""
     return services.retry_reading(s, case_id, evidence_id, user)
+
+
+class ConfirmIn(BaseModel):
+    values: dict[str, str | None] = {}
+    note: str | None = Field(None, max_length=1000)
+
+
+@app.post("/cases/{case_id}/evidence/{evidence_id}/confirm", status_code=201)
+def confirm_reading(case_id: str, evidence_id: str, body: ConfirmIn, user=Depends(require_role(*CASE_ROLES)),
+                    s: Session = Depends(get_session)):
+    """A person checked a file the app could not read, or not for certain. `values` holds only what they corrected or added."""
+    return services.confirm_reading(s, case_id, evidence_id, body.values, body.note, user)
 
 
 @app.get("/cases/{case_id}/timeline")
@@ -435,10 +450,12 @@ def deliveries(user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get
 
 
 @app.get("/evidence/{evidence_id}/file")
-def evidence_file(evidence_id: str, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+def evidence_file(evidence_id: str, preview: bool = False, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
     ev = s.get(EvidenceVersion, evidence_id)
     if ev is None:
         raise HTTPException(404, "evidence not found")
+    if preview and Path(ev.path).suffix.lower() in ocr.SUFFIXES - {".jpg", ".jpeg", ".png", ".webp"}:
+        return Response(ocr.as_jpeg(ev.path), media_type="image/jpeg")  # browsers cannot show iPhone photos
     return FileResponse(ev.path, filename=ev.filename)
 
 

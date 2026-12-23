@@ -30,6 +30,21 @@ def project(events: list[Event]) -> dict:
         elif t == "evidence.retry_requested":
             if p["evidence_id"] in st["evidence"]:
                 st["evidence"][p["evidence_id"]]["can_retry"] = False
+            if p.get("read_again"):
+                for f in st["facts"]:
+                    if f["evidence_id"] == p["evidence_id"]:
+                        f["replaced"] = True
+        elif t == "evidence.confirmed":  # a person read the file: their word replaces what the app made of it
+            if p["evidence_id"] in st["evidence"]:
+                st["evidence"][p["evidence_id"]].update(read_problems=[], unreadable=False, can_retry=False, confirmed_by=ev.actor,
+                                                        confirm_note=p.get("note"))
+            for f in st["facts"]:
+                if f["evidence_id"] == p["evidence_id"]:
+                    f.pop("unconfirmed", None)
+                    if f["field"] in p["corrections"]:
+                        f["replaced"] = True
+            st["facts"] += [{"evidence_id": p["evidence_id"], "field": k, "value": v, "quote": None, "locator": {"entered_by": ev.actor},
+                             "epistemic_type": ev.epistemic_type, "seq": ev.seq} for k, v in p["corrections"].items() if v is not None]
         elif t in ("case.checks_failed", "case.checks_recovered"):
             st["checks_failed"] = t == "case.checks_failed"
         elif t == "fact.recorded":
@@ -87,7 +102,7 @@ def project(events: list[Event]) -> dict:
     # Facts from superseded or duplicate evidence stay in history but are not "current".
     for f in st["facts"]:
         evd = st["evidence"].get(f.get("evidence_id"), {})
-        f["status"] = "current" if evd.get("status", "active") == "active" else evd.get("status")
+        f["status"] = "replaced" if f.get("replaced") else "current" if evd.get("status", "active") == "active" else evd.get("status")
     return st
 
 

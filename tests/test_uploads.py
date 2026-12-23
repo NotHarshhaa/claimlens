@@ -35,8 +35,8 @@ def send(client):
 
 @pytest.mark.parametrize("kind, name, data", [
     ("photo", "statement.txt", RAIN), ("photo", "report.pdf", b"%PDF-1.7 x"),
-    ("estimate", "statement.txt", RAIN), ("invoice", "photo.jpg", picture()), ("policy", "list.json", b"[1]"),
-    ("police_report", "report.txt", RAIN), ("witness_statement", "photo.jpg", picture()),
+    ("estimate", "statement.txt", RAIN), ("invoice", "photo.jpg", b"not a picture"), ("policy", "list.json", b"[1]"),
+    ("police_report", "report.txt", RAIN), ("witness_statement", "photo.jpg", b"\0not a picture"),
     ("witness_statement", "report.pdf", b"%PDF-1.7 x")])
 def test_a_file_that_does_not_fit_its_type_is_refused(send, kind, name, data):
     r = send(kind, name, data)

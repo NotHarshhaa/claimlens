@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { api, fileUrl, type AuditEvent, type CaseState, type Epistemic, type Hypothesis, type Ranked, type TimelineItem, type User } from './api'
+import { api, fileUrl, type AuditEvent, type CaseState, type Epistemic, type Evidence, type Fact, type Hypothesis, type Ranked, type TimelineItem, type User } from './api'
 import { EPI_TYPES, Empty, EpiBadge, Panel, Pill, Severity, Status, actionLabel, askReason, epiLabel, fmtTime, fmtValue, shortId } from './ui'
 import { TimelinePlan } from './drawings'
 import { Chat } from './Chat'
@@ -73,6 +73,7 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
   const readOnly = !!asOf || !canWork(user)
   const failed = Object.values(st.actions).filter((a) => a.status === 'failed')
   const unread = Object.values(st.evidence).filter((e) => e.status === 'active' && e.read_problems?.length)
+  const toConfirm = [...new Set(st.facts.filter((f) => f.unconfirmed && f.status === 'current').map((f) => f.evidence_id))].filter((id) => !unread.some((e) => e.evidence_id === id))
   const nameOf = (id: string) => st.evidence[id]?.filename || shortId(id)
   const awaiting = Object.values(st.actions).filter((a) => a.status === 'pending_approval').length
   const unknown = st.what_we_dont_know
@@ -109,8 +110,12 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
       {!asOf && unread.map((e) => (
         <p key={e.evidence_id} className={`banner ${e.unreadable ? 'bad' : 'warn'}`}>
           <span><b>{e.unreadable ? 'Could not read' : 'Only partly read'} {e.filename}.</b> {e.read_problems!.join('. ')}. A person needs to check it.</span>
+          {canWork(user) && <button onClick={() => setTab('evidence')}>Check it</button>}
           {canWork(user) && e.can_retry && <button onClick={() => run(() => api(`/cases/${caseId}/evidence/${e.evidence_id}/retry`, { method: 'POST' }), 'Reading the file again.')}>Try again</button>}
         </p>))}
+      {!asOf && toConfirm.length > 0 && (
+        <p className="banner warn"><span><b>Please confirm:</b> values in {toConfirm.map(nameOf).join(', ')} were read from a scan or by the AI, and may be misread.</span>
+          <button onClick={() => setTab('evidence')}>Compare with the file</button></p>)}
       {!asOf && st.review_required.map((r, i) => (
         <p key={i} className="banner warn"><b>Decision needs review:</b> evidence {nameOf(r.evidence_id)} it relied on is now {r.evidence_status}
           {r.replaced_by && <> (replaced by {nameOf(r.replaced_by)})</>}. The decision itself was not changed.</p>))}
@@ -295,6 +300,7 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
                 <li key={i.key}>
                   <div className="issue-top"><Severity level={i.severity} /><span className="issue-type">{issueType(i.type)}</span></div>
                   <div className="issue-title">{i.title}</div>
+                  {!!i.detail?.unconfirmed && <div className="small">Based on values nobody has confirmed yet, so it may be a misreading.</div>}
                   {i.evidence.length > 0 && <div className="chips">{i.evidence.map((e) => <span key={e} className="chip">{nameOf(e)}</span>)}</div>}
                   <div className="issue-foot"><EpiBadge type="AI_INFERENCE" /><span className="muted small">rule {i.key.split(':')[0]}</span></div>
                 </li>))}
@@ -392,7 +398,7 @@ const issueType = (t: string) => ({
   'contradiction.temporal': 'Time contradiction', 'contradiction.spatial': 'Location contradiction',
   'contradiction.quantum': 'Amount contradiction', 'contradiction.narrative': 'Accounts disagree',
   'contradiction.cross_system': 'Systems disagree', 'gap.missing_required': 'Missing evidence',
-  'attention.unread': 'Needs a person', 'attention.check_failed': 'Check did not run',
+  'attention.unread': 'Needs a person', 'attention.unconfirmed': 'To confirm', 'attention.check_failed': 'Check did not run',
   duplicate: 'Duplicate', anomaly: 'Indicator' } as Record<string, string>)[t] || t
 
 function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
@@ -445,7 +451,8 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
         </Panel>)}
       <div className="ev-grid">
         {list.map((e) => {
-          const facts = st.facts.filter((f) => f.evidence_id === e.evidence_id && f.field !== 'phash')
+          const facts = st.facts.filter((f) => f.evidence_id === e.evidence_id && f.field !== 'phash' && f.status !== 'replaced')
+          const waiting = !readOnly && e.status === 'active' && (!!e.read_problems?.length || facts.some((f) => f.unconfirmed))
           const seen = st.inferences.find((i) => i.evidence_id === e.evidence_id && i.field === 'visible_damage')
           return (
             <article key={e.evidence_id} className={`ev-card ${e.status !== 'active' ? 'old' : ''}`}>
@@ -460,7 +467,8 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
                   <div className="seen"><div className="label">What the AI sees <EpiBadge type="AI_INFERENCE" /></div>
                     {seen.damage?.length ? <ul>{seen.damage.map((d) => <li key={d.part}><b>{d.part.replace(/_/g, ' ')}</b>{d.note && `: ${d.note}`}</li>)}</ul> : <p className="small">No damage visible.</p>}
                   </div>)}
-                {facts.length > 0 && (
+                {e.confirmed_by && <div className="small">Checked by {e.confirmed_by}{e.confirm_note && `: ${e.confirm_note}`}</div>}
+                {waiting ? <ConfirmForm key={facts.length} e={e} facts={facts} caseId={caseId} run={run} /> : facts.length > 0 && (
                   <dl className="facts">{facts.map((f, i) => (
                     <div key={i}><dt>{f.field.replace(/_/g, ' ')}</dt>
                       <dd>{fmtValue(f.value)}{f.quote && <q>{f.quote}</q>}</dd></div>))}</dl>)}
@@ -470,6 +478,45 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
         })}
       </div>
     </div>
+  )
+}
+
+// Compare what was read with the file itself. Only changed boxes are sent; everything else is confirmed as it stands.
+function ConfirmForm({ e, facts, caseId, run }: { e: Evidence; facts: Fact[]; caseId: string; run: RunFn }) {
+  const [err, setErr] = useState('')
+  const text = (v: unknown) => Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? '')
+  const rows = [...facts.map((f) => ({ field: f.field, value: text(f.value), quote: f.quote, sure: !f.unconfirmed })),
+    ...(e.missing || []).map((field) => ({ field, value: '', quote: null, sure: false }))]
+
+  async function save(ev: FormEvent<HTMLFormElement>) {
+    ev.preventDefault(); setErr('')
+    const form = new FormData(ev.currentTarget)
+    const values: Record<string, string> = {}
+    for (const r of rows) {
+      const v = String(form.get(r.field) ?? r.value).trim()
+      if (v !== r.value) values[r.field] = v
+    }
+    await run(() => api(`/cases/${caseId}/evidence/${e.evidence_id}/confirm`, { body: { values, note: form.get('note') || null } })
+      .catch((x) => { setErr(x.message); throw x }), 'Confirmed. Checks ran again.')
+  }
+
+  async function openFile() {
+    const url = await fileUrl(e.evidence_id).catch((x) => { setErr(x.message); return '' })
+    if (url) window.open(url, '_blank')
+  }
+
+  return (
+    <form className="confirm form" onSubmit={save} aria-label={`Check ${e.filename}`}>
+      {!!e.read_problems?.length && <p className="small">{e.read_problems.join('. ')}.</p>}
+      {rows.map((r) => (
+        <label key={r.field}>{r.field.replace(/_/g, ' ')}{r.sure ? '' : r.quote ? ' (to confirm)' : r.value ? ' (to confirm)' : ' (not found)'}
+          {r.sure ? <output>{r.value}</output> : <input name={r.field} defaultValue={r.value} />}
+          {!r.sure && r.quote && <q>{r.quote}</q>}</label>))}
+      <label>Note (needed if something cannot be filled in)<input name="note" /></label>
+      {err && <p className="error" role="alert">{err}</p>}
+      <div className="row-btns"><button type="button" className="ghost" onClick={openFile}>Open the file</button>
+        <button className="primary" type="submit">I checked these</button></div>
+    </form>
   )
 }
 
@@ -682,6 +729,7 @@ function summarise(e: AuditEvent): string {
     case 'case.created': return `${p.claim_number}: ${p.description || p.loss_location}`
     case 'evidence.received': return `${p.filename} (${p.kind})${p.supersedes ? ' — correction' : ''}${p.duplicate_of ? ' — duplicate' : ''}`
     case 'evidence.checked': return p.read_problems.join('. ') || 'Read without problems'
+    case 'evidence.confirmed': return Object.entries(p.corrections).map(([k, v]) => `${k} = ${fmtValue(v)}`).join(', ') || p.note || 'Confirmed as read'
     case 'fact.recorded': return `${p.field} = ${fmtValue(p.value)}${p.derivation?.kind === 'model' ? ` (${p.derivation.model})` : ''}`
     case 'inference.recorded': return `${p.field} = ${fmtValue(p.value)}`
     case 'issue.raised': return p.title

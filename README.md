@@ -255,8 +255,9 @@ It talks to the API at `API_URL` (default http://127.0.0.1:8000). `docker compos
 | Partial failure demo | `POST /admin/faults`, `POST /actions/{id}/resume`, `GET /admin/deliveries` |
 | UI helpers | `GET /approvals` (pending across cases), `GET /evidence/{id}/file`, `POST /admin/load-sample` (`?name=` for a problem claim), `GET /admin/problem-claims`, `POST /cases/{id}/sample-evidence` |
 
-Evidence kinds: `photo`, `video` (mp4), `video_metadata`, `estimate`, `invoice`, `policy`, `claim_form`, `photo_damage_tags`
-(JSON); `policy_wording`, `police_report`, `invoice`, `expert_report` (PDF forms); and `witness_statement` (text).
+Documents (`estimate`, `invoice`, `item_list`, `policy`, `policy_wording`, `police_report`, `fire_report`, `expert_report`, `valuation`,
+`claim_form`, `witness_statement`) can be a PDF in any layout, a scan, or a photo of the paper (JPG, PNG, HEIC). Statements can also be plain text,
+and structured documents JSON. Also `photo` (JPG, PNG, HEIC), `video` (mp4), and `video_metadata` and `photo_damage_tags` (JSON).
 
 ## Design in one screen
 
@@ -276,6 +277,10 @@ Evidence kinds: `photo`, `video` (mp4), `video_metadata`, `estimate`, `invoice`,
 - **No silent failures** (`app/reading.py`, `app/rules.py`). A file that cannot be read, or only in part, is flagged on the case with the reason,
   and an unreadable one does not count as received. Each check runs on its own, so one that breaks is reported and the others still run.
   A job held by a crashed worker runs again when its lease ends (`JOB_LEASE_S`, default 900; at once on a single-process restart).
+- **Real documents** (`app/forms.py`, `app/ocr.py`). Labels are matched by meaning ("Grand Total", "Total inc VAT"), UK dates are read day first, and
+  bill lines plus VAT are added up. Scans are read on this computer, with nothing sent out. With live AI, a model looks only for what is still missing,
+  and its value must appear in an exact quote from the file. **Values from a scan or from the AI are unconfirmed until a person agrees or
+  corrects them** (`POST /cases/{id}/evidence/{eid}/confirm`), and findings that rest on them say so. OCR does misread digits, so this step matters.
 - **Policy as code** (`app/policy.yaml`). It sets auto vs approval tiers, stops anyone approving their own proposal,
   sets decision authority by role and amount, and forbids `decision.*` for automation.
 
@@ -356,6 +361,6 @@ outside system (someone with full database access could otherwise rebuild the wh
 - Claude/Gemini-drafted hypotheses and case summaries (hypotheses today come from per-claim-type templates and rules).
 - Photo analysis and the investigator with `AI_MODE=claude`, and in the Streamlit dashboard. Offline, damage comes from an assessor's `photo_damage_tags` JSON.
 - AI analysis of video frames (video gives file details only), and of whether damage looks old or new.
-- Scanned PDFs and OCR (the PDFs here have a text layer), and speech-to-text for video audio.
+- Handwriting, languages other than English, and speech-to-text for video audio. Only the first 15 scanned pages of a file are read.
 - A cross-encoder reranker. The default local embeddings find shared wording, not paraphrases; `EMBEDDINGS=openai` works with both OpenAI (`text-embedding-3-small`) and Gemini (`gemini-embedding-001`).
 - Message Batches pre-processing for the synthetic dataset.
