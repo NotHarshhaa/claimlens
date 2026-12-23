@@ -85,7 +85,12 @@ def policy_agent(s: Investigation) -> dict:
     for topic, query, relevant in POLICY_TOPICS:
         if not relevant(st, issues, h):
             continue
-        hits = rag.search_case(s["case_id"], query, set(s["active_ids"]), kinds=["policy_wording"], k=1)
+        try:
+            hits = rag.search_case(s["case_id"], query, set(s["active_ids"]), kinds=["policy_wording"], k=1)
+        except Exception:  # search can be down (a hosted embedding model, say); the other findings still stand
+            log.exception("policy search failed")
+            return {"clauses": _CASE.get()["agents"].get("policy_clauses", []),
+                    "issues": {**issues, **rules.check_failed("policy_search")}, "trace": _step("policy", t, "search is unavailable")}
         if hits and hits[0]["locator"].get("clause"):
             clauses.append({"topic": topic, "evidence_id": hits[0]["evidence_id"], "filename": hits[0]["filename"],
                             "clause": hits[0]["locator"]["clause"], "page": hits[0]["locator"].get("page"),
@@ -110,7 +115,12 @@ def gap_agent(s: Investigation) -> dict:
 
 def hypothesis_agent(s: Investigation) -> dict:
     t = time.perf_counter()
-    h = hyp.assess(_CASE.get())
+    try:
+        h = hyp.assess(_CASE.get())
+    except Exception:  # keep the last hypotheses and say so, rather than lose every other finding
+        log.exception("hypotheses failed")
+        return {"hypotheses": {}, "issues": {**s["issues"], **rules.check_failed("hypotheses")},
+                "trace": _step("hypotheses", t, "could not run")}
     return {"hypotheses": h, "trace": _step(
         "hypotheses", t, ", ".join(f"{k} {v['level'].replace('_', ' ')}" for k, v in h.items()))}
 

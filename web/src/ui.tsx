@@ -29,11 +29,12 @@ export function Severity({ level }: { level: string }) {
 
 const STATUS_TONE: Record<string, string> = {
   executed: 'ok', approved: 'info', pending_approval: 'warn', failed: 'bad', rejected: 'muted',
-  refused_by_gateway: 'bad', proposed: 'info', active: 'ok', superseded: 'muted', duplicate: 'muted',
+  refused_by_gateway: 'bad', proposed: 'info', active: 'ok', superseded: 'muted', duplicate: 'muted', unreadable: 'bad', partly_read: 'warn',
   open: 'warn', resolved: 'ok', succeeded: 'ok',
 }
 const STATUS_TEXT: Record<string, string> = {
   pending_approval: 'Needs approval', failed: 'Needs attention', refused_by_gateway: 'Refused by gateway',
+  unreadable: 'Could not read', partly_read: 'Partly read',
 }
 
 export function Status({ value }: { value: string }) {

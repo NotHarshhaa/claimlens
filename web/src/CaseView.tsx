@@ -72,6 +72,7 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
   const c = st.case
   const readOnly = !!asOf || !canWork(user)
   const failed = Object.values(st.actions).filter((a) => a.status === 'failed')
+  const unread = Object.values(st.evidence).filter((e) => e.status === 'active' && e.read_problems?.length)
   const nameOf = (id: string) => st.evidence[id]?.filename || shortId(id)
   const awaiting = Object.values(st.actions).filter((a) => a.status === 'pending_approval').length
   const unknown = st.what_we_dont_know
@@ -102,6 +103,13 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
         <p key={a.action_id} className="banner bad">
           <b>Needs attention:</b> {actionLabel(a.action_type)} failed after retries ({a.error}).
           {canWork(user) && <button onClick={() => run(() => api(`/actions/${a.action_id}/resume`, { method: 'POST' }), 'Resumed. Same idempotency key, so the partner acts at most once.')}>Resume</button>}
+        </p>))}
+      {!asOf && st.checks_failed && (
+        <p className="banner bad"><b>Checks did not finish:</b> the findings below may be out of date. Add or correct a file to run them again.</p>)}
+      {!asOf && unread.map((e) => (
+        <p key={e.evidence_id} className={`banner ${e.unreadable ? 'bad' : 'warn'}`}>
+          <span><b>{e.unreadable ? 'Could not read' : 'Only partly read'} {e.filename}.</b> {e.read_problems!.join('. ')}. A person needs to check it.</span>
+          {canWork(user) && e.can_retry && <button onClick={() => run(() => api(`/cases/${caseId}/evidence/${e.evidence_id}/retry`, { method: 'POST' }), 'Reading the file again.')}>Try again</button>}
         </p>))}
       {!asOf && st.review_required.map((r, i) => (
         <p key={i} className="banner warn"><b>Decision needs review:</b> evidence {nameOf(r.evidence_id)} it relied on is now {r.evidence_status}
@@ -384,6 +392,7 @@ const issueType = (t: string) => ({
   'contradiction.temporal': 'Time contradiction', 'contradiction.spatial': 'Location contradiction',
   'contradiction.quantum': 'Amount contradiction', 'contradiction.narrative': 'Accounts disagree',
   'contradiction.cross_system': 'Systems disagree', 'gap.missing_required': 'Missing evidence',
+  'attention.unread': 'Needs a person', 'attention.check_failed': 'Check did not run',
   duplicate: 'Duplicate', anomaly: 'Indicator' } as Record<string, string>)[t] || t
 
 function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
@@ -442,7 +451,7 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
             <article key={e.evidence_id} className={`ev-card ${e.status !== 'active' ? 'old' : ''}`}>
               {e.kind === 'photo' ? <Thumb id={e.evidence_id} alt={`Claim photo ${e.filename}`} /> : <div className="ev-icon"><span>{e.filename.split('.').pop()}</span></div>}
               <div className="ev-body">
-                <div className="ev-top"><b>{e.filename}</b><Status value={e.status} /></div>
+                <div className="ev-top"><b>{e.filename}</b><Status value={e.status === 'active' && e.read_problems?.length ? (e.unreadable ? 'unreadable' : 'partly_read') : e.status} /></div>
                 <div className="muted small">{e.kind.replace(/_/g, ' ')} · from {e.source?.system} · {fmtTime(e.recorded_at)}</div>
                 {e.superseded_by && <div className="small">Replaced by {nameOf(e.superseded_by)}</div>}
                 {e.supersedes && <div className="small">Corrects {nameOf(e.supersedes)}</div>}
@@ -672,6 +681,7 @@ function summarise(e: AuditEvent): string {
   switch (e.type) {
     case 'case.created': return `${p.claim_number}: ${p.description || p.loss_location}`
     case 'evidence.received': return `${p.filename} (${p.kind})${p.supersedes ? ' — correction' : ''}${p.duplicate_of ? ' — duplicate' : ''}`
+    case 'evidence.checked': return p.read_problems.join('. ') || 'Read without problems'
     case 'fact.recorded': return `${p.field} = ${fmtValue(p.value)}${p.derivation?.kind === 'model' ? ` (${p.derivation.model})` : ''}`
     case 'inference.recorded': return `${p.field} = ${fmtValue(p.value)}`
     case 'issue.raised': return p.title

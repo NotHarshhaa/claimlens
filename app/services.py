@@ -85,6 +85,18 @@ def ingest_evidence(s: Session, case_id: str, kind: str, filename: str, data: by
     return {"evidence_id": ev_id, "sha256": sha, "duplicate_of": dup}
 
 
+def retry_reading(s: Session, case_id: str, evidence_id: str, user: dict) -> dict:
+    """Read a file again after the reader (usually the AI provider) was unavailable."""
+    ev = state(s, case_id)["evidence"].get(evidence_id)
+    if ev is None:
+        raise HTTPException(404, "unknown evidence")
+    if ev["status"] != "active" or not ev.get("can_retry"):
+        raise HTTPException(409, "reading this file again would give the same result")
+    append_event(s, case_id, "evidence.retry_requested", "USER_INPUT", {"evidence_id": evidence_id}, actor=user["id"])
+    enqueue(s, "extract" if ev["unreadable"] else "vision", case_id, {"evidence_id": evidence_id})
+    return {"evidence_id": evidence_id, "status": "queued"}
+
+
 def _policy_context(st: dict, action_type: str, params: dict) -> dict:
     same_kind = [a for a in st["actions"].values() if a["action_type"] == action_type
                  and a["params"].get("kind") == params.get("kind") and a["status"] in nba.IN_FLIGHT

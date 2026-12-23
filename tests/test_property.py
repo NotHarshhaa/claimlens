@@ -110,7 +110,7 @@ def test_a_valuation_can_be_a_form_or_json_and_wrong_files_are_refused(tmp_path)
     (tmp_path / "v.json").write_text('{"valuer": "A", "valuation_date": "2025-01-01", "rebuild_cost": 300000}')
     facts, _ = extract(None, "valuation", str(tmp_path / "v.json"), "x")
     assert {f["field"]: f["value"] for f in facts}["rebuild_cost"] == 300000
-    assert wrong_type("fire_report", "a.txt", b"hello") and wrong_type("item_list", "a.pdf", b"%PDF-1.7") and not wrong_type("valuation", "a.pdf", b"%PDF-1.7")
+    assert wrong_type("fire_report", "a.txt", b"hello") and wrong_type("item_list", "a.pdf", b"%PDF-1.7") and "damaged" in wrong_type("valuation", "a.pdf", b"%PDF-1.7")
 
 
 def test_the_search_box_uses_past_claims_of_the_same_line(client, load):

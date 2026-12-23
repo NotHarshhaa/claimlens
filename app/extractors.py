@@ -9,7 +9,7 @@ import cv2
 import pymupdf
 from PIL import Image
 
-from . import ai
+from . import ai, reading
 
 EXIF_IFD, GPS_IFD = 0x8769, 0x8825
 DATETIME_ORIGINAL, SOFTWARE = 36867, 305
@@ -42,8 +42,8 @@ def extract_photo(path: str) -> list[dict]:
         exif = im.getexif()
         sub = exif.get_ifd(EXIF_IFD)
         gps = exif.get_ifd(GPS_IFD)
-    if sub.get(DATETIME_ORIGINAL):
-        raw = str(sub[DATETIME_ORIGINAL])  # "YYYY:MM:DD HH:MM:SS"
+    raw = str(sub.get(DATETIME_ORIGINAL) or "").strip("\0 ")  # "YYYY:MM:DD HH:MM:SS"
+    if raw and not raw.startswith("0000"):  # zeros mean the camera clock was never set
         iso = raw[:10].replace(":", "-") + "T" + raw[11:]
         facts.append({"field": "capture_time", "value": iso, "locator": {"exif": "DateTimeOriginal"}})
     if exif.get(SOFTWARE):
@@ -56,8 +56,17 @@ def extract_photo(path: str) -> list[dict]:
     return facts
 
 
+def read_text(path: str) -> str:
+    """UTF-8, or the Windows encoding that older office software still writes. Never the encoding of this computer."""
+    data = Path(path).read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
 def extract_json(kind: str, path: str) -> list[dict]:
-    doc = json.loads(Path(path).read_text())
+    doc = json.loads(read_text(path))
     loc = lambda key: {"json_key": key}  # noqa: E731
     facts = []
     if doc.get("property_address") and kind != "policy":
@@ -67,10 +76,12 @@ def extract_json(kind: str, path: str) -> list[dict]:
         for key in ("number", "vendor", "date", "total"):
             if key in doc:
                 facts.append({"field": f"{kind}_{key}", "value": doc[key], "locator": loc(key)})
-        facts.append({"field": f"{kind}_line_sum", "value": round(sum(float(l["amount"]) for l in lines), 2),
-                      "locator": loc("lines[*].amount")})
-        facts.append({"field": f"{kind}_parts", "value": sorted({l["part"] for l in lines if l.get("part")}),
-                      "locator": loc("lines[*].part")})
+        amounts = [reading.money(l.get("amount")) for l in lines]
+        if lines and None not in amounts:  # a sum that skips a line would be wrong, so there is none
+            facts.append({"field": f"{kind}_line_sum", "value": round(sum(amounts), 2), "locator": loc("lines[*].amount")})
+        if lines:
+            facts.append({"field": f"{kind}_parts", "value": sorted({l["part"] for l in lines if l.get("part")}),
+                          "locator": loc("lines[*].part")})
     elif kind == "video_metadata":
         for key in ("creation_time", "duration_s", "device"):
             if key in doc:
@@ -110,13 +121,6 @@ def _labelled_lines(path: str) -> list[tuple[int, str, str, str]]:
     return out
 
 
-def _num(v: str) -> float | None:
-    try:
-        return float(v.replace(",", "").replace("GBP", "").replace("\u00a3", "").strip())
-    except ValueError:
-        return None
-
-
 def extract_pdf(kind: str, path: str) -> list[dict]:
     """Structured fields from partner forms. Each fact carries the line it was read from and its page."""
     facts: list[dict] = []
@@ -146,8 +150,8 @@ def extract_pdf(kind: str, path: str) -> list[dict]:
         elif kind == "valuation":
             if label in ("valuer", "valuation date"):
                 add(label.replace(" ", "_"), value, page, line)
-            elif label in ("rebuild cost", "contents value") and _num(value) is not None:
-                add(label.replace(" ", "_"), _num(value), page, line)
+            elif label in ("rebuild cost", "contents value") and reading.money(value) is not None:
+                add(label.replace(" ", "_"), reading.money(value), page, line)
         elif kind == "police_report":
             if label == "incident date":
                 add("police_incident_date", value, page, line)
@@ -163,12 +167,12 @@ def extract_pdf(kind: str, path: str) -> list[dict]:
                      "invoice date": "invoice_date"}[label], value, page, line)
             elif label == "vehicle registration":
                 add("vehicle_registration", value.upper(), page, line)
-            elif label == "total" and _num(value) is not None:
-                add("invoice_total", _num(value), page, line)
+            elif label == "total" and reading.money(value) is not None:
+                add("invoice_total", reading.money(value), page, line)
             elif label == "line":
                 part, _, amount = (x.strip() for x in value.partition("|"))
-                if _num(amount) is not None:
-                    amounts.append(_num(amount))
+                if reading.money(amount) is not None:
+                    amounts.append(reading.money(amount))
                     if part not in ("labour", "labor"):
                         parts.append(part)
         elif kind == "expert_report":
@@ -212,10 +216,10 @@ def document_text(kind: str, path: str) -> str:
     if suffix == ".pdf":
         return "\n\n".join(f"[page {n}]\n{t}" for n, t in enumerate(pdf_pages(path), 1))
     if suffix in (".txt", ".md"):
-        return Path(path).read_text(errors="replace")
+        return read_text(path)
     if suffix == ".json":
         try:
-            doc = json.loads(Path(path).read_text())
+            doc = json.loads(read_text(path))
         except ValueError:
             return ""
         return "\n".join(f"{k}: {json.dumps(v) if isinstance(v, (list, dict)) else v}" for k, v in doc.items())
@@ -227,9 +231,26 @@ JSON_KINDS = {"claim_form", "invoice", "estimate", "video_metadata", "policy", "
 PDF_KINDS = {"police_report", "invoice", "expert_report", "policy_wording", "fire_report", "valuation"}
 
 
+KINDS = {"photo", "video"} | TEXT_KINDS | JSON_KINDS | PDF_KINDS
+
+
+def _broken_pdf(filename: str, data: bytes) -> str | None:
+    try:
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            if doc.needs_pass:
+                return f"{filename} is locked with a password. Send a copy without one."
+            if doc.page_count:
+                return None
+    except Exception:
+        pass
+    return f"{filename} is damaged and cannot be opened. Send it again."
+
+
 def wrong_type(kind: str, filename: str, data: bytes) -> str | None:
     """Why this file cannot be the kind of evidence it was sent as, or None if it can."""
     label = kind.replace("_", " ")
+    if kind not in KINDS:
+        return f"{label} is not a type of evidence the app knows. Choose one of: {', '.join(sorted(KINDS)).replace('_', ' ')}."
     is_pdf = data.lstrip()[:5] == b"%PDF-"
     if kind == "photo":
         try:
@@ -239,7 +260,7 @@ def wrong_type(kind: str, filename: str, data: bytes) -> str | None:
         except Exception:
             return f"{filename} is not a picture the app can read. Send a JPG or PNG, or choose another type."
     if kind in PDF_KINDS and is_pdf and Path(filename).suffix.lower() == ".pdf":
-        return None
+        return _broken_pdf(filename, data)
     if kind in JSON_KINDS:
         try:
             ok = isinstance(json.loads(data), dict)
@@ -264,5 +285,5 @@ def extract(s, kind: str, path: str, sha256: str) -> tuple[list[dict], dict]:
     if kind in JSON_KINDS:
         return extract_json(kind, path), {"kind": "parser", "id": f"json-{kind}", "version": "1"}
     if kind in TEXT_KINDS:
-        return ai.extract_text_facts(s, Path(path).read_text(errors="replace"), sha256)
+        return ai.extract_text_facts(s, read_text(path), sha256)
     return [], {"kind": "none", "id": "unsupported", "version": "1"}

@@ -273,6 +273,9 @@ Evidence kinds: `photo`, `video` (mp4), `video_metadata`, `estimate`, `invoice`,
 - **Exactly-once actions** (`app/worker.py`). Jobs and the outbox live in PostgreSQL and are claimed with
   `FOR UPDATE SKIP LOCKED`. The gateway ledger keys each action by an idempotency key, and partners are called with that key.
   Failed calls retry with backoff, then mark the action "needs attention" for a person to resume.
+- **No silent failures** (`app/reading.py`, `app/rules.py`). A file that cannot be read, or only in part, is flagged on the case with the reason,
+  and an unreadable one does not count as received. Each check runs on its own, so one that breaks is reported and the others still run.
+  A job held by a crashed worker runs again when its lease ends (`JOB_LEASE_S`, default 900; at once on a single-process restart).
 - **Policy as code** (`app/policy.yaml`). It sets auto vs approval tiers, stops anyone approving their own proposal,
   sets decision authority by role and amount, and forbids `decision.*` for automation.
 

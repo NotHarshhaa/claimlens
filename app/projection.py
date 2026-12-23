@@ -6,7 +6,7 @@ def project(events: list[Event]) -> dict:
     st: dict = {
         "case": {}, "evidence": {}, "facts": [], "inferences": [], "issues": {},
         "actions": {}, "decisions": [], "notes": [], "review_required": [], "hypotheses": {}, "agents": {},
-        "investigation": {},
+        "investigation": {}, "checks_failed": False,
         "as_of_seq": 0,
     }
     for ev in events:
@@ -24,6 +24,14 @@ def project(events: list[Event]) -> dict:
                     old["superseded_by"] = p["evidence_id"]
             if p.get("duplicate_of"):
                 st["evidence"][p["evidence_id"]]["status"] = "duplicate"
+        elif t == "evidence.checked":  # how well the file could be read; the latest reading counts
+            if p["evidence_id"] in st["evidence"]:
+                st["evidence"][p["evidence_id"]].update({k: p[k] for k in ("read_problems", "unreadable", "can_retry")})
+        elif t == "evidence.retry_requested":
+            if p["evidence_id"] in st["evidence"]:
+                st["evidence"][p["evidence_id"]]["can_retry"] = False
+        elif t in ("case.checks_failed", "case.checks_recovered"):
+            st["checks_failed"] = t == "case.checks_failed"
         elif t == "fact.recorded":
             st["facts"].append({**p, "epistemic_type": ev.epistemic_type, "seq": ev.seq})
         elif t == "inference.recorded":

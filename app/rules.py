@@ -3,11 +3,14 @@
 Each issue has a stable key, so re-running the rules after new evidence raises new issues and
 resolves ones that no longer hold. Issues are inferences, never decisions.
 """
+import logging
 import math
 import re
 from datetime import datetime, timedelta
 
 from .projection import current_facts, photo_damage
+
+log = logging.getLogger("claimlens.rules")
 
 SEVERITY = {"high": 3, "medium": 2, "low": 1}
 REQUIRED_KINDS = {
@@ -150,12 +153,23 @@ SOURCE = {"policy": "policy_admin", "estimate": "repairer", "police_report": "po
           "expert_report": "assessor", "valuation": "valuer"}
 
 
-def evaluate(st: dict) -> dict[str, dict]:
-    case = st["case"]
-    out: dict[str, dict] = {}
-    loss = _dt(case.get("loss_time"))
-    loss_gps = case.get("loss_gps")
+def _check_reading(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
+    """Files that could not be read, or only in part. Nothing about them has been checked, so a person must look."""
+    for ev in st["evidence"].values():
+        if ev["status"] != "active" or not ev.get("read_problems"):
+            continue
+        eid, kind = ev["evidence_id"], ev["kind"]
+        bad = bool(ev.get("unreadable"))
+        out[f"unread:{eid}"] = _issue(
+            f"unread:{eid}", "attention.unread", "high" if bad else "medium",
+            f"{ev['filename']} could not be read: a person needs to check it" if bad
+            else f"{ev['filename']} was only partly read: a person needs to check it", [eid],
+            {"action_type": "request_evidence", "params": {"kind": kind, "from": SOURCE.get(kind, "claimant"),
+             "reason": f"a clear, readable copy of {ev['filename']}"}} if bad and not ev.get("can_retry") else None,
+            problems=ev["read_problems"])
 
+
+def _check_photo_dates(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     # Once dashcam data is here, asking for it again is useless: the photo's own date is what is left to check.
     has_dashcam = any(e["kind"] == "video_metadata" and e["status"] == "active" for e in st["evidence"].values())
     date_check = ({"kind": "photo", "from": "claimant", "reason": "original photo files, to check the camera date"}
@@ -170,6 +184,8 @@ def evaluate(st: dict) -> dict[str, dict]:
                 {"action_type": "request_evidence", "params": date_check},
                 photo_time=f["value"], loss_time=case.get("loss_time"))
 
+
+def _check_video_dates(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     for f in current_facts(st, "video_creation_time"):
         t = _dt(f["value"])
         if loss and t and abs(t - loss) > timedelta(hours=2):
@@ -178,6 +194,9 @@ def evaluate(st: dict) -> dict[str, dict]:
                 "Video recorded far from the reported loss time", [f["evidence_id"]],
                 video_time=f["value"], loss_time=case.get("loss_time"))
 
+
+def _check_location(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
+    loss_gps = case.get("loss_gps")
     if loss_gps:
         for f in current_facts(st, "gps"):
             d = _km(loss_gps, f["value"])
@@ -188,6 +207,8 @@ def evaluate(st: dict) -> dict[str, dict]:
                     {"action_type": "request_evidence", "params": {"kind": "witness_statement", "from": "claimant",
                      "reason": "confirm where the loss happened"}}, distance_km=round(d, 1))
 
+
+def _check_totals(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     for kind in ("invoice", "estimate", "item_list"):
         totals = {f["evidence_id"]: f["value"] for f in current_facts(st, f"{kind}_total")}
         for f in current_facts(st, f"{kind}_line_sum"):
@@ -199,6 +220,8 @@ def evaluate(st: dict) -> dict[str, dict]:
                     {"action_type": "request_evidence", "params": {
                         "kind": kind, "from": "claimant" if kind == "item_list" else "repairer", "reason": "corrected document"}}, stated_total=total, line_sum=f["value"])
 
+
+def _check_damaged_parts(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     visible, before = damaged_parts(st)
     if visible:
         for f in current_facts(st, "estimate_parts"):
@@ -214,6 +237,8 @@ def evaluate(st: dict) -> dict[str, dict]:
                     {"action_type": "request_evidence", "params": {"kind": "estimate", "from": "repairer",
                      "reason": f"justify or remove: {', '.join(extra)}"}}, parts=extra)
 
+
+def _check_weather(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     weather = {}
     for f in current_facts(st, "weather"):
         weather.setdefault(str(f["value"]).lower(), []).append(f["evidence_id"])
@@ -223,12 +248,16 @@ def evaluate(st: dict) -> dict[str, dict]:
             sorted({e for ids in weather.values() for e in ids}),
             {"action_type": "run_analysis", "params": {"analysis": "weather_lookup"}}, values=weather)
 
+
+def _check_edited_photos(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     for f in current_facts(st, "editing_software"):
         out[f"anomaly-edit:{f['evidence_id']}"] = _issue(
             f"anomaly-edit:{f['evidence_id']}", "anomaly", "medium",
             "Photo metadata names editing software (an indicator, not a finding)", [f["evidence_id"]],
             software=f["value"])
 
+
+def _check_duplicates(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     for ev in st["evidence"].values():
         if ev["status"] == "duplicate":
             out[f"duplicate:{ev['evidence_id']}"] = _issue(
@@ -240,6 +269,8 @@ def evaluate(st: dict) -> dict[str, dict]:
                 f"near-dup:{inf['evidence_id']}", "duplicate", "low", "Photo looks like another photo in the case",
                 [inf["evidence_id"], inf["value"]], distance=inf.get("distance"))
 
+
+def _check_policy_dates(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     for f in current_facts(st, "policy_start"):
         ends = [g["value"] for g in current_facts(st, "policy_end") if g["evidence_id"] == f["evidence_id"]]
         start, end = _dt(f["value"]), _dt(ends[0]) if ends else None
@@ -254,6 +285,8 @@ def evaluate(st: dict) -> dict[str, dict]:
                 {"action_type": "request_evidence", "params": {"kind": "policy", "from": "policy_admin",
                  "reason": "confirm the dates the cover was active, and any changes to the policy"}}, start=f["value"], end=ends[0])
 
+
+def _check_policy_wording(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     if loss and not any(k.startswith("policy-dates:") for k in out):  # else the policy itself is the problem
         for f in current_facts(st, "wording_period"):
             start, end = map(_dt, f["value"])
@@ -264,6 +297,8 @@ def evaluate(st: dict) -> dict[str, dict]:
                     {"action_type": "request_evidence", "params": {"kind": "policy_wording", "from": "policy_admin",
                      "reason": f"the wording that applied on {loss.date()}"}}, period=f["value"])
 
+
+def _check_document_dates(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     for kind, field in (("estimate", "estimate_date"), ("invoice", "invoice_date"), ("expert_report", "expert_inspection_date")):
         for f in current_facts(st, field):
             d = _dt(f["value"])
@@ -274,6 +309,8 @@ def evaluate(st: dict) -> dict[str, dict]:
                     {"action_type": "request_evidence", "params": {"kind": kind, "from": "assessor" if kind == "expert_report"
                      else "repairer", "reason": "a document made after the loss"}}, document_date=f["value"])
 
+
+def _check_policy_number(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     for f in current_facts(st, "policy_policy_number"):
         plain = [re.sub(r"[\s-]", "", str(v)).upper() for v in (f["value"], case.get("policy_number") or "")]
         if plain[1] and plain[0] != plain[1]:
@@ -284,6 +321,8 @@ def evaluate(st: dict) -> dict[str, dict]:
                  "reason": f"claim says {case['policy_number']}, record says {f['value']}"}},
                 claim=case["policy_number"], policy=f["value"])
 
+
+def _check_report_dates(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     for f, who in [(f, who) for who in ("police", "fire") for f in current_facts(st, f"{who}_incident_date")]:
         d = _dt(f["value"])
         if loss and d and d.date() != loss.date():
@@ -295,9 +334,13 @@ def evaluate(st: dict) -> dict[str, dict]:
                  "reason": f"claim says {loss.date()}, {who} report says {d.date()}"}},
                 report_date=f["value"], claim_date=str(loss.date()))
 
+
+def _check_property_cover(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     if is_property(case):
         out.update(_property(st, loss))
 
+
+def _check_vehicle_registration(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     policy_regs = {f["evidence_id"]: str(f["value"]).replace(" ", "").upper()
                    for f in current_facts(st, "policy_vehicle_registration")}
     for f in current_facts(st, "vehicle_registration"):
@@ -311,11 +354,41 @@ def evaluate(st: dict) -> dict[str, dict]:
                  else "claimant", "reason": f"registration {f['value']} is not the policy vehicle"}},
                 found=f["value"], policy=sorted(policy_regs.values()))
 
-    active_kinds = {e["kind"] for e in st["evidence"].values() if e["status"] == "active"}
+
+def _check_missing_evidence(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
+    # A file nobody could read has not delivered what it was sent for, so it does not fill the gap.
+    active_kinds = {e["kind"] for e in st["evidence"].values() if e["status"] == "active" and not e.get("unreadable")}
     for kind in REQUIRED_KINDS.get(case.get("claim_type", ""), []):
         if kind not in active_kinds:
             out[f"gap:{kind}"] = _issue(
                 f"gap:{kind}", "gap.missing_required", "medium", f"Missing required evidence: {kind.replace('_', ' ')}", [],
                 {"action_type": "request_evidence", "params": {"kind": kind, "from": SOURCE.get(kind, "claimant"),
                  "reason": "required for this claim type"}})
+
+
+CHECKS = [_check_reading, _check_photo_dates, _check_video_dates, _check_location, _check_totals, _check_damaged_parts,
+          _check_weather, _check_edited_photos, _check_duplicates, _check_policy_dates, _check_policy_wording,
+          _check_document_dates, _check_policy_number, _check_report_dates, _check_property_cover,
+          _check_vehicle_registration, _check_missing_evidence]
+
+
+def check_failed(name: str) -> dict[str, dict]:
+    """The finding to show when a check breaks: its result is unknown, which is not the same as 'nothing found'."""
+    key = f"check-failed:{name}"
+    return {key: _issue(key, "attention.check_failed", "high",
+                        f"The {name.replace('_', ' ')} check could not run, so its result is unknown", [])}
+
+
+def evaluate(st: dict) -> dict[str, dict]:
+    """Run every check on its own. One that breaks is reported as an issue and never stops the others."""
+    case = st["case"]
+    out: dict[str, dict] = {}
+    loss = _dt(case.get("loss_time"))
+    for check in CHECKS:
+        try:
+            check(st, case, loss, out)
+        except Exception:
+            name = check.__name__.removeprefix("_check_")
+            log.exception("check %s failed", name)
+            out.update(check_failed(name))
     return out
