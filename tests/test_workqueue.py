@@ -236,15 +236,16 @@ def test_the_auditor_sees_the_queue_but_changes_nothing(case, client):
 # ---------- order and size ----------
 
 def test_an_overdue_claim_comes_first_even_while_it_waits(case):
-    late, fresh = case(sla=1), case(sla=60)
+    late, tomorrow, fresh = case(sla=1), case(sla=2), case(sla=60)
     late.act(type_="order_expert_inspection", cost=900)  # for Ada, only Sam's approval is left on this one
     from app.auth import USERS
     summary = {c: v for c, v in workqueue_summaries().items()}
     summary[late.id]["todos"] = [t for t in summary[late.id]["todos"] if t["kind"] == "approval"]
     with session_scope() as s:
-        items = workqueue.build(s, {"id": "ada", **USERS["ada"]}, "all", limit=500, now=now() + timedelta(days=2))["items"]
+        items = workqueue.build(s, {"id": "ada", **USERS["ada"]}, "all", limit=500, now=now() + timedelta(days=1.5))["items"]
     ids = [e["case_id"] for e in items]
-    assert items[ids.index(late.id)]["status"] == "waiting" and ids.index(late.id) < ids.index(fresh.id)
+    assert items[ids.index(late.id)]["status"] == "waiting" and ids.index(late.id) < ids.index(tomorrow.id) < ids.index(fresh.id)
+    assert (items[ids.index(tomorrow.id)]["status"], items[ids.index(tomorrow.id)]["urgency"]) == ("todo", "now")  # due within a day, not late
 
 
 def workqueue_summaries():
@@ -339,6 +340,7 @@ def test_a_claim_needs_the_time_of_the_loss_not_only_the_day(client):
     ("expert_pre_existing_parts", "rear bumper", "No damage to the bonnet. The rear bumper was damaged before the event.", ["rear_bumper"]),
     ("expert_consistent_with_loss", "yes", "No repairs were necessary, but the damage is consistent with the reported impact", True),
     ("expert_consistent_with_loss", "yes", "The damage looks consistent with the impact but is not", None),
+    ("expert_consistent_with_loss", "no", "The damage looks consistent with the impact but is not", False),
     ("expert_consistent_with_loss", "yes", "It is not consistent with a rear impact, but consistent with a side one", None),
     ("expert_pre_existing_parts", "rear bumper", "No damage to the bonnet, but the rear bumper was damaged before the event.", ["rear_bumper"]),
     ("expert_pre_existing_parts", "bonnet", "No damage to the bonnet, but the rear bumper was damaged before the event.", None),
