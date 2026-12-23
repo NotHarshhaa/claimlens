@@ -593,7 +593,7 @@ Events (Kafka topics): `evidence.received`, `extraction.completed`, `assertion.r
 
 ---
 
-## 25. As-built implementation notes (`feature` branch)
+## 25. As-built implementation notes (`master` branch)
 
 This section records where the running hackathon implementation extends or refines the baseline profile in Section 1.4:
 
