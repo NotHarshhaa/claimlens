@@ -252,6 +252,7 @@ It talks to the API at `API_URL` (default http://127.0.0.1:8000). `docker compos
 | AI investigator | `POST /cases/{id}/investigation` (optional `goal`), `GET /cases/{id}/investigation` |
 | Chat | `POST /cases/{id}/chat` (`question`, optional `history`; `?as_of=…` asks about an earlier point) |
 | Hypotheses | `GET /cases/{id}/hypotheses`, `POST /cases/{id}/hypotheses/{hid}/review` |
+| Daily work queue | `GET /queue` (`scope=mine`, `unassigned` or `all`; `find`), `POST /cases/{id}/assign`, `POST /actions/{id}/remind` |
 | Partial failure demo | `POST /admin/faults`, `POST /actions/{id}/resume`, `GET /admin/deliveries` |
 | UI helpers | `GET /approvals` (pending across cases), `GET /evidence/{id}/file`, `POST /admin/load-sample` (`?name=` for a problem claim), `GET /admin/problem-claims`, `POST /cases/{id}/sample-evidence` |
 
@@ -281,6 +282,10 @@ and structured documents JSON. Also `photo` (JPG, PNG, HEIC), `video` (mp4), and
   bill lines plus VAT are added up. Scans are read on this computer, with nothing sent out. With live AI, a model looks only for what is still missing,
   and its value must appear in an exact quote from the file. **Values from a scan or from the AI are unconfirmed until a person agrees or
   corrects them** (`POST /cases/{id}/evidence/{eid}/confirm`), and findings that rest on them say so. OCR does misread digits, so this step matters.
+- **Daily work queue** (`app/workqueue.py`). One list of what needs a person: files to check, approvals they can give, requests nobody answered
+  for 3 days, decisions whose evidence changed, and claims ready to decide. Failures and overdue claims come first, then the nearest deadline, and
+  every row says why. The deadline is `sla_days` from the day the claim was reported. Handlers take cases from a shared list; a senior adjuster can
+  move anyone's. Only claims that changed are worked out again.
 - **Policy as code** (`app/policy.yaml`). It sets auto vs approval tiers, stops anyone approving their own proposal,
   sets decision authority by role and amount, and forbids `decision.*` for automation.
 

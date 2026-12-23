@@ -44,7 +44,16 @@ export type CaseState = {
   inferences: Inference[]
   case: Record<string, any>; hypotheses: Record<string, Hypothesis>; evidence: Record<string, Evidence>; facts: Fact[]; issues: Record<string, Issue>
   actions: Record<string, Action>; decisions: Decision[]; review_required: any[]; notes: any[]
-  checks_failed: boolean; as_of_seq: number; what_we_dont_know: { open_gaps: number; open_contradictions: number }
+  owner: string | null; checks_failed: boolean; as_of_seq: number; what_we_dont_know: { open_gaps: number; open_contradictions: number }
+}
+export type QueueItem = {
+  case_id: string; claim_number: string; claim_type: string; owner: string | null; owner_name: string | null; due: string | null
+  status: 'todo' | 'waiting' | 'done'; urgency: 'now' | 'soon' | 'later'; why: string[]
+  todos: { kind: string; text: string; yours: boolean; action_id?: string }[]; waits: { text: string; days: number }[]
+}
+export type QueueView = {
+  scope: 'mine' | 'unassigned' | 'all'; scopes: Record<'mine' | 'unassigned' | 'all', number>; total: number; overdue: number
+  counts: Record<QueueItem['status'], number>; items: QueueItem[]
 }
 export type Ranked = {
   semantic_key: string; action_type: string; params: Record<string, unknown>; addresses: string[]

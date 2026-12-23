@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, type Action, type User } from './api'
 import { Empty, Panel, Status, actionLabel, askReason, fmtValue } from './ui'
+import { Queue } from './Queue'
 
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
 
 export function CasesPage({ user }: { user: User }) {
-  const [cases, setCases] = useState<{ case_id: string; claim_number: string }[]>([])
   const [problems, setProblems] = useState<{ name: string; title: string; summary: string; line: string }[]>([])
   const [busy, setBusy] = useState('')  // which sample is loading
   const [err, setErr] = useState('')
-  const load = useCallback(() => api('/cases').then(setCases).catch((e) => setErr(e.message)), [])
   useEffect(() => { api('/admin/problem-claims').then(setProblems).catch(() => {}) }, [user.id])
-  useEffect(() => { setErr(''); load() }, [load, user.id])  // a new sign-in clears the last person's error
+  useEffect(() => { setErr('') }, [user.id])  // a new sign-in clears the last person's error
 
   async function loadSample(name = '') {
     setBusy(name || 'main'); setErr('')
@@ -36,20 +35,14 @@ export function CasesPage({ user }: { user: User }) {
     <div className="page">
       <div className="stage">
         <div><h1 className="display">Cases</h1>
-          <p>Each case joins its photos, documents, video and statements, and shows where they disagree.</p></div>
+          <p>What needs you first, why, and by when.</p></div>
         {canWork(user) && <button className="primary" disabled={!!busy} onClick={() => loadSample()}>
           {busy === 'main' ? 'Loading…' : 'Load sample case'}</button>}
       </div>
       {err && <p className="error">{err}</p>}
+      <Queue key={user.id} user={user} />
       <div className="cols-2">
-        <div><Panel title="Open cases">
-          {cases.length === 0 ? <Empty>No cases yet. Load the sample case to start.</Empty> : (
-            <ul className="case-list">
-              {cases.map((c) => (
-                <li key={c.case_id}><a href={`#/case/${c.case_id}`}><b>{c.claim_number}</b><span className="mono">{c.case_id}</span></a></li>
-              ))}
-            </ul>)}
-        </Panel>
+        <div>
         {canWork(user) && [['motor', 'Motor problem claims'], ['property', 'Property problem claims']].map(([line, title]) => problems.some((p) => p.line === line) && (
           <Panel key={line} title={title}>
             <p className="muted">Ready-made claims with known problems, to see what the app catches.</p>

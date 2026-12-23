@@ -6,7 +6,7 @@ def project(events: list[Event]) -> dict:
     st: dict = {
         "case": {}, "evidence": {}, "facts": [], "inferences": [], "issues": {},
         "actions": {}, "decisions": [], "notes": [], "review_required": [], "hypotheses": {}, "agents": {},
-        "investigation": {}, "checks_failed": False,
+        "investigation": {}, "checks_failed": False, "owner": None,
         "as_of_seq": 0,
     }
     for ev in events:
@@ -14,7 +14,9 @@ def project(events: list[Event]) -> dict:
         t = ev.type
         st["as_of_seq"] = ev.seq
         if t == "case.created":
-            st["case"] = dict(p)
+            st["case"] = {**p, "opened_at": ev.recorded_at}
+        elif t == "case.assigned":
+            st["owner"] = p["owner"]
         elif t == "evidence.received":
             st["evidence"][p["evidence_id"]] = {**p, "status": "active", "recorded_at": ev.recorded_at, "seq": ev.seq}
             if p.get("supersedes"):
@@ -58,12 +60,13 @@ def project(events: list[Event]) -> dict:
                 st["issues"][p["key"]]["status"] = "resolved"
                 st["issues"][p["key"]]["resolved_reason"] = p.get("reason")
         elif t == "action.proposed":
-            st["actions"][p["action_id"]] = {**p, "status": p.get("status", "proposed"), "history": [t], "seq": ev.seq}
+            st["actions"][p["action_id"]] = {**p, "status": p.get("status", "proposed"), "history": [t], "seq": ev.seq, "updated_at": ev.recorded_at}
         elif t.startswith("action."):
             a = st["actions"].get(p.get("action_id"))
             if a:
                 a["status"] = t.split(".", 1)[1]
                 a["history"].append(t)
+                a["updated_at"] = ev.recorded_at
                 for k in ("external_ref", "error", "approved_by", "resumed_by"):
                     if k in p:
                         a[k] = p[k]
@@ -95,7 +98,7 @@ def project(events: list[Event]) -> dict:
             if p["id"] in st["hypotheses"]:
                 st["hypotheses"][p["id"]]["review"] = {**p, "actor": ev.actor, "seq": ev.seq}
         elif t == "decision.review_required":
-            st["review_required"].append(p)
+            st["review_required"].append({**p, "seq": ev.seq})
         elif t == "note.added":
             st["notes"].append({**p, "actor": ev.actor})
 
@@ -114,6 +117,13 @@ def photo_damage(st: dict) -> dict[str, dict]:
     """What the vision model saw in each current photo: evidence id -> its reading. AI inferences, not facts."""
     return {i["evidence_id"]: i for i in st["inferences"] if i.get("field") == "visible_damage"
             and st["evidence"].get(i["evidence_id"], {}).get("status") == "active"}
+
+
+def answered(st: dict, action: dict, kind: str | None = None) -> bool:
+    """Whether the evidence an action asked for has arrived since."""
+    kind = kind or action["params"].get("kind")
+    return bool(kind) and any(e["kind"] == kind and e["status"] == "active" and e.get("seq", 0) > action.get("seq", 0)
+                              for e in st["evidence"].values())
 
 
 def open_issues(st: dict) -> list[dict]:
