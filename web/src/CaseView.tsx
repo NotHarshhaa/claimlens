@@ -4,6 +4,7 @@ import { EPI_TYPES, Empty, EpiBadge, Panel, Pill, Severity, Status, actionLabel,
 import { TimelinePlan } from './drawings'
 import { Chat } from './Chat'
 import { Investigator } from './Investigator'
+import { Owner } from './Queue'
 
 type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'policy' | 'decisions' | 'audit'
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
@@ -86,6 +87,7 @@ export function CaseView({ caseId, user }: { caseId: string; user: User }) {
             <p className="eyebrow">{(c.claim_type || '').replace(/_/g, ' ')}, policy {c.policy_number}</p>
             <h1 className="display">{c.claim_number}</h1>
             <p className="case-meta">Loss reported {fmtTime(c.loss_time)}, {c.loss_location}</p>
+            <Owner caseId={caseId} owner={st.owner} user={user} readOnly={readOnly} run={run} />
           </div>
           <dl className="unknowns" aria-label="What we don't know">
             <div className={unknown.open_contradictions > 0 ? 'look' : ''}><dt>contradictions</dt><dd>{unknown.open_contradictions}</dd></div>
@@ -735,6 +737,7 @@ function summarise(e: AuditEvent): string {
     case 'issue.raised': return p.title
     case 'issue.resolved': return `Resolved ${p.key}`
     case 'action.proposed': return `${actionLabel(p.action_type)} · policy: ${p.policy.verdict}`
+    case 'case.assigned': return p.owner ? `Given to ${p.owner}` : 'Back on the shared list'
     case 'decision.recorded': return `${p.kind}: ${p.outcome}`
     case 'agent.started': return p.goal
     case 'agent.step': return p.kind === 'tool' ? `${p.tool} ${p.args?.file || p.args?.query || ''}${p.why ? `: ${p.why}` : ''}`

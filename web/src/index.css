@@ -476,3 +476,18 @@ input[type=file]::file-selector-button { font: inherit; font-size: 13px; border:
   .tabs button { flex: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- work queue ---------- */
+.q-scopes { width: fit-content; max-width: 100%; margin-bottom: 8px; }
+.q-head { font-size: 15px; font-weight: 550; margin: 18px 0 6px; }
+.q-list, .q-todos { list-style: none; margin: 0; padding: 0; }
+.q-row { display: flex; justify-content: space-between; gap: 16px; padding: 12px 16px; margin-bottom: 8px; border-radius: var(--r-small); background: var(--gray); border-left: 5px solid transparent; }
+.q-now { border-left-color: var(--lime); box-shadow: inset 0 0 0 1px var(--ink); }
+.q-soon { border-left-color: var(--input); }
+.q-main { min-width: 0; }
+.page > .panel + .cols-2 { margin-top: 16px; }
+.q-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.q-top b { font-size: 17px; }
+.q-todos { margin-top: 4px; font-size: 14px; }
+.q-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; max-width: 40%; text-align: right; }
+@media (max-width: 640px) { .q-row { flex-direction: column; } .q-side { flex-direction: row; align-items: center; max-width: none; flex-wrap: wrap; } }

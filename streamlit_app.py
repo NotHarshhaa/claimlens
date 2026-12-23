@@ -12,7 +12,7 @@ import streamlit as st
 
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")  # not "localhost": on Windows that waits 2 s per call
 TIMEOUT = 180  # seconds: the first load of a claim waits for live AI answers
-NEEDS_API_LEVEL = 3  # the dashboard uses endpoints added up to this level
+NEEDS_API_LEVEL = 4  # the dashboard uses endpoints added up to this level
 USERS = {"ada": ("Ada", "Claims handler"), "sam": ("Sam", "Senior adjuster"), "sia": ("Sia", "SIU investigator"),
          "otto": ("Otto", "Auditor, read-only")}
 LEVEL = {"strong_support": ("Strong support", "ok"), "some_support": ("Some support", "info"),
@@ -271,7 +271,9 @@ with st.sidebar:
             st.session_state.pop(k, None)
         st.rerun()
     st.divider()
-    page = st.radio("Screen", ["Case workspace", "All claims"], label_visibility="collapsed")
+    if "_go" in st.session_state:  # a button on another screen asked for this one
+        st.session_state.screen = st.session_state.pop("_go")
+    page = st.radio("Screen", ["Case workspace", "Work queue"], key="screen", label_visibility="collapsed")
     cases = api("GET", "/cases")
     if me != "otto" and st.button("+ Load sample case", use_container_width=True):
         load_claim("/admin/load-sample")
@@ -297,25 +299,36 @@ with st.sidebar:
 if st.session_state.get("_flash"):
     st.toast(st.session_state.pop("_flash"))
 
-# ---------- all claims ----------
+# ---------- work queue ----------
 
-if page == "All claims":
-    st.markdown("## All claims")
-    if not cases:
-        st.info("No claims yet. Use **Load sample case** in the sidebar.")
-    for c in cases:
-        d = api("GET", f"/cases/{c['case_id']}")
+if page == "Work queue":
+    st.markdown("## Work queue")
+    names = {"mine": "My work", "unassigned": "Unassigned", "all": "Everyone"}
+    scope = st.radio("Whose work", list(names), format_func=names.get, horizontal=True, index=2 if me == "otto" else 0, label_visibility="collapsed")
+    q = api("GET", f"/queue?scope={scope}")
+    st.caption(" · ".join(f"{names[k]}: {n}" for k, n in q["scopes"].items())
+               + f" — here: {q['counts']['todo']} to do, {q['counts']['waiting']} waiting for others, {q['overdue']} overdue")
+    if not q["items"]:
+        st.info("Nothing here. Look under **Unassigned** or **Everyone**, or load a sample case in the sidebar.")
+    tone = {"now": ("Do first", "bad"), "soon": ("Soon", "warn"), "later": ("Later", "muted")}
+    for i in q["items"]:
         left, right = st.columns([5, 1])
-        pend = sum(a["status"] == "pending_approval" for a in d["actions"].values())
+        tag = pill(*tone[i["urgency"]]) if i["status"] == "todo" else pill("Decided" if i["status"] == "done" else "Waiting for others", "muted")
+        lines = [t["text"] for t in i["todos"]] + [w["text"] for w in i["waits"]]
         with left:
-            show(f'<div class="card"><h4>{esc(c["claim_number"])} · {esc(d["case"].get("claim_type", "").replace("_", " "))}</h4>'
-                 f'<span class="muted">{len(d["evidence"])} files</span> &nbsp; '
-                 + pill(f'{d["what_we_dont_know"]["open_contradictions"]} contradictions', "warn")
-                 + pill(f'{d["what_we_dont_know"]["open_gaps"]} missing', "info" if not d["what_we_dont_know"]["open_gaps"] else "bad")
-                 + pill(f"{pend} awaiting approval", "info") + "</div>")
-        if right.button("Open", key=f"open-{c['case_id']}", use_container_width=True):
-            st.session_state.case_id = c["case_id"]
-            st.rerun()
+            show(f'<div class="card"><h4>{esc(i["claim_number"])} {tag}</h4><span class="muted">{esc(" · ".join(i["why"]))} · '
+                 f'{esc(i["owner_name"] or "Unassigned")}</span><br>{"<br>".join(esc(x) for x in lines)}</div>')
+        with right:
+            if st.button("Open", key=f"open-{i['case_id']}", use_container_width=True):
+                st.session_state.case_id = i["case_id"]
+                st.session_state["_go"] = "Case workspace"
+                st.rerun()
+            if me != "otto" and not i["owner"] and i["status"] != "done" and st.button("Take it", key=f"take-{i['case_id']}", use_container_width=True):
+                do("POST", f"/cases/{i['case_id']}/assign", f"{i['claim_number']} is yours.", json={"owner": me})
+            for t in i["todos"]:
+                if me != "otto" and t["kind"] == "chase" and t["yours"] and st.button(
+                        "Remind: " + t["text"].split(":")[0].removeprefix("Chase "), key=f"chase-{t['action_id']}", use_container_width=True):
+                    do("POST", f"/actions/{t['action_id']}/remind", "Reminder sent.")
     st.stop()
 
 if not cases:

@@ -22,11 +22,16 @@ def semantic_key(case_id: str, action_type: str, params: dict) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
+def deadline(st: dict) -> datetime | None:
+    """The claim's service deadline, counted from the day it was reported to us, not the day of the loss."""
+    start = _dt(st["case"].get("opened_at") or st["case"].get("loss_time"))
+    return start + timedelta(days=int(st["case"].get("sla_days", 14))) if start else None
+
+
 def rank(case_id: str, st: dict, now: datetime | None = None) -> list[dict]:
     now = now or datetime.now(timezone.utc).replace(tzinfo=None)
     in_flight = {a["semantic_key"] for a in st["actions"].values() if a["status"] in IN_FLIGHT}
-    loss = _dt(st["case"].get("loss_time"))
-    deadline = loss + timedelta(days=int(st["case"].get("sla_days", 14))) if loss else None
+    due = deadline(st)
 
     candidates: dict[str, dict] = {}
     for issue in open_issues(st):
@@ -52,7 +57,7 @@ def rank(case_id: str, st: dict, now: datetime | None = None) -> list[dict]:
     for key, c in candidates.items():
         if key in in_flight:
             continue  # already asked: never send the same request twice
-        days_left = (deadline - now).days if deadline else 30
+        days_left = (due - now).days if due else 30
         urgency = 3 if days_left <= 3 else 2 if days_left <= 7 else 1
         tests = [hid for hid in tests_of(c["action_type"], c["params"]) if hid in live]
         score = (10 * c["severity"] + 5 * len(c["addresses"]) + 4 * len(tests) + 3 * urgency
@@ -62,6 +67,6 @@ def rank(case_id: str, st: dict, now: datetime | None = None) -> list[dict]:
                *([f"highest severity {[k for k, v in SEVERITY.items() if v == c['severity']][0]}"]
                  if c["addresses"] else []),
                (f"{days_left} days to case deadline" if days_left >= 0 else f"case deadline passed {-days_left} days ago")
-               if deadline else "no deadline set"]
+               if due else "no deadline set"]
         ranked.append({**c, "tests_hypotheses": tests, "score": score, "explanation": "; ".join(why)})
     return sorted(ranked, key=lambda x: -x["score"])

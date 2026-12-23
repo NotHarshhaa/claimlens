@@ -9,11 +9,11 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import ai, extractors, forms, nba, policy, reading
+from . import ai, extractors, forms, nba, policy, reading, workqueue
 from .config import settings
 from .events import append_event, load_events
 from .models import ActionIndex, Case, EvidenceVersion, Job
-from .projection import current_facts, project
+from .projection import answered, current_facts, project
 
 
 def new_id(prefix: str) -> str:
@@ -146,6 +146,38 @@ def confirm_reading(s: Session, case_id: str, evidence_id: str, values: dict, no
                  {"evidence_id": evidence_id, "corrections": corrections, "note": note, "not_given": absent}, actor=user["id"])
     enqueue(s, "evaluate", case_id, {"trigger": evidence_id})
     return {"evidence_id": evidence_id, "corrected": sorted(corrections), "not_given": absent}
+
+
+def _lock(s: Session, case_id: str) -> None:
+    """Two people pressing at once on PostgreSQL take turns, so the second one sees what the first one did."""
+    s.execute(select(Case.id).where(Case.id == case_id).with_for_update()).scalar_one_or_none()
+
+
+def assign_case(s: Session, case_id: str, owner: str | None, user: dict) -> dict:
+    """Give a case to a person, or back to the shared list with None."""
+    _lock(s, case_id)
+    before = state(s, case_id)["owner"]
+    if before == owner:
+        return {"case_id": case_id, "owner": owner}
+    if problem := workqueue.may_assign(user, before, owner):
+        raise HTTPException(400 if problem.startswith("choose") else 403, problem)
+    append_event(s, case_id, "case.assigned", "USER_INPUT", {"owner": owner, "from": before}, actor=user["id"])
+    return {"case_id": case_id, "owner": owner}
+
+
+def remind(s: Session, action_id: str, user: dict) -> dict:
+    """Chase an evidence request nobody answered. Goes out like any other action: policy, idempotent delivery, audit."""
+    case_id, _ = find_action(s, action_id)
+    _lock(s, case_id)
+    st = state(s, case_id)
+    wait = next((w for w in workqueue.summarise(case_id, st)["waits"] if w.get("action_id") == action_id), None)
+    if wait is None:
+        raise HTTPException(409, "nobody is being waited for on this request")
+    if not workqueue.reminder_due(wait["since"]):
+        raise HTTPException(409, f"they were contacted less than {workqueue.CHASE_DAYS} days ago")
+    asked = st["actions"][action_id]["params"]
+    return propose_action(s, case_id, "notify_party", {
+        "to": asked.get("from") or "claimant", "about": asked.get("kind"), "request": action_id, "reminder": wait["reminders"] + 1}, user)
 
 
 def _policy_context(st: dict, action_type: str, params: dict) -> dict:
@@ -285,10 +317,7 @@ def hypotheses_view(st: dict) -> list[dict]:
         for a in st["actions"].values():
             if a["status"] in ("failed", "rejected") or hid not in tests_of(a["action_type"], a["params"]):
                 continue
-            kind = a["params"].get("kind")
-            arrived = kind and any(e["kind"] == kind and e["status"] == "active" and e.get("seq", 0) > a.get("seq", 0)
-                                   for e in st["evidence"].values())
-            if not arrived and not (a["action_type"] != "request_evidence" and a["status"] == "executed"):
+            if not answered(st, a) and not (a["action_type"] != "request_evidence" and a["status"] == "executed"):
                 awaiting.append({"action_id": a["action_id"], "action_type": a["action_type"], "params": a["params"],
                                  "status": a["status"]})
         out.append({**h, "awaiting": awaiting})

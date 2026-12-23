@@ -293,7 +293,7 @@ def extract(s, kind: str, path: str, sha256: str, use_ai: bool = True) -> tuple[
     if kind in JSON_KINDS:
         return extract_json(kind, path), {"kind": "parser", "id": f"json-{kind}", "version": "1"}
     if kind in TEXT_KINDS:
-        facts, prov = ai.extract_text_facts(s, words(kind, path), sha256)
+        facts, prov = ai.extract_text_facts(s, words(kind, path), sha256, use_ai)
         if is_document(kind, path) and any(p["scanned"] for p in pages(path)):
             facts = [{**f, "unconfirmed": True} for f in facts]
         return facts, prov

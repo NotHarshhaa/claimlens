@@ -30,7 +30,9 @@ def test_every_screen_renders(client):
     assert "Police report gives a different accident date" in page                  # investigation tab
     assert "Knowledge index (RAG)" in page and "chunks stored" in page and "local hashing model" in page
     assert "Hash chain intact" in page                                              # audit tab
-    at.sidebar.radio[0].set_value("All claims").run()
+    at.sidebar.radio[0].set_value("Work queue").run()
+    assert not at.exception, [e.value for e in at.exception]
+    [r for r in at.radio if r.label == "Whose work"][0].set_value("all").run()
     assert not at.exception, [e.value for e in at.exception]
     assert "CLM-2026-0142" in " ".join(m.value for m in at.markdown)
 

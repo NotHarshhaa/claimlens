@@ -1,13 +1,14 @@
 """HTTP API. Run with:  uvicorn app.main:app --reload"""
 import json
 import logging
+import re
 import threading
 import time
 import uuid
 from collections import Counter
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, ai, chat, investigator, knowledge, nba, ocr, problem_claims, rag, reading, rules, sample, services, worker
+from . import agents, ai, chat, investigator, knowledge, nba, ocr, problem_claims, rag, reading, rules, sample, services, worker, workqueue
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
@@ -27,7 +28,7 @@ from .projection import current_facts, open_issues, photo_damage
 logging.basicConfig(level=logging.INFO)
 
 # Bumped when the API gains endpoints the dashboard needs, so a stale server can be told apart from a bug.
-API_LEVEL = 3
+API_LEVEL = 4
 
 
 @asynccontextmanager
@@ -127,6 +128,8 @@ class FnolIn(BaseModel):
     def _real_time(cls, v: str) -> str:
         if not reading.is_date(v):
             raise ValueError("give the loss time as a date and time, for example 2026-03-03T18:40")
+        if not re.search(r"\d[T ]\d\d:?\d\d", v):  # read as midnight, it would argue with every photo of the day
+            raise ValueError("add the time of the loss, for example 2026-03-03T18:40")
         return v
 
     @field_validator("claim_type")
@@ -152,6 +155,29 @@ def create_case(body: FnolIn, user=Depends(require_role(*CASE_ROLES)), s: Sessio
 @app.get("/cases")
 def list_cases(user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
     return [{"case_id": c.id, "claim_number": c.claim_number} for c in s.execute(select(Case)).scalars()]
+
+
+@app.get("/queue")
+def work_queue(scope: str = Query("mine", pattern="^(mine|unassigned|all)$"), find: str = Query("", max_length=64),
+               limit: int = Query(100, ge=1, le=500), user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+    """Claims in the order to work on them, with what to do on each and why."""
+    return workqueue.build(s, user, scope, find, limit)
+
+
+@app.get("/owners")
+def list_owners(user=Depends(require_role(*READ_ROLES))):
+    """People a case can be given to."""
+    return workqueue.owners()
+
+
+class AssignIn(BaseModel):
+    owner: str | None
+
+
+@app.post("/cases/{case_id}/assign")
+def assign(case_id: str, body: AssignIn, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    """Take a case, pass it on, or put it back on the shared list (`owner: null`)."""
+    return services.assign_case(s, case_id, body.owner, user)
 
 
 @app.get("/cases/{case_id}")
@@ -373,6 +399,12 @@ def resume(action_id: str, user=Depends(require_role(*CASE_ROLES)), s: Session =
     return services.resume_action(s, action_id, user)
 
 
+@app.post("/actions/{action_id}/remind", status_code=201)
+def remind(action_id: str, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    """Send a reminder for an evidence request that was not answered."""
+    return services.remind(s, action_id, user)
+
+
 class DecisionIn(BaseModel):
     kind: str = Field(examples=["liability"])
     outcome: str = Field(examples=["accept_50_50"])
@@ -463,7 +495,10 @@ def evidence_file(evidence_id: str, preview: bool = False, user=Depends(require_
 def approvals_inbox(user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
     """Actions waiting for approval across all cases."""
     out = []
-    for c in s.execute(select(Case)).scalars():
+    waiting = {c for c, q in workqueue.summaries(s).items() if any(t["kind"] == "approval" for t in q["todos"])}
+    for c in s.execute(select(Case).order_by(Case.created_at)).scalars():
+        if c.id not in waiting:
+            continue
         for a in services.state(s, c.id)["actions"].values():
             if a["status"] == "pending_approval":
                 out.append({**a, "case_id": c.id, "claim_number": c.claim_number})
