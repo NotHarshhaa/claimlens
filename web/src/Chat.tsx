@@ -46,7 +46,7 @@ export function Chat({ caseId, asOf, onAnswer }: { caseId: string; asOf?: string
     <section className="chat" role="dialog" aria-label="Ask this case" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}>
       <header className="chat-head">
         <div><span className="brand"><LensMark />Ask this case</span>
-          <p>{asOf ? 'Answers from the case as it was at this point.' : 'Answers from this case’s files, with sources. It cannot decide or act.'}</p></div>
+          <p>{asOf ? 'Answers from the case as it was at this point.' : 'Answers from this case’s files and the knowledge base, with sources. It cannot decide or act.'}</p></div>
         <button className="on-dark" onClick={() => setOpen(false)}>Close</button>
       </header>
       <div className="chat-log" aria-live="polite">

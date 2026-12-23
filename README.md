@@ -163,7 +163,7 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
  Extraction                PyMuPDF forms · EXIF · OpenCV video · AI vision for photos · AI for free text (quotes verified)
         │
  RAG pipeline              chunk (by clause and page) → embed → ChromaDB → hybrid search
-        │                  (vector + BM25, fused by rank) → rerank → citation (file, page, clause)
+        │                  (vector + BM25) → rerank → citation (file, page, clause)
         │
  Investigation engine      LangGraph: evidence → contradiction → gap → hypotheses → policy → next action
         │                  fixed rules, no model: dates, sums, GPS, and photo damage against the bill
@@ -192,10 +192,10 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
 - **Gemini via OpenAI-compatible gateway.** Set `AI_MODE=openai`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`,
   `OPENAI_API_KEY=<your-gemini-key>`, `OPENAI_MODEL=gemini-3.5-flash-lite`, `EMBEDDINGS=openai`, and `OPENAI_EMBED_MODEL=gemini-embedding-001`
   (now forwarded by `docker-compose.yml` and compatible with responses that omit item `index`).
-- **Search.** `POST /cases/{id}/search` with scope `case`, `policy` or `history`. Superseded and duplicate files are never cited as current,
+- **Search.** `POST /cases/{id}/search` with scope `case`, `policy`, `history` or `knowledge`. Superseded and duplicate files are never cited as current,
   and a case's search never returns another case's text. `GET /cases/{id}/similar-claims` returns past synthetic claims as context only.
 - **Ask this case (chat).** `POST /cases/{id}/chat` answers questions about one claim. Each question runs the hybrid search over that
-  claim's current files and similar past claims in ChromaDB, adds the case's current findings from the event log, and sends only those
+  claim's current files, similar past claims and the knowledge base in ChromaDB, adds the case's current findings from the event log, and sends only those
   sources to the model. Every quote in the answer is checked against its source, and an answer with none that match is withheld.
   The model has no tools, so it cannot approve, decide or pay. Questions and answers are recorded in the audit trail.
 - **Agents are advisers.** The rule pipeline and the AI agents write findings as `AI_INFERENCE` events. They cannot send, approve or decide;
@@ -204,6 +204,9 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
 - **Embeddings.** The default is a local hashing model: it runs offline with no key, and it finds shared wording rather than paraphrases.
   Set `EMBEDDINGS=openai` (with `OPENAI_API_KEY`; model `OPENAI_EMBED_MODEL`, default `text-embedding-3-small`) for real semantic vectors.
   Each embedding kind has its own ChromaDB collection, so switching never mixes vectors. After switching, press **Rebuild index**.
+- **Knowledge base** (`knowledge/`, `app/knowledge.py`). General documents for every claim, committed with their chunks and vectors, so a fresh
+  clone has the same index without paying for it again. Add a PDF, TXT or MD file to `knowledge/documents`, run `python scripts/build_knowledge.py`
+  and commit. The chat and the search box use it and cite file, page and clause. The AI investigator does not: its findings must come from the claim.
 - **See the index.** Dashboard, **Policy and search** tab, **Knowledge index (RAG)**: files indexed, chunks stored, vector size, where the
   store lives, and every chunk of a file with its strongest vector numbers. **Rebuild index** re-chunks and re-embeds the case and shows
   the exact error if a file cannot be indexed. The same data is at `GET /cases/{id}/index`, `GET /cases/{id}/index/{evidence_id}` and `POST /cases/{id}/reindex`.
@@ -289,6 +292,15 @@ AI_MODE=claude ANTHROPIC_API_KEY=... uvicorn app.main:app
 
 Then press **Load sample case**. `tests/test_claude_mode.py` checks the Claude path offline: the exact request sent,
 quote verification, value mapping, caching and refusals, using a fake HTTP transport and no key.
+
+## Evaluation
+
+```bash
+python scripts/evaluate.py
+```
+
+This scores the live AI against answers written in advance: reading statements and photos, finding the right passage, the chatbot, and full
+investigations, including a clean claim and a document that gives the AI orders. **Results, every mistake and the limits:** [docs/evaluation.md](docs/evaluation.md).
 
 ## Security
 

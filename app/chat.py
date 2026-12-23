@@ -1,6 +1,6 @@
 """Ask this case: a retrieval-augmented chat over one claim. Read-only by construction.
 
-question -> hybrid search in ChromaDB (this case's current files, similar past claims) + the case's current findings
+question -> hybrid search in ChromaDB (this case's current files, similar past claims, the knowledge base) + the case's current findings
          -> the AI model answers from those sources only -> every quote it gives is checked against its source.
 
 The model gets text and returns text. It has no tools, so it cannot send, approve, decide or pay, whatever a user
@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from . import ai, nba, rag, services
+from . import ai, knowledge, nba, rag, services
 from .config import settings
 from .events import append_event
 from .projection import open_issues
@@ -27,17 +27,22 @@ SYSTEM = (
     "2. You are read-only and have no tools. Never say you approved, decided, paid, sent or changed anything, and never "
     "call anyone fraudulent. ONLY when the user asks you to do or decide something, start with 'I can't do that: a person "
     "decides, in the Decisions tab.' and then give two or three facts from the sources that would help them. "
+    "Asking what to check, what something means or whether a price or reason looks normal is NOT such a request: answer it. "
     "For every other question, do not mention decisions, the Decisions tab or your own limits.\n"
     "3. If the sources do not answer the question, set found to false and say briefly what is missing. Never guess.\n"
     "4. Be brief: at most 120 words, plain language, no headings or tables. Put [n] after each statement, n being the "
     "source number.\n"
     "5. For every source you used, add a citation with a short quote (3 to 25 words) copied exactly, character for "
     "character, from one place in that source.\n"
-    "6. If you use a similar past claim, say it is context and not a precedent. Otherwise do not mention past claims.\n"
-    "7. For what to do next, explain the lines that start with 'Next best action' and their reasons, in that order. "
+    "6. A clause under a heading such as 'What we do not cover' is an exclusion: say plainly that it is not covered. "
+    "If you use a similar past claim, say it is context and not a precedent. Otherwise do not mention past claims.\n"
+    "7. Sources named 'Knowledge base' are general guidance, not facts about this claim. Say so when you use one, and never "
+    "present what it says as something that happened here. When only general guidance answers the question, give that answer, "
+    "set found to true and say that it is guidance and that this claim's own policy decides. If it differs from this claim's own policy, the policy counts.\n"
+    "8. For what to do next, explain the lines that start with 'Next best action' and their reasons, in that order. "
     "Write in plain words: never repeat internal codes such as narrative, quantum or temporal."
 )
-WITHHELD = "I could not back that answer with an exact quote from the case, so I am not showing it. Try asking in another way."
+WITHHELD = "I could not back that answer with an exact quote from the sources, so I am not showing it. Try asking in another way."
 OFFLINE = "Chat needs an AI provider. Set one in .env, then start the app again."
 
 
@@ -88,7 +93,15 @@ def retrieve(case_id: str, st: dict, question: str, history: list[Turn]) -> list
                         "locator": h["locator"], "text": h["text"]})
     for h in rag.search_history(query, k=2):
         sources.append({"kind": "history", "label": f"Past claim {h['claim_id']}", "text": h["text"]})
+    for h in knowledge.search(query, k=4):
+        sources.append({"kind": "knowledge", "label": f"Knowledge base: {h['filename']}", "locator": h["locator"], "text": h["text"]})
     return sources
+
+
+def _name(source: dict) -> str:
+    """The source's name for the model. A policy clause also names its section: that is what says if it is covered or excluded."""
+    section = (source.get("locator") or {}).get("section")
+    return f"{source['label']}, under the heading: {section}" if section else source["label"]
 
 
 def _inert(text: str) -> str:
@@ -130,7 +143,7 @@ def ask(s: Session, case_id: str, body: ChatIn, user: dict, as_of: str | None = 
         raise HTTPException(503, OFFLINE)
     try:
         sources = retrieve(case_id, st, body.question, body.history)
-        blocks = "\n".join(f'<source n="{n}" name="{_inert(x["label"])}">\n{_inert(x["text"])}\n</source>'
+        blocks = "\n".join(f'<source n="{n}" name="{_inert(_name(x))}">\n{_inert(x["text"])}\n</source>'
                            for n, x in enumerate(sources, 1))
         talk = "\n".join(f"{t.role}: {t.text}" for t in body.history[-6:])
         reply, model = ai.chat(SYSTEM, f"{blocks}\n\n<conversation>\n{talk}\n</conversation>\n\nQuestion: {body.question}")
@@ -146,5 +159,5 @@ def ask(s: Session, case_id: str, body: ChatIn, user: dict, as_of: str | None = 
     append_event(s, case_id, "chat.asked", "USER_INPUT", {"question": body.question}, actor=user["id"])
     append_event(s, case_id, "chat.answered", "AI_INFERENCE",
                  {"answer": answer, "citations": citations, "grounded": grounded, "dropped_citations": dropped,
-                  "derivation": {"kind": "model", "model": model, "prompt_version": "chat-v1"}}, actor="svc:chat")
+                  "derivation": {"kind": "model", "model": model, "prompt_version": "chat-v3"}}, actor="svc:chat")
     return {"answer": answer, "citations": citations, "grounded": grounded, "searched": len(sources), "model": model}

@@ -38,7 +38,7 @@ flowchart TB
     subgraph WORKER["Background Worker"]
         EXT["Extractors (Rules First)\nEXIF/GPS/pHash · OpenCV · PyMuPDF · JSON"]
         AI["LLM Free-Text Extraction\nGemini 2.5 Flash / Claude / OpenAI / Mock\n(Exact quote verification + vocab norm)"]
-        RAG["Hybrid RAG Search\nChromaDB Vector + BM25 + RRF Fusion"]
+        RAG["Hybrid RAG Search\nChromaDB Vector + BM25 + Rerank"]
         LG["6-Node LangGraph Pipeline (Single Pass)\nevidence → contradiction → gap →\nhypotheses → policy → next_action"]
         GW["Idempotent Action Gateway\nRetries + Backoff + Needs Attention"]
     end
@@ -74,7 +74,7 @@ flowchart TB
 3. **Clause-aware chunking & Hybrid RAG (`app/rag.py`)**
    - Text is split by page markers and policy clause numbers (`Section 1`, `2.1`, etc.).
    - Chunks are embedded with **Gemini `gemini-embedding-001` (3072-d)** (or local 384-d hashing offline) and stored in ChromaDB collections isolated by embedding type.
-   - Search combines **vector similarity + BM25 keyword matching**, fused with **Reciprocal Rank Fusion (RRF)**.
+   - Search combines **vector similarity + BM25 keyword matching**, into one score. With a real embedding model, meaning leads and shared words add a bonus; with the built-in vectors the two are fused by rank (RRF).
 4. **6-Node LangGraph Investigation Engine (`app/agents.py`)**
    - Runs automatically after every extraction in a single pass:
      `evidence → contradiction → gap → hypotheses → policy → next_action`

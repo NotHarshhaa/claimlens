@@ -1,6 +1,7 @@
 """Settings read from environment variables. Defaults are safe for local runs and tests."""
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 
 DEFAULT_JWT_SECRET = "dev-only-secret-change-me-before-deploying"
@@ -11,6 +12,8 @@ class Settings:
     app_env: str = field(default_factory=lambda: os.getenv("APP_ENV", "development").lower())
     database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "sqlite:///./claimlens.db"))
     files_dir: str = field(default_factory=lambda: os.getenv("FILES_DIR", "./data/files"))
+    # Shared documents with their chunks and vectors, kept in the repository (see app/knowledge.py).
+    knowledge_dir: str = field(default_factory=lambda: os.getenv("KNOWLEDGE_DIR", str(Path(__file__).resolve().parents[1] / "knowledge")))
     jwt_secret: str = field(default_factory=lambda: os.getenv("JWT_SECRET", DEFAULT_JWT_SECRET))
     demo_auth: str = field(default_factory=lambda: os.getenv("ALLOW_DEMO_AUTH", "auto"))
     # "mock" makes no model calls (free, deterministic). "claude" calls the Claude API, "openai" calls OpenAI

@@ -15,7 +15,8 @@ _TMP = Path(os.environ.get("CLAIMLENS_TEST_TMP") or tempfile.mkdtemp(prefix="cla
 os.environ["CLAIMLENS_TEST_TMP"] = str(_TMP)
 os.environ.update(DATABASE_URL=os.getenv("TEST_DATABASE_URL") or f"sqlite:///{_TMP}/test.db",
                   FILES_DIR=str(_TMP / "files"), AI_MODE="mock", INLINE_WORKER="0", RETRY_BACKOFF_S="0",
-                  MAX_ACTION_ATTEMPTS="3", SAMPLE_DIR=str(_TMP / "sample"))
+                  MAX_ACTION_ATTEMPTS="3", SAMPLE_DIR=str(_TMP / "sample"),
+                  KNOWLEDGE_DIR=str(_TMP / "knowledge"))
 
 
 @pytest.fixture(scope="session", autouse=True)

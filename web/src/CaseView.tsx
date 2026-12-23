@@ -527,7 +527,7 @@ function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: stri
   const [clauses, setClauses] = useState<PolicyClause[]>([])
   const [similar, setSimilar] = useState<SearchHit[]>([])
   const [query, setQuery] = useState('pre-existing damage exclusion')
-  const [scope, setScope] = useState<'case' | 'policy' | 'history'>('policy')
+  const [scope, setScope] = useState<'case' | 'policy' | 'history' | 'knowledge'>('policy')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -588,10 +588,11 @@ function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: stri
         </Panel>
         <Panel title="Hybrid RAG search (vector + BM25)">
           <form className="search-bar" onSubmit={doSearch}>
-            <select value={scope} onChange={(e) => setScope(e.target.value as 'case' | 'policy' | 'history')}>
+            <select value={scope} onChange={(e) => setScope(e.target.value as 'case' | 'policy' | 'history' | 'knowledge')}>
               <option value="policy">Policy wording</option>
               <option value="case">Current case files</option>
               <option value="history">Similar past claims</option>
+              <option value="knowledge">Knowledge base</option>
             </select>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search clauses, evidence, or past claims…" />
             <button className="primary" type="submit" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>

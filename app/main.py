@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, ai, chat, investigator, nba, rag, sample, services, worker
+from . import agents, ai, chat, investigator, knowledge, nba, rag, sample, services, worker
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
@@ -229,16 +229,18 @@ def reindex(case_id: str, user=Depends(require_role(*CASE_ROLES)), s: Session = 
 
 class SearchIn(BaseModel):
     query: str = Field(min_length=2, max_length=300)
-    scope: str = Field("case", pattern="^(case|policy|history)$")
+    scope: str = Field("case", pattern="^(case|policy|history|knowledge)$")
 
 
 @app.post("/cases/{case_id}/search")
 def search(case_id: str, body: SearchIn, user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
-    """Find passages in this case's current documents (or its policy wording, or similar past claims).
+    """Find passages in this case's current documents (or its policy wording, similar past claims, or the shared knowledge base).
     Every hit names its source file and location. Retrieval only finds text; it concludes nothing."""
     st = services.state(s, case_id)
     if body.scope == "history":
         return {"scope": "history", "hits": rag.search_history(body.query)}
+    if body.scope == "knowledge":
+        return {"scope": "knowledge", "hits": knowledge.search(body.query, k=5)}
     active = {e["evidence_id"] for e in st["evidence"].values() if e["status"] == "active"}
     kinds = ["policy_wording", "policy"] if body.scope == "policy" else None
     return {"scope": body.scope, "hits": rag.search_case(case_id, body.query, active, kinds)}

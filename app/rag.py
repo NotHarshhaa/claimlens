@@ -1,18 +1,21 @@
 """Retrieval over case documents, policy wording and historical claims, always with a citation.
 
-Pipeline: chunk -> embed -> ChromaDB -> hybrid search (vector + BM25, fused by reciprocal rank) -> rerank.
+Pipeline: chunk -> embed -> ChromaDB -> hybrid search (vector + BM25) -> rerank.
 Embeddings are a local hashing model (no download, no key, deterministic), so the whole pipeline runs offline
 and in tests. Swap `embed()` for a hosted embedding model without touching the rest.
 Retrieval only finds text. It never decides anything: every hit names the file, page or clause it came from.
 """
+import base64
 import hashlib
 import json
 import logging
 import math
 import re
+import struct
 from pathlib import Path
 
 import chromadb
+import numpy as np
 from rank_bm25 import BM25Okapi
 
 from .config import settings
@@ -86,19 +89,30 @@ def _hash_embed(texts: list[str]) -> list[list[float]]:
     return out
 
 
+def pack(vector: list[float]) -> str:
+    """A vector as base64 of 32-bit floats: about a quarter of the size of the numbers written out."""
+    return base64.b64encode(struct.pack(f"<{len(vector)}f", *vector)).decode()
+
+
+def unpack(text: str) -> list[float]:
+    raw = base64.b64decode(text)
+    return list(struct.unpack(f"<{len(raw) // 4}f", raw))
+
+
 # ---------- chunking ----------
 
 _CLAUSE = re.compile(r"^(?:Section\s+)?(\d+(?:\.\d+)*)\.?\s+\S")
 
 
 def chunk(text: str, max_chars: int = 600) -> list[dict]:
-    """Split on policy clauses first, then paragraphs; carry the page marker and clause number as locator."""
-    chunks, page, buf, clause = [], 1, [], None
+    """Split on policy clauses first, then paragraphs; carry the page marker, clause number and section heading as locator."""
+    chunks, page, buf, clause, section = [], 1, [], None, None
 
     def flush():
         body = " ".join(buf).strip()
         if body:
-            chunks.append({"text": body, "locator": {"page": page, **({"clause": clause} if clause else {})}})
+            chunks.append({"text": body, "locator": {"page": page, **({"clause": clause} if clause else {}),
+                                                    **({"section": section} if clause and section else {})}})
         buf.clear()
 
     for raw in text.splitlines():
@@ -118,6 +132,8 @@ def chunk(text: str, max_chars: int = 600) -> list[dict]:
         elif c:
             flush()
             clause = None
+            if line.startswith("Section"):
+                section = line  # "What we do not cover" is what makes the clauses below it exclusions
         if sum(len(b) for b in buf) + len(line) > max_chars:
             flush()
         buf.append(line)
@@ -148,10 +164,11 @@ def index_evidence(case_id: str, evidence_id: str, kind: str, filename: str, tex
     parts = chunk(text)
     if not parts:
         return 0
+    vectors = embed([p["text"] for p in parts])
     col.add(ids=[f"{evidence_id}:{i}" for i in range(len(parts))], documents=[p["text"] for p in parts],
-            embeddings=embed([p["text"] for p in parts]),
+            embeddings=vectors,
             metadatas=[{"case_id": case_id, "evidence_id": evidence_id, "kind": kind, "filename": filename,
-                        "locator": json.dumps(p["locator"])} for p in parts])
+                        "locator": json.dumps(p["locator"]), "vector": pack(v)} for p, v in zip(parts, vectors)])
     return len(parts)
 
 
@@ -163,9 +180,9 @@ def index_history(path: Path | None = None) -> int:
     if col.count() >= len(claims):
         return len(claims)  # already indexed: do not pay for embeddings again
     docs = [f"{c['title']}. {c['summary']} Outcome: {c['outcome']}" for c in claims]
-    col.upsert(ids=[c["id"] for c in claims], documents=docs, embeddings=embed(docs),
+    col.upsert(ids=[c["id"] for c in claims], documents=docs, embeddings=(vectors := embed(docs)),
                metadatas=[{"claim_id": c["id"], "title": c["title"], "outcome": c["outcome"],
-                           "claim_type": c["claim_type"], "year": c["year"]} for c in claims])
+                           "claim_type": c["claim_type"], "year": c["year"], "vector": pack(v)} for c, v in zip(claims, vectors)])
     return len(claims)
 
 
@@ -175,14 +192,37 @@ def _rank(order: list[str]) -> dict[str, int]:
     return {i: r for r, i in enumerate(order)}
 
 
-def _hybrid(col, query: str, where: dict, k: int) -> list[dict]:
-    """Vector search and BM25 over the same filtered chunks, fused by reciprocal rank, then reranked."""
+def _nearest(col, vector: list[float], where: dict | None, n: int, ids: list[str], metas: list[dict]) -> dict[str, float]:
+    """The n nearest chunks, nearest first, with their cosine distance.
+
+    ChromaDB sometimes cannot load the index of a small collection ("Nothing found on disk", seen with 1.5.9). Its text
+    and metadata stay readable, so each chunk's metadata holds a copy of its vector and the distances are worked out here.
+    """
+    try:
+        got = col.query(query_embeddings=[vector], n_results=n, where=where, include=["distances"])
+        return dict(zip(got["ids"][0], got["distances"][0]))
+    except chromadb.errors.InternalError as e:
+        if not all(m.get("vector") for m in metas):
+            raise
+        log.warning("ChromaDB index for %s failed, using the stored vectors: %s", col.name, e)
+    stored, q = np.array([unpack(m["vector"]) for m in metas]), np.array(vector)
+    dist = 1 - stored @ q / (np.linalg.norm(stored, axis=1) * np.linalg.norm(q) + 1e-12)
+    return {ids[i]: float(dist[i]) for i in np.argsort(dist, kind="stable")[:n]}
+
+
+def _hybrid(col, query: str, where: dict | None, k: int) -> list[dict]:
+    """Vector search and BM25 over the same filtered chunks, combined into one score.
+
+    A hosted embedding model understands meaning, so its similarity leads and shared words add a little (chosen with
+    scripts/evaluate.py). The built-in vectors only see wording, so there the two rankings count equally.
+    """
     got = col.get(where=where, include=["documents", "metadatas"])
     if not got["ids"]:
         return []
     ids, docs, metas = got["ids"], got["documents"], got["metadatas"]
-    vec = col.query(query_embeddings=embed([query]), n_results=min(len(ids), max(k * 3, 10)), where=where)
-    v_rank = _rank(vec["ids"][0])
+    near = _nearest(col, embed([query])[0], where, min(len(ids), max(k * 3, 50)), ids, metas)
+    hosted = settings.embeddings == "openai"
+    v_rank = _rank(list(near))
     bm = BM25Okapi([_tokens(d) or ["_"] for d in docs])
     scores = bm.get_scores(_tokens(query) or ["_"])
     b_rank = _rank([ids[i] for i in sorted(range(len(ids)), key=lambda i: -scores[i]) if scores[i] > 0])
@@ -193,9 +233,10 @@ def _hybrid(col, query: str, where: dict, k: int) -> list[dict]:
             continue
         rrf = sum(1 / (60 + r[cid]) for r in (v_rank, b_rank) if cid in r)
         covered = len(q_terms & set(_tokens(docs[i]))) / (len(q_terms) or 1)
-        hits.append({"id": cid, "text": docs[i], "meta": metas[i], "score": rrf * 30 + 0.5 * covered,
+        score = 1 - near.get(cid, 1.0) + 0.1 * covered if hosted else rrf * 30 + 0.5 * covered
+        hits.append({"id": cid, "text": docs[i], "meta": metas[i], "score": score,
                      "matched_vector": cid in v_rank, "matched_keyword": cid in b_rank})
-    hits.sort(key=lambda h: -h["score"])  # rerank: fused rank plus how many query terms the chunk covers
+    hits.sort(key=lambda h: -h["score"])
     return hits[:k]
 
 
@@ -243,10 +284,13 @@ def index_counts(case_id: str) -> dict[str, int]:
 
 def chunks_of(evidence_id: str, top: int = 6) -> list[dict]:
     """The stored chunks of one file, each with its vector's strongest numbers (most of a local vector is zero)."""
-    got = _col("evidence").get(where={"evidence_id": evidence_id}, include=["documents", "metadatas", "embeddings"])
+    got = _col("evidence").get(where={"evidence_id": evidence_id}, include=["documents", "metadatas"])
     rows = []
-    for cid, doc, meta, vec in zip(got["ids"], got["documents"], got["metadatas"], got["embeddings"]):
-        vals = [float(x) for x in vec]
+    for cid, doc, meta in zip(got["ids"], got["documents"], got["metadatas"]):
+        if "vector" in meta:
+            vals = unpack(meta["vector"])
+        else:  # stored before vectors were copied to the metadata
+            vals = [float(x) for x in _col("evidence").get(ids=[cid], include=["embeddings"])["embeddings"][0]]
         strongest = sorted(range(len(vals)), key=lambda i: -abs(vals[i]))[:top]
         rows.append({"id": cid, "text": doc, "locator": json.loads(meta["locator"]), "dimensions": len(vals),
                      "nonzero": sum(v != 0 for v in vals),

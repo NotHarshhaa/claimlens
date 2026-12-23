@@ -206,6 +206,11 @@ Close:
 
 - **Is this production-ready?** The controls are real, the integrations are not. Before real use it needs single sign-on in place of the
   demo sign-in, access limits per case, encrypted file storage, malware scanning, and the latest audit hash kept outside the database.
+- **How did you evaluate it?** Three layers: automated tests for the code, 23 attacks for security, and an evaluation that scores the AI against
+  answers written in advance (`docs/evaluation.md`). It covers photos, statements, search, the chatbot and whole investigations, and it lists
+  every mistake. It found a real weakness in search, which we fixed and then checked on new questions.
+- **Is that enough for production?** No. The set is small and made up. The next step is hundreds of real claims labelled by claims experts, run in
+  shadow mode beside the people who decide today.
 - **Which parts are really agentic?** The investigator and the reviewer (`app/investigator.py`). The investigator is a model in a loop: it picks a
   tool, reads the result and picks again, up to 14 model calls. The reviewer is a separate model call that can send it back. The 6-step rule pipeline is
   LangGraph too, but it is fixed code with no model, on purpose: dates and sums should give the same answer every time.

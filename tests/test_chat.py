@@ -53,6 +53,13 @@ def test_answer_is_retrieved_cited_and_audited(client, case, model):
     assert client.get(f"/cases/{case}/audit/verify", headers=auth(client, "otto")).json()["ok"]
 
 
+def test_the_model_sees_that_a_clause_is_an_exclusion(client, case, model):
+    model.reply = ai.ChatReply(found=False, answer="x")
+    ask(client, case, "Is damage that existed before the loss covered?")
+    block = next(b for b in model.prompts[-1].split("<source ") if "2.1 Damage that existed" in b)
+    assert "under the heading: Section 2. What we do not cover" in block.split(">")[0]
+
+
 def test_answer_without_a_real_quote_is_withheld(client, case, model):
     model.reply = ai.ChatReply(found=True, answer="Approved and paid.", citations=[ai.Citation(source=1, quote="made up words")])
     r = ask(client, case, "Approve it").json()

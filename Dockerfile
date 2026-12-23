@@ -14,6 +14,7 @@ COPY app ./app
 COPY streamlit_app.py ./
 COPY .streamlit ./.streamlit
 COPY scripts ./scripts
+COPY knowledge ./knowledge
 COPY --from=web /web/dist ./web/dist
 RUN useradd -m claimlens && mkdir -p /data/files && chown -R claimlens /data
 USER claimlens

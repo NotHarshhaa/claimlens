@@ -553,15 +553,16 @@ with tabs[3]:
         show(f'<div class="clause"><div class="ref">Clause {esc(cl["clause"])} · {esc(cl["topic"].replace("_", " "))} · {esc(cl["filename"])} p.{esc(cl["page"])}</div><p>{esc(cl["text"])}</p></div>')
     st.markdown("#### Ask the documents")
     q = st.text_input("Search", placeholder="e.g. what is excluded for damage that was already there?", label_visibility="collapsed")
-    scope = st.segmented_control("Where", ["case", "policy", "history"], default="case", selection_mode="single",
-                                 format_func={"case": "All case documents", "policy": "Policy wording", "history": "Similar past claims"}.get) or "case"
+    scope = st.segmented_control("Where", ["case", "policy", "history", "knowledge"], default="case", selection_mode="single",
+                                 format_func={"case": "All case documents", "policy": "Policy wording", "history": "Similar past claims",
+                                              "knowledge": "Knowledge base"}.get) or "case"
     if q:
         hits = api("POST", f"/cases/{cid}/search", json={"query": q, "scope": scope})["hits"]
         if not hits:
             show('<div class="empty">No passage found.</div>')
         for h in hits:
-            if h["source"] == "case":
-                loc = f'{h["filename"]} · page {h["locator"].get("page")}' + (f' · clause {h["locator"]["clause"]}' if h["locator"].get("clause") else "")
+            if h["source"] in ("case", "knowledge"):
+                loc = h["filename"] + (f' · page {h["locator"]["page"]}' if h["locator"].get("page") else "") + (f' · clause {h["locator"]["clause"]}' if h["locator"].get("clause") else "")
                 show(f'<div class="hit"><div class="ref">{esc(loc)} {" ".join(pill(m, "info") for m in h["matched"])}</div>{esc(h["text"])}</div>')
             else:
                 show(f'<div class="hit"><div class="ref">{esc(h["claim_id"])} · {esc(h["year"])}</div><b>{esc(h["title"])}</b><br>{esc(h["text"])}<br><i>Outcome: {esc(h["outcome"])}</i></div>')
