@@ -335,7 +335,7 @@ if page == "Work queue":
             for t in i["todos"]:
                 if me != "otto" and t["kind"] == "chase" and t["yours"] and st.button(
                         "Remind: " + t["text"].split(":")[0].removeprefix("Chase "), key=f"chase-{t['action_id']}", use_container_width=True):
-                    do("POST", f"/actions/{t['action_id']}/remind", "Reminder sent.")
+                    do("POST", f"/actions/{t['action_id']}/remind", "Reminder queued. If it cannot be delivered, this list will say so.")
     st.stop()
 
 if not cases:

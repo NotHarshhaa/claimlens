@@ -175,6 +175,10 @@ def remind(s: Session, action_id: str, user: dict) -> dict:
         raise HTTPException(409, "nobody is being waited for on this request")
     if not workqueue.reminder_due(wait["since"]):
         raise HTTPException(409, f"they were contacted less than {workqueue.CHASE_DAYS} days ago")
+    stuck = next((a for a in st["actions"].values() if a["action_type"] == "notify_party" and a["status"] == "failed"
+                  and a["params"].get("request") == action_id), None)
+    if stuck:  # send the reminder that failed, under its own key, so it cannot arrive twice
+        return {**stuck, **resume_action(s, stuck["action_id"], user)}
     asked = st["actions"][action_id]["params"]
     return propose_action(s, case_id, "notify_party", {
         "to": asked.get("from") or "claimant", "about": asked.get("kind"), "request": action_id, "reminder": wait["reminders"] + 1}, user)

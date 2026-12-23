@@ -3,6 +3,7 @@
 `summarise` turns a case's state into to-dos and waits, with no clock and no user in it, so it is kept until the case
 changes. `place` adds both. Order is by due time, never by a hidden score, and every entry says why it is where it is.
 """
+import logging
 import re
 from datetime import datetime, timezone
 
@@ -14,14 +15,16 @@ from .auth import USERS
 from .models import Event
 from .projection import answered, current_facts, open_issues, project
 
+log = logging.getLogger("claimlens.workqueue")
 WORKERS = ("adjuster", "senior_adjuster", "siu")
 CHASE_DAYS = 3  # a request with no answer after this many days needs a reminder
 SOON_DAYS = 3
-_CLOSED = re.compile(r"\b(reject|declin|den(y|ied)|refus|repudiat|void|not covered)", re.I)
+_REFUSED = re.compile(r"\b(reject|declin|den(y|ied)|refus|repudiat|void|not covered)", re.I)
+_BUT_NOT = re.compile(r"\b(not|never|no|without|part(ly|ial(ly)?)?|\w+n['\u2019]t)\b", re.I)
 
 
 def _plain(word) -> str:
-    return {"policy_admin": "the policy team"}.get(word, str(word or "").replace("_", " "))
+    return {"policy_admin": "the policy team"}.get(str(word), str(word or "").replace("_", " "))
 
 
 def _action_words(action_type: str, params: dict) -> str:
@@ -32,9 +35,15 @@ def _action_words(action_type: str, params: dict) -> str:
             "payment.release": f"Pay £{params.get('amount')}"}.get(action_type, _plain(action_type))
 
 
+def _refuses(outcome: str) -> bool:
+    """Whether free text refuses cover. "Not declined" and "partly declined" do not, and when in doubt the claim stays open."""
+    return any((m := _REFUSED.search(part)) and not _BUT_NOT.search(part[:m.start()]) for part in re.split(r"[.,;:]", outcome))
+
+
 def is_decided(st: dict) -> bool:
     """A person settled the claim, or decided it is not covered. Nothing else ends the investigation."""
-    return any(d["kind"] == "settlement" or (d["kind"] == "coverage" and _CLOSED.search(d["outcome"])) for d in st["decisions"])
+    cover = [d for d in st["decisions"] if d["kind"] == "coverage"]
+    return any(d["kind"] == "settlement" for d in st["decisions"]) or bool(cover and _refuses(cover[-1]["outcome"]))  # the latest one counts
 
 
 def summarise(case_id: str, st: dict) -> dict:
@@ -79,14 +88,15 @@ def summarise(case_id: str, st: dict) -> dict:
 
     open_now = open_issues(st)
     if not decided:
-        wanted = {nba.semantic_key(case_id, i["remedy"]["action_type"], i["remedy"]["params"]) for i in open_now if i.get("remedy")}
+        asks = {s: {nba.semantic_key(case_id, i["remedy"]["action_type"], i["remedy"]["params"]) for i in st["issues"].values()
+                    if i.get("remedy") and i["status"] == s} for s in ("open", "resolved")}
+        moot = asks["resolved"] - asks["open"]  # the problem behind the request went away some other way
         for a in actions:
             if a["status"] in ("approved", "executing"):
                 waits.append({"text": f"{_action_words(a['action_type'], a['params'])}: being sent"})
             elif a["status"] == "executed" and a["action_type"] == "order_expert_inspection" and not answered(st, a, "expert_report"):
                 waits.append({"text": "Waiting for the expert report", "since": a["updated_at"]})
-            elif a["status"] == "executed" and a["action_type"] == "request_evidence" and not answered(st, a) and (
-                    a["semantic_key"] in wanted or not any(i.get("remedy") for i in open_now)):
+            elif a["status"] == "executed" and a["action_type"] == "request_evidence" and not answered(st, a) and a["semantic_key"] not in moot:
                 sent = [r for r in actions if r["action_type"] == "notify_party" and r["params"].get("request") == a["action_id"]
                         and r["status"] not in ("rejected", "failed")]
                 waits.append({"text": f"Waiting for {_plain(a['params'].get('kind'))} from {_plain(a['params'].get('from') or 'the claimant')}",
@@ -173,7 +183,15 @@ def summaries(s: Session) -> dict[str, dict]:
         for ev in s.execute(select(Event).where(Event.case_id.in_(stale[n:n + 50])).order_by(Event.case_id, Event.seq)).scalars():
             logs.setdefault(ev.case_id, []).append(ev)
         for case_id, events in logs.items():
-            _kept[case_id] = (events[-1].seq, summarise(case_id, project(events)))
+            st = project(events)
+            try:
+                summary = summarise(case_id, st)
+            except Exception:  # one odd claim must not take the list away from everyone
+                log.exception("could not summarise %s", case_id)
+                summary = {"claim_number": st["case"].get("claim_number"), "claim_type": st["case"].get("claim_type"), "owner": st["owner"],
+                           "due": None, "decided": False, "waits": [], "high": 0, "contradictions": 0, "gaps": 0,
+                           "todos": [{"kind": "broken", "text": "The app could not work out what this claim needs: open it and check", "who": "owner", "urgent": True}]}
+            _kept[case_id] = (events[-1].seq, summary)
         s.expunge_all()  # read-only: do not hold every event in memory
     return {c: _kept[c][1] for c in last}
 
@@ -185,7 +203,7 @@ def build(s: Session, user: dict, scope: str = "mine", find: str = "", limit: in
     if find.strip():
         every = [e for e in every if find.strip().lower() in str(e["claim_number"]).lower()]
     scopes = {"mine": [e for e in every if e["mine"]], "unassigned": [e for e in every if not e["owner"] and e["status"] != "done"], "all": every}
-    items = sorted(scopes[scope], key=lambda e: (_ORDER[e["status"]], _URGENCY[e["urgency"]], e["due"] or "9999", -e["high"], str(e["claim_number"])))
+    items = sorted(scopes[scope], key=lambda e: (e["status"] == "done" or e["urgency"] != "now", _ORDER[e["status"]], _URGENCY[e["urgency"]], e["due"] or "9999", -e["high"], str(e["claim_number"])))
     offset = min(offset, max(len(items) - 1, 0) // limit * limit)  # the list may have shrunk since the page was opened
     return {"scope": scope, "offset": offset, "scopes": {k: len(v) for k, v in scopes.items()}, "total": len(items),
             "counts": {k: sum(e["status"] == k for e in items) for k in _ORDER},

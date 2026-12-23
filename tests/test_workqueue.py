@@ -133,6 +133,27 @@ def test_a_request_with_no_answer_is_chased_once_every_few_days(case, client, mo
     assert c.post(f"/actions/{a['action_id']}/remind").status_code == 409
 
 
+def test_a_request_the_handler_thought_of_is_waited_for_too(case, client, monkeypatch):
+    c = case()  # other evidence is missing, but no finding asks for a statement
+    a = c.act("witness_statement", "claimant")
+    assert "Waiting for witness statement from claimant" in [w["text"] for w in c.seen()["waits"]] and "chase" in c.todos(days=4)
+    monkeypatch.setattr(workqueue, "CHASE_DAYS", 0)
+    assert c.post(f"/actions/{a['action_id']}/remind").status_code == 201
+
+
+def test_a_reminder_that_failed_is_sent_again_not_forgotten(case, client, monkeypatch):
+    c = case()
+    a = c.act()
+    monkeypatch.setattr(workqueue, "CHASE_DAYS", 0)
+    client.post("/admin/faults", json={"system": "comms_hub", "failures": 3}, headers=auth(client, "sam"))
+    first = c.post(f"/actions/{a['action_id']}/remind").json()
+    actions = lambda: client.get(f"/cases/{c.id}", headers=auth(client, "ada")).json()["actions"]  # noqa: E731
+    assert actions()[first["action_id"]]["status"] == "failed"
+    again = c.post(f"/actions/{a['action_id']}/remind").json()
+    assert again["action_id"] == first["action_id"] and again["status"] == "approved" and actions()[first["action_id"]]["status"] == "executed"
+    assert c.post(f"/actions/{a['action_id']}/remind").json()["params"]["reminder"] == 2
+
+
 def test_when_everything_is_asked_for_the_claim_waits(case, client):
     c = case()
     for _ in range(12):
@@ -164,11 +185,19 @@ def test_a_settled_claim_leaves_the_list_and_comes_back_if_its_evidence_changes(
     assert c.seen()["status"] == "done"
 
 
-@pytest.mark.parametrize("outcome, closed", [("Rejected", True), ("declined: policy lapsed", True), ("covered", False), ("accept", False)])
+@pytest.mark.parametrize("outcome, closed", [("Rejected", True), ("declined: policy lapsed", True), ("covered", False), ("accept", False),
+    ("not declined; coverage confirmed", False), ("no reason to refuse", False), ("partly declined", False), ("Refused: not within the terms", True), ("not covered", True)])
 def test_only_a_refusal_of_cover_closes_a_claim_without_a_settlement(case, outcome, closed):
     c = case()
     c.post(f"/cases/{c.id}/decisions", {"kind": "coverage", "outcome": outcome, "rationale": "read the policy"})
     assert (c.seen()["status"] == "done") == closed
+
+
+def test_the_latest_cover_decision_counts(case):
+    c = case()
+    for outcome, status in (("Rejected", "done"), ("covered", "todo"), ("Rejected", "done")):
+        c.post(f"/cases/{c.id}/decisions", {"kind": "coverage", "outcome": outcome, "rationale": "read the policy"})
+        assert c.seen()["status"] == status
 
 
 # ---------- who has it ----------
@@ -205,6 +234,35 @@ def test_the_auditor_sees_the_queue_but_changes_nothing(case, client):
 
 
 # ---------- order and size ----------
+
+def test_an_overdue_claim_comes_first_even_while_it_waits(case):
+    late, fresh = case(sla=1), case(sla=60)
+    late.act(type_="order_expert_inspection", cost=900)  # for Ada, only Sam's approval is left on this one
+    from app.auth import USERS
+    summary = {c: v for c, v in workqueue_summaries().items()}
+    summary[late.id]["todos"] = [t for t in summary[late.id]["todos"] if t["kind"] == "approval"]
+    with session_scope() as s:
+        items = workqueue.build(s, {"id": "ada", **USERS["ada"]}, "all", limit=500, now=now() + timedelta(days=2))["items"]
+    ids = [e["case_id"] for e in items]
+    assert items[ids.index(late.id)]["status"] == "waiting" and ids.index(late.id) < ids.index(fresh.id)
+
+
+def workqueue_summaries():
+    with session_scope() as s:
+        return workqueue.summaries(s)
+
+
+def test_one_odd_claim_does_not_take_the_list_away(case, client, monkeypatch):
+    c = case()
+    c.act(type_="order_expert_inspection", cost=350, analysis=["x"], to={"a": 1}, kind=["photo"])
+    for path in ("/queue?scope=all", "/approvals"):
+        assert client.get(path, headers=auth(client, "ada")).status_code == 200
+    monkeypatch.setattr(workqueue, "summarise", lambda *_: 1 / 0)
+    c.assign("ada")
+    assert c.seen()["todos"][0]["kind"] == "broken" and c.seen()["urgency"] == "now"
+    assert any(a["case_id"] == c.id for a in client.get("/approvals", headers=auth(client, "ada")).json())
+    workqueue._kept.pop(c.id)
+
 
 def test_the_order_is_overdue_then_due_soon_then_the_rest(case):
     late, soon, later = case(sla=0), case(sla=2), case(sla=60)
@@ -274,12 +332,29 @@ def test_a_claim_needs_the_time_of_the_loss_not_only_the_day(client):
     ("expert_consistent_with_loss", "no", "It is not known whether the damage is consistent with the loss", None),
     ("expert_consistent_with_loss", "no", "I cannot say the damage is consistent with the loss", None),
     ("expert_consistent_with_loss", "yes", "The damage may be consistent with the loss", None),
+    ("expert_consistent_with_loss", "yes", "No repairs were necessary. The damage is consistent with the reported impact.", True),
+    ("expert_consistent_with_loss", "yes", "Is the damage consistent with the loss? No.", None),
+    ("expert_consistent_with_loss", "yes", "Damage consistent with the loss. No.", None),
+    ("expert_consistent_with_loss", "yes", "The dent is consistent with it. The scratch is not consistent with it.", None),
+    ("expert_pre_existing_parts", "rear bumper", "No damage to the bonnet. The rear bumper was damaged before the event.", ["rear_bumper"]),
+    ("expert_pre_existing_parts", "bonnet", "No damage to the bonnet. The rear bumper was damaged before the event.", None),
+    ("expert_pre_existing_parts", "rear bumper, tailgate", "THE REAR BUMPER AND TAILGATE WERE DAMAGED BEFORE THE EVENT.", ["rear_bumper", "tailgate"]),
     ("expert_pre_existing_parts", "rear bumper", "It is unclear when the rear bumper was damaged", None),
     ("expert_pre_existing_parts", "rear bumper, tailgate", "The rear bumper was damaged before the event", ["rear_bumper"]),
     ("expert_pre_existing_parts", "tailgate", "The rear bumper was damaged before the event", None),
     ("expert_pre_existing_parts", "rear bumper", "There was no earlier damage to the rear bumper", None)])
 def test_the_ai_cannot_put_an_opinion_in_an_experts_mouth(field, value, quote, kept):
     assert ai._in_quote(field, value, quote) is kept or ai._in_quote(field, value, quote) == kept
+
+
+def test_an_answer_kept_from_the_model_is_still_credited_to_it(monkeypatch):
+    monkeypatch.setattr(ai, "settings", type(ai.settings)(**{**ai.settings.__dict__, "ai_mode": "openai"}))
+    monkeypatch.setattr(ai, "_openai_extract", lambda *_: ([{"field": "weather", "value": "rain", "quote": "raining"}], 1, 1))
+    sha = uuid.uuid4().hex
+    with session_scope() as s:
+        assert ai.extract_text_facts(s, "It was raining", uuid.uuid4().hex, use_ai=False)[1]["model"] == "mock-regex"
+        ai.extract_text_facts(s, "It was raining", sha)
+        assert ai.extract_text_facts(s, "It was raining", sha, use_ai=False)[1]["model"] == ai.settings.openai_model
 
 
 def test_a_statement_keeps_what_simple_reading_finds_while_the_ai_is_down(case, client, monkeypatch):
