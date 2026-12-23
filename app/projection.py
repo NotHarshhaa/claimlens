@@ -6,7 +6,7 @@ def project(events: list[Event]) -> dict:
     st: dict = {
         "case": {}, "evidence": {}, "facts": [], "inferences": [], "issues": {},
         "actions": {}, "decisions": [], "notes": [], "review_required": [], "hypotheses": {}, "agents": {},
-        "investigation": {}, "checks_failed": False, "owner": None,
+        "investigation": {}, "checks_failed": False, "owner": None, "contacts": {},
         "as_of_seq": 0,
     }
     for ev in events:
@@ -17,6 +17,10 @@ def project(events: list[Event]) -> dict:
             st["case"] = {**p, "opened_at": ev.recorded_at}
         elif t == "case.assigned":
             st["owner"] = p["owner"]
+        elif t == "contact.saved":
+            st["contacts"].pop(p["party"], None)
+            if p["email"]:
+                st["contacts"][p["party"]] = p["email"]
         elif t == "evidence.received":
             st["evidence"][p["evidence_id"]] = {**p, "status": "active", "recorded_at": ev.recorded_at, "seq": ev.seq}
             if p.get("supersedes"):
@@ -67,7 +71,8 @@ def project(events: list[Event]) -> dict:
                 a["status"] = t.split(".", 1)[1]
                 a["history"].append(t)
                 a["updated_at"] = ev.recorded_at
-                for k in ("external_ref", "error", "approved_by", "resumed_by"):
+                a.pop("maybe_sent", None)
+                for k in ("external_ref", "error", "approved_by", "resumed_by", "message", "sent", "maybe_sent"):
                     if k in p:
                         a[k] = p[k]
         elif t == "decision.recorded":

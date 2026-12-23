@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { api } from './api'
+import { api, type Draft } from './api'
+import { askEmail, isMailed } from './Mail'
 import { EpiBadge, Panel, actionLabel, fmtValue } from './ui'
 
 type Verdict = { statement: string; ok: boolean; reason: string; by: 'code' | 'reviewer' }
@@ -103,8 +104,11 @@ export function Investigator({ caseId, asOf, readOnly, autoStart, onStarted, run
                 <li key={i}><div><b>{actionLabel(n.action_type)}{n.params.kind ? `: ${fmtValue(n.params.kind).replace(/_/g, ' ')}` : ''}</b>
                   {n.params.from ? <span className="muted"> from {fmtValue(n.params.from)}</span> : null}
                   <div className="muted small">{n.reason}</div></div>
-                  {!readOnly && <button className="on-dark" onClick={() => act(() => api(`/cases/${caseId}/actions`, { body: { action_type: n.action_type, params: n.params } }),
-                    (r) => r?.deduplicated ? 'Already requested: no duplicate sent.' : r?.status === 'pending_approval' ? 'Proposed. It needs approval.' : 'Allowed by policy. Sending now: see Actions on the Overview tab.')}>Propose</button>}
+                  {!readOnly && <button className="on-dark" onClick={() => act(async () => {
+                    const message = isMailed(n.action_type) ? await askEmail(await api<Draft>(`/cases/${caseId}/draft`, { body: { action_type: n.action_type, params: n.params } })) : undefined
+                    return message === null ? null : api(`/cases/${caseId}/actions`, { body: { action_type: n.action_type, params: n.params, message } })
+                  },
+                    (r) => !r ? 'Nothing was sent.' : r.deduplicated ? 'Already requested: no duplicate sent.' : r?.status === 'pending_approval' ? 'Proposed. It needs approval.' : 'Allowed by policy. Sending now: see Actions on the Overview tab.')}>Propose</button>}
                 </li>))}</ul></>}
             {data.status === 'done' && <p className="muted small"><EpiBadge type="AI_INFERENCE" /> {data.model_calls} AI calls. Every step is in the audit trail.</p>}
           </section>

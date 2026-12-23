@@ -22,6 +22,12 @@ export type Action = {
   action_id: string; action_type: string; params: Record<string, unknown>; status: string; semantic_key: string
   proposed_by: string; policy: { verdict: string; reason: string; tier?: number }; history: string[]
   external_ref?: string; error?: string; approved_by?: string; resumed_by?: string; case_id?: string; claim_number?: string
+  message?: Message; sent?: { channel: 'email' | 'other' | 'simulated'; to?: string; meant_for?: string }; maybe_sent?: boolean
+}
+export type Message = { channel: 'email' | 'other'; to?: string | null; subject?: string; body?: string; note?: string | null }
+export type Draft = Message & {
+  subject: string; body: string; party: string; why?: string | null; mode: 'live' | 'test' | 'simulated'; test_to: string | null
+  error?: string | null; maybe_sent?: boolean
 }
 export type Decision = {
   decision_id: string; kind: string; outcome: string; amount: number | null; rationale: string
@@ -44,7 +50,7 @@ export type CaseState = {
   inferences: Inference[]
   case: Record<string, any>; hypotheses: Record<string, Hypothesis>; evidence: Record<string, Evidence>; facts: Fact[]; issues: Record<string, Issue>
   actions: Record<string, Action>; decisions: Decision[]; review_required: any[]; notes: any[]
-  owner: string | null; checks_failed: boolean; as_of_seq: number; what_we_dont_know: { open_gaps: number; open_contradictions: number }
+  owner: string | null; contacts: Record<string, string>; checks_failed: boolean; as_of_seq: number; what_we_dont_know: { open_gaps: number; open_contradictions: number }
 }
 export type QueueItem = {
   case_id: string; claim_number: string; claim_type: string; owner: string | null; owner_name: string | null; due: string | null

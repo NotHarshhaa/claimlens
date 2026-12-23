@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select, update
 
-from . import agents, ai, extractors, hypotheses, mocks, policy, rag, reading, rules
+from . import agents, ai, extractors, hypotheses, mailer, mocks, policy, rag, reading, rules
 from .config import settings
 from .db import SessionLocal, init_db, session_scope
 from .events import append_event
@@ -204,17 +204,41 @@ def handle_execute_action(s, job: Job) -> None:
         return
     ledger.attempts += 1
     s.commit()  # record the attempt before calling out, so a crash mid-call is visible
-    system = mocks.SYSTEM_FOR_ACTION.get(a["action_type"], "comms_hub")
+    sent = {}
     try:
-        ref = mocks.call(system, key, {"case_id": case_id, "action": a["action_type"], "params": a["params"]})
+        if a["action_type"] in mailer.MAILED and (a.get("message") or {}).get("channel") == "other":
+            ref, sent = "by hand", {"sent": {"channel": "other"}}  # a person already asked; this only records it
+        elif a["action_type"] in mailer.MAILED and mailer.live():
+            sent = {"sent": _email(s, st, a, ledger, key)}
+            ref = f"EML-{key[:12]}"
+        else:
+            system = mocks.SYSTEM_FOR_ACTION.get(a["action_type"], "comms_hub")
+            ref = mocks.call(system, key, {"case_id": case_id, "action": a["action_type"], "params": a["params"]})
+            sent = {"sent": {"channel": "simulated"}} if a["action_type"] in mailer.MAILED else {}
     except mocks.ExternalError as e:
+        if ledger.status == "sending" and not isinstance(e, mailer.MaybeSent):
+            ledger.status = "pending"  # the server said no, so it was certainly not sent
         ledger.last_error = str(e)
         s.commit()
         raise
     ledger.status, ledger.external_ref = "succeeded", ref
     append_event(s, case_id, "action.executed", "AUTOMATED_ACTION",
                  {"action_id": a["action_id"], "external_ref": ref, "idempotency_key": key,
-                  "attempts": ledger.attempts}, actor="svc:gateway")
+                  "attempts": ledger.attempts, **sent}, actor="svc:gateway")
+
+
+def _email(s, st: dict, a: dict, ledger: ActionExecution, key: str) -> dict:
+    if ledger.status == "sending":  # an earlier try stopped after the text left us
+        raise mailer.MaybeSent(mailer.MAYBE)
+    message = a.get("message")
+    if not message or not message.get("to"):
+        raise mailer.WillNotSend("nobody has checked the text and address of this email yet")
+
+    def handing_over() -> None:
+        ledger.status = "sending"
+        s.commit()
+    first = st["actions"].get(a["params"].get("request")) or {}
+    return mailer.send(message, key, handing_over, earlier=(first.get("sent") or {}).get("message_id"))
 
 
 HANDLERS = {"extract": handle_extract, "vision": handle_vision, "evaluate": handle_evaluate, "execute_action": handle_execute_action}
@@ -254,9 +278,11 @@ def _still_mine(s, job: Job, attempt: int) -> bool:
 def _gave_up(s, job: Job) -> None:
     """A job is dead. Say so on the case: a failure nobody can see looks the same as a clean result."""
     if job.kind == "execute_action":
+        unsure = s.execute(select(ActionExecution.idempotency_key).where(
+            ActionExecution.action_id == job.payload["action_id"], ActionExecution.status == "sending")).first() is not None
         append_event(s, job.case_id, "action.failed", "AUTOMATED_ACTION",
                      {"action_id": job.payload["action_id"], "error": job.last_error,
-                      "attempts": job.attempts, "needs_attention": True}, actor="svc:gateway")
+                      "attempts": job.attempts, "needs_attention": True, **({"maybe_sent": True} if unsure else {})}, actor="svc:gateway")
     elif job.kind in ("extract", "vision"):
         ev = s.get(EvidenceVersion, job.payload["evidence_id"])
         if job.kind == "vision":
@@ -290,8 +316,8 @@ def run_job(job_id: int) -> str:
         if not _still_mine(s, job, attempt):
             s.rollback()
             return "taken over"
-        job.last_error = f"{type(e).__name__}: {e}"
-        if job.attempts >= limit:
+        job.last_error = str(e) if isinstance(e, mocks.ExternalError) else f"{type(e).__name__}: {e}"
+        if job.attempts >= limit or isinstance(e, mailer.WillNotSend):
             job.status = "dead"
             _gave_up(s, job)
         else:
@@ -338,6 +364,7 @@ def start_inline(stop: threading.Event, interval_s: float = 1.0) -> threading.Th
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format='{"level":"%(levelname)s","msg":"%(message)s"}')
+    settings.validate_email()
     init_db()
     agents.warm()
     log.info("worker started")

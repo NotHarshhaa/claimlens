@@ -3,6 +3,7 @@ import { api, parseUser, setToken, currentToken, type User } from './api'
 import { CaseView } from './CaseView'
 import { CasesPage, ApprovalsPage, OpsPage } from './pages'
 import { CollisionPlan, LensMark } from './drawings'
+import { EmailDialog } from './Mail'
 import { ReasonDialog } from './ui'
 
 const DEMO_USERS = [
@@ -73,6 +74,7 @@ export default function App() {
       </main>
       <Footer />
       <ReasonDialog />
+      <EmailDialog />
     </div>
   )
 }

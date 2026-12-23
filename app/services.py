@@ -6,13 +6,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from . import ai, extractors, forms, nba, policy, reading, workqueue
+from . import ai, extractors, forms, mailer, nba, policy, reading, workqueue
 from .config import settings
 from .events import append_event, load_events
-from .models import ActionIndex, Case, EvidenceVersion, Job
+from .models import ActionExecution, ActionIndex, Case, EvidenceVersion, Job
 from .projection import answered, current_facts, project
 
 
@@ -165,11 +165,54 @@ def assign_case(s: Session, case_id: str, owner: str | None, user: dict) -> dict
     return {"case_id": case_id, "owner": owner}
 
 
-def remind(s: Session, action_id: str, user: dict) -> dict:
-    """Chase an evidence request nobody answered. Goes out like any other action: policy, idempotent delivery, audit."""
-    case_id, _ = find_action(s, action_id)
-    _lock(s, case_id)
+def save_contact(s: Session, case_id: str, party: str, email: str | None, user: dict) -> dict:
+    """Where to write to one party of this claim. None forgets the address."""
+    party, email = party.strip().lower()[:60], (email or "").strip() or None
+    if not party:
+        raise HTTPException(400, "say whose address this is")
+    if email and not mailer.is_address(email):
+        raise HTTPException(400, f"{email[:80]} is not an email address")
+    if state(s, case_id)["contacts"].get(party) != email:
+        append_event(s, case_id, "contact.saved", "USER_INPUT", {"party": party, "email": email}, actor=user["id"])
+    return {"party": party, "email": email}
+
+
+def _clean(message: dict, need_address: bool) -> dict:
+    try:
+        return mailer.clean(message, need_address)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+def draft(s: Session, case_id: str, action_type: str, params: dict, user: dict) -> dict:
+    """The email an action would send, for a person to check. Sends and stores nothing."""
+    if action_type not in mailer.MAILED:
+        raise HTTPException(400, "this action does not write to anyone")
+    return _show(mailer.draft(state(s, case_id), action_type, params, user), params)
+
+
+def _show(message: dict, params: dict, **more) -> dict:
+    return {"note": None, **message, "party": mailer.party_of(params), "why": params.get("reason"), "mode": mailer.mode(),
+            "test_to": settings.email_test_to or None, **more}
+
+
+def draft_again(s: Session, action_id: str, user: dict) -> dict:
+    """The next email about an action already on the case: a failed one to send again, or a reminder for a request."""
+    case_id, a = find_action(s, action_id)
+    if a["action_type"] not in mailer.MAILED:
+        raise HTTPException(400, "this action does not write to anyone")
     st = state(s, case_id)
+    if a["status"] != "failed":
+        a, params = _reminder(case_id, st, action_id)
+    if a["status"] != "failed":
+        return _show(mailer.draft(st, "notify_party", params, user), params)
+    message = a.get("message") or mailer.draft(st, a["action_type"], a["params"], user)
+    blank = {} if message["channel"] == "email" else mailer.draft(st, a["action_type"], a["params"], user)
+    return _show({**blank, **message}, a["params"], error=a.get("error"), maybe_sent=bool(a.get("maybe_sent")))
+
+
+def _reminder(case_id: str, st: dict, action_id: str) -> tuple[dict, dict]:
+    """The reminder that is due: one that failed and must be sent again, or the details of a new one."""
     wait = next((w for w in workqueue.summarise(case_id, st)["waits"] if w.get("action_id") == action_id), None)
     if wait is None:
         raise HTTPException(409, "nobody is being waited for on this request")
@@ -177,11 +220,19 @@ def remind(s: Session, action_id: str, user: dict) -> dict:
         raise HTTPException(409, f"they were contacted less than {workqueue.CHASE_DAYS} days ago")
     stuck = next((a for a in st["actions"].values() if a["action_type"] == "notify_party" and a["status"] == "failed"
                   and a["params"].get("request") == action_id), None)
-    if stuck:  # send the reminder that failed, under its own key, so it cannot arrive twice
-        return {**stuck, **resume_action(s, stuck["action_id"], user)}
-    asked = st["actions"][action_id]["params"]
-    return propose_action(s, case_id, "notify_party", {
-        "to": asked.get("from") or "claimant", "about": asked.get("kind"), "request": action_id, "reminder": wait["reminders"] + 1}, user)
+    asked = st["actions"][action_id]
+    return stuck or asked, {"to": asked["params"].get("from") or "claimant", "about": asked["params"].get("kind"), "request": action_id,
+                            "reminder": wait["reminders"] + 1}
+
+
+def remind(s: Session, action_id: str, user: dict, message: dict | None = None) -> dict:
+    """Chase an evidence request nobody answered. Goes out like any other action: policy, idempotent delivery, audit."""
+    case_id, _ = find_action(s, action_id)
+    _lock(s, case_id)
+    found, params = _reminder(case_id, state(s, case_id), action_id)
+    if found["status"] == "failed":  # send the reminder that failed, under its own key, so it cannot arrive twice
+        return {**found, **resume_action(s, found["action_id"], user, message)}
+    return propose_action(s, case_id, "notify_party", params, user, message)
 
 
 def _policy_context(st: dict, action_type: str, params: dict) -> dict:
@@ -193,7 +244,25 @@ def _policy_context(st: dict, action_type: str, params: dict) -> dict:
     return {"open_requests_same_kind": len(same_kind), "requests_last_7d": len(party)}
 
 
-def propose_action(s: Session, case_id: str, action_type: str, params: dict, user: dict) -> dict:
+def _message(st: dict, action_type: str, params: dict, user: dict, message: dict | None) -> dict | None:
+    """The checked email that goes with an action, or None when it needs none."""
+    if action_type not in mailer.MAILED:
+        if message:
+            raise HTTPException(400, "this action does not write to anyone")
+        return None
+    person = user["kind"] == "human"
+    if message is None:
+        if not mailer.live():
+            return None
+        if person:
+            raise HTTPException(400, "check the email first: ask for its draft, then send it with the action")
+        message = mailer.draft(st, action_type, params, user)  # a person sees it when they approve it
+    if not person and message.get("channel") == "other":
+        raise HTTPException(400, "only a person can say they asked another way")
+    return _clean(message, need_address=person and mailer.live())
+
+
+def propose_action(s: Session, case_id: str, action_type: str, params: dict, user: dict, message: dict | None = None) -> dict:
     st = state(s, case_id)
     if problem := policy.check_params(action_type, params):
         raise HTTPException(400, problem)
@@ -209,10 +278,15 @@ def propose_action(s: Session, case_id: str, action_type: str, params: dict, use
                      actor="svc:policy")
         s.commit()
         raise HTTPException(403, verdict["reason"])
+    message = _message(st, action_type, params, user, message)
+    if mailer.live() and message and user["kind"] != "human" and verdict["verdict"] == "auto":
+        verdict = {**verdict, "verdict": "needs_approval", "tier": 1, "reason": "a person checks every email that automation writes"}
+    if message and message.get("to") and user["kind"] == "human":
+        save_contact(s, case_id, mailer.party_of(params), message["to"], user)
     action_id = new_id("act")
     status = "approved" if verdict["verdict"] == "auto" else "pending_approval"
     payload = {"action_id": action_id, "action_type": action_type, "params": params, "semantic_key": key,
-               "policy": verdict, "proposed_by": user["id"], "status": "proposed"}
+               "policy": verdict, "proposed_by": user["id"], "status": "proposed", **({"message": message} if message else {})}
     append_event(s, case_id, "action.proposed", epistemic, payload, actor=user["id"])
     s.add(ActionIndex(action_id=action_id, case_id=case_id))
     if status == "approved":
@@ -251,19 +325,47 @@ def approve_action(s: Session, action_id: str, user: dict, approve: bool, reason
     if not approve and not reason:
         raise HTTPException(400, "a reason is required to reject")
     t = "action.approved" if approve else "action.rejected"
+    more = {}
+    if approve and mailer.live() and a["action_type"] in mailer.MAILED:
+        message = a.get("message")
+        if not message:
+            raise HTTPException(409, "this has no email text, because it was proposed before email was set up. Reject it and propose it again")
+        if message["channel"] == "email" and not message["to"]:
+            to = state(s, case_id)["contacts"].get(mailer.party_of(a["params"]))
+            if not to:
+                raise HTTPException(409, f"add an email address for {mailer.party_of(a['params']).replace('_', ' ')} under Contacts first")
+            more = {"message": {**message, "to": to}}
     append_event(s, case_id, t, "HUMAN_DECISION",
-                 {"action_id": action_id, "approved_by": user["id"], "reason": reason}, actor=user["id"])
+                 {"action_id": action_id, "approved_by": user["id"], "reason": reason, **more}, actor=user["id"])
     if approve:
         enqueue(s, "execute_action", case_id, {"action_id": action_id})
     return {"action_id": action_id, "status": t.split(".")[1]}
 
 
-def resume_action(s: Session, action_id: str, user: dict) -> dict:
-    case_id, a = find_action(s, action_id)
+def resume_action(s: Session, action_id: str, user: dict, message: dict | None = None) -> dict:
+    case_id, _ = find_action(s, action_id)
+    _lock(s, case_id)
+    a = state(s, case_id)["actions"][action_id]
     if a["status"] != "failed":
         raise HTTPException(409, f"action is {a['status']}, only failed actions can resume")
+    more = {}
+    if a["action_type"] in mailer.MAILED and (message or mailer.live()):
+        if not (message or a.get("message")):
+            raise HTTPException(400, "check the email first: ask for its draft, then send it with the action")
+        checked = _clean(message or a["message"], need_address=mailer.live())
+        if checked != a.get("message"):
+            tier = a["policy"].get("tier")
+            if tier and (user["id"] == a["proposed_by"] or not policy.can_approve(user["role"], tier)):
+                raise HTTPException(403, "this email was approved as it was, so someone who can approve it has to make the change")
+            more = {"message": checked}
+            if checked.get("to"):
+                save_contact(s, case_id, mailer.party_of(a["params"]), checked["to"], user)
+    elif message:
+        raise HTTPException(400, "this action does not write to anyone")
+    # A person has decided to send it again, knowing that an earlier try may have arrived.
+    s.execute(update(ActionExecution).where(ActionExecution.action_id == action_id, ActionExecution.status == "sending").values(status="pending"))
     append_event(s, case_id, "action.approved", "USER_INPUT",
-                 {"action_id": action_id, "resumed_by": user["id"], "reason": "resume after failure"},
+                 {"action_id": action_id, "resumed_by": user["id"], "reason": "resume after failure", **more},
                  actor=user["id"])
     enqueue(s, "execute_action", case_id, {"action_id": action_id})
     return {"action_id": action_id, "status": "approved"}
