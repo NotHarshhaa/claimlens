@@ -332,6 +332,11 @@ input[type=file]::file-selector-button { font: inherit; font-size: 13px; border:
 .case-list { list-style: none; margin: 0; padding: 0; }
 .case-list a { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; margin-bottom: 8px; border-radius: var(--r-small); background: var(--gray); text-decoration: none; }
 .case-list a:hover { background: var(--lime); }
+.cols-2 > div > section + section, .cols-2 > div > .panel + .panel { margin-top: 16px; }
+.problem-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.problem-list li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--gray); }
+.problem-list p { margin: 2px 0 0; }
+.problem-list button { flex: none; }
 .case-list b { font-size: 20px; font-weight: 550; letter-spacing: -.4px; }
 
 /* ---------- hypotheses ---------- */

@@ -6,17 +6,19 @@ const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.r
 
 export function CasesPage({ user }: { user: User }) {
   const [cases, setCases] = useState<{ case_id: string; claim_number: string }[]>([])
-  const [busy, setBusy] = useState(false)
+  const [problems, setProblems] = useState<{ name: string; title: string; summary: string }[]>([])
+  const [busy, setBusy] = useState('')  // which sample is loading
   const [err, setErr] = useState('')
   const load = useCallback(() => api('/cases').then(setCases).catch((e) => setErr(e.message)), [])
+  useEffect(() => { api('/admin/problem-claims').then(setProblems).catch(() => {}) }, [user.id])
   useEffect(() => { setErr(''); load() }, [load, user.id])  // a new sign-in clears the last person's error
 
-  async function loadSample() {
-    setBusy(true); setErr('')
+  async function loadSample(name = '') {
+    setBusy(name || 'main'); setErr('')
     try {
-      const r = await api<{ case_id: string }>('/admin/load-sample', { method: 'POST' })
+      const r = await api<{ case_id: string }>(`/admin/load-sample${name && `?name=${name}`}`, { method: 'POST' })
       location.hash = `/case/${r.case_id}`
-    } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
+    } catch (e: any) { setErr(e.message) } finally { setBusy('') }
   }
 
   async function create(e: FormEvent<HTMLFormElement>) {
@@ -35,12 +37,12 @@ export function CasesPage({ user }: { user: User }) {
       <div className="stage">
         <div><h1 className="display">Cases</h1>
           <p>Each case joins its photos, documents, video and statements, and shows where they disagree.</p></div>
-        {canWork(user) && <button className="primary" disabled={busy} onClick={loadSample}>
-          {busy ? 'Loading…' : 'Load sample case'}</button>}
+        {canWork(user) && <button className="primary" disabled={!!busy} onClick={() => loadSample()}>
+          {busy === 'main' ? 'Loading…' : 'Load sample case'}</button>}
       </div>
       {err && <p className="error">{err}</p>}
       <div className="cols-2">
-        <Panel title="Open cases">
+        <div><Panel title="Open cases">
           {cases.length === 0 ? <Empty>No cases yet. Load the sample case to start.</Empty> : (
             <ul className="case-list">
               {cases.map((c) => (
@@ -48,6 +50,18 @@ export function CasesPage({ user }: { user: User }) {
               ))}
             </ul>)}
         </Panel>
+        {canWork(user) && problems.length > 0 && (
+          <Panel title="Problem claims">
+            <p className="muted">Ready-made claims with known problems, to see what the app catches.</p>
+            <ul className="problem-list">
+              {problems.map((p) => (
+                <li key={p.name}><div><b>{p.title}</b><p>{p.summary}</p></div>
+                  <button disabled={!!busy} aria-label={`Load: ${p.title}`} onClick={() => loadSample(p.name)}>
+                    {busy === p.name ? 'Loading…' : 'Load'}</button></li>
+              ))}
+            </ul>
+          </Panel>)}
+        </div>
         {canWork(user) && (
           <Panel title="New claim (first notice of loss)">
             <form className="form" onSubmit={create}>

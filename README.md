@@ -239,7 +239,7 @@ It talks to the API at `API_URL` (default http://127.0.0.1:8000). `docker compos
 | Chat | `POST /cases/{id}/chat` (`question`, optional `history`; `?as_of=…` asks about an earlier point) |
 | Hypotheses | `GET /cases/{id}/hypotheses`, `POST /cases/{id}/hypotheses/{hid}/review` |
 | Partial failure demo | `POST /admin/faults`, `POST /actions/{id}/resume`, `GET /admin/deliveries` |
-| UI helpers | `GET /approvals` (pending across cases), `GET /evidence/{id}/file`, `POST /admin/load-sample`, `POST /cases/{id}/sample-evidence` |
+| UI helpers | `GET /approvals` (pending across cases), `GET /evidence/{id}/file`, `POST /admin/load-sample` (`?name=` for a problem claim), `GET /admin/problem-claims`, `POST /cases/{id}/sample-evidence` |
 
 Evidence kinds: `photo`, `video` (mp4), `video_metadata`, `estimate`, `invoice`, `policy`, `claim_form`, `photo_damage_tags`
 (JSON); `policy_wording`, `police_report`, `invoice`, `expert_report` (PDF forms); and `witness_statement` (text).

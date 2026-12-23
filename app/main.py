@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, ai, chat, investigator, knowledge, nba, rag, sample, services, worker
+from . import agents, ai, chat, investigator, knowledge, nba, problem_claims, rag, sample, services, worker
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
@@ -422,18 +422,32 @@ def approvals_inbox(user=Depends(require_role(*READ_ROLES)), s: Session = Depend
     return out
 
 
+@app.get("/admin/problem-claims")
+def list_problem_claims(user=Depends(require_role(*READ_ROLES))):
+    """Ready-made claims with known problems. Load one with POST /admin/load-sample?name=..."""
+    return [{"name": k, "title": c["title"], "summary": c["summary"], "claim_number": c["fnol"]["claim_number"]}
+            for k, c in problem_claims.CLAIMS.items()]
+
+
 @app.post("/admin/load-sample", status_code=201)
-def load_sample(user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
-    """Create the synthetic hero case CLM-2026-0142 with its first evidence, and process it."""
+def load_sample(name: str | None = None, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
+    """Create the synthetic hero case CLM-2026-0142, or the problem claim called `name`, and process its evidence."""
     import json as _json
 
-    folder = sample.generate(Path(settings.files_dir) / "_sample")
-    fnol = _json.loads((folder / "fnol.json").read_text())
-    n = s.execute(select(func.count()).select_from(Case)).scalar_one()
-    if n:
-        fnol["claim_number"] = f"{fnol['claim_number']}-{n + 1}"
+    if name is None:
+        folder = sample.generate(Path(settings.files_dir) / "_sample")
+        fnol, uploads = _json.loads((folder / "fnol.json").read_text()), sample.UPLOADS
+    elif name in problem_claims.CLAIMS:
+        folder = Path(settings.files_dir) / "_sample" / name
+        fnol, uploads = problem_claims.build(name, folder)
+    else:
+        raise HTTPException(400, f"choose one of {sorted(problem_claims.CLAIMS)}")
+    number, n = fnol["claim_number"], 1
+    while s.execute(select(Case.id).where(Case.claim_number == fnol["claim_number"])).first():
+        n += 1
+        fnol["claim_number"] = f"{number}-{n}"
     case_id = services.create_case(s, fnol, user)
-    for kind, name in sample.UPLOADS:
+    for kind, name in uploads:
         if kind == "photo_damage_tags" and ai.can_see():
             continue  # the vision model looks at the photos itself, so no typed-in damage list is needed
         services.ingest_evidence(s, case_id, kind, name, (folder / name).read_bytes(), user, "portal", name)

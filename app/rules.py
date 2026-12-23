@@ -4,6 +4,7 @@ Each issue has a stable key, so re-running the rules after new evidence raises n
 resolves ones that no longer hold. Issues are inferences, never decisions.
 """
 import math
+import re
 from datetime import datetime, timedelta
 
 from .projection import current_facts, photo_damage
@@ -27,6 +28,11 @@ def _km(a, b) -> float:
     lat1, lon1, lat2, lon2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+def _days(a: datetime, b: datetime) -> str:
+    n = (b.date() - a.date()).days
+    return f"{n} day{'s' * (n != 1)}"
 
 
 def _issue(key, type_, severity, title, evidence, remedy=None, **detail):
@@ -141,12 +147,46 @@ def evaluate(st: dict) -> dict[str, dict]:
     for f in current_facts(st, "policy_start"):
         ends = [g["value"] for g in current_facts(st, "policy_end") if g["evidence_id"] == f["evidence_id"]]
         start, end = _dt(f["value"]), _dt(ends[0]) if ends else None
+        if end and len(str(ends[0])) == 10:
+            end += timedelta(days=1, seconds=-1)  # a date with no time covers that whole day
         if loss and start and end and not (start <= loss <= end):
             out[f"policy-dates:{f['evidence_id']}"] = _issue(
                 f"policy-dates:{f['evidence_id']}", "contradiction.cross_system", "high",
-                "Loss date outside the policy period (for a human to review)", [f["evidence_id"]],
+                "Loss date outside the policy period: cover " + (
+                    f"ended {_days(end, loss)} before the loss" if loss > end else f"started {_days(loss, start)} after the loss"),
+                [f["evidence_id"]],
                 {"action_type": "request_evidence", "params": {"kind": "policy", "from": "policy_admin",
                  "reason": "confirm endorsements and in-force dates"}}, start=f["value"], end=ends[0])
+
+    if loss and not any(k.startswith("policy-dates:") for k in out):  # else the policy itself is the problem
+        for f in current_facts(st, "wording_period"):
+            start, end = map(_dt, f["value"])
+            if not (start.date() <= loss.date() <= end.date()):
+                out[f"old-wording:{f['evidence_id']}"] = _issue(
+                    f"old-wording:{f['evidence_id']}", "contradiction.temporal", "medium",
+                    "Policy wording is for a different policy period than the loss", [f["evidence_id"]],
+                    {"action_type": "request_evidence", "params": {"kind": "policy_wording", "from": "policy_admin",
+                     "reason": f"the wording in force on {loss.date()}"}}, period=f["value"])
+
+    for kind, field in (("estimate", "estimate_date"), ("invoice", "invoice_date"), ("expert_report", "expert_inspection_date")):
+        for f in current_facts(st, field):
+            d = _dt(f["value"])
+            if loss and d and d.date() < loss.date():
+                out[f"old-document:{f['evidence_id']}"] = _issue(
+                    f"old-document:{f['evidence_id']}", "contradiction.temporal", "high",
+                    f"{kind.replace('_', ' ').capitalize()} is dated {_days(d, loss)} before the loss", [f["evidence_id"]],
+                    {"action_type": "request_evidence", "params": {"kind": kind, "from": "assessor" if kind == "expert_report"
+                     else "repairer", "reason": "a document made after the loss"}}, document_date=f["value"])
+
+    for f in current_facts(st, "policy_policy_number"):
+        plain = [re.sub(r"[\s-]", "", str(v)).upper() for v in (f["value"], case.get("policy_number") or "")]
+        if plain[1] and plain[0] != plain[1]:
+            out[f"policy-number:{f['evidence_id']}"] = _issue(
+                f"policy-number:{f['evidence_id']}", "contradiction.cross_system", "high",
+                "Policy number on the claim does not match the policy record", [f["evidence_id"]],
+                {"action_type": "request_evidence", "params": {"kind": "policy", "from": "policy_admin",
+                 "reason": f"claim says {case['policy_number']}, record says {f['value']}"}},
+                claim=case["policy_number"], policy=f["value"])
 
     for f in current_facts(st, "police_incident_date"):
         d = _dt(f["value"])

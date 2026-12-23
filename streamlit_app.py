@@ -11,6 +11,7 @@ import httpx
 import streamlit as st
 
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")  # not "localhost": on Windows that waits 2 s per call
+TIMEOUT = 180  # seconds: the first load of a claim waits for live AI answers
 NEEDS_API_LEVEL = 3  # the dashboard uses endpoints added up to this level
 USERS = {"ada": ("Ada", "Claims handler"), "sam": ("Sam", "Senior adjuster"), "sia": ("Sia", "SIU investigator"),
          "otto": ("Otto", "Auditor, read-only")}
@@ -98,6 +99,7 @@ table.mx .sup{background:var(--site)}table.mx .wk{background:var(--material)}
 .banner{border-radius:12px;padding:10px 18px;margin:0 0 12px;font-size:14px;color:var(--ink);background:var(--gray)}
 .banner.bad{background:var(--lime)}.banner.ok{background:var(--site)}
 [data-testid="stExpander"] details{border-radius:12px;border-color:var(--line)}
+section[data-testid="stSidebar"] [data-testid="stExpander"] summary,section[data-testid="stSidebar"] [data-testid="stExpander"] summary:is(:hover,:focus,:active){background:transparent!important;color:#fff!important}
 .demo-strip{background:var(--gray);border-radius:12px;padding:10px 18px;margin:2px 0 10px;font-size:14px;color:var(--ink)}
 /* tabs: a dark pill bar */
 .stTabs [role="tablist"]{gap:4px;background:var(--ink);border-radius:22.4px;padding:5px}
@@ -172,7 +174,7 @@ def show(markup: str) -> None:
 
 def api(method: str, path: str, **kw):
     """One call to the API as the signed-in user. Errors are shown, never swallowed."""
-    client = st.session_state.get("_client") or httpx.Client(base_url=API_URL, timeout=30)
+    client = st.session_state.get("_client") or httpx.Client(base_url=API_URL, timeout=TIMEOUT)
     headers = {"Authorization": f"Bearer {st.session_state['token']}"} if st.session_state.get("token") else {}
     r = client.request(method, path, headers=headers, **kw)
     if r.status_code >= 400:
@@ -182,7 +184,7 @@ def api(method: str, path: str, **kw):
 
 
 def sign_in(user_id: str) -> None:
-    client = st.session_state.get("_client") or httpx.Client(base_url=API_URL, timeout=30)
+    client = st.session_state.get("_client") or httpx.Client(base_url=API_URL, timeout=TIMEOUT)
     st.session_state.token = client.post("/auth/token", json={"user_id": user_id}).json()["access_token"]
     st.session_state.user = user_id
 
@@ -199,6 +201,16 @@ def do(method: str, path: str, ok: str, **kw) -> None:
         flash(ok(res) if callable(ok) else ok)
     except RuntimeError as e:
         flash(f"⚠️ {e}")
+    st.rerun()
+
+
+def load_claim(path: str) -> None:
+    """Load a ready-made claim and open it. The first time, the AI reads every file, so say what is happening."""
+    try:
+        with st.spinner("Loading. The AI is reading the files…"):
+            st.session_state.case_id = api("POST", path)["case_id"]
+    except (RuntimeError, httpx.HTTPError) as e:
+        flash(f"⚠️ The claim did not load: {e}")
     st.rerun()
 
 
@@ -257,8 +269,12 @@ with st.sidebar:
     page = st.radio("Screen", ["Case workspace", "All claims"], label_visibility="collapsed")
     cases = api("GET", "/cases")
     if me != "otto" and st.button("+ Load sample case", use_container_width=True):
-        st.session_state.case_id = api("POST", "/admin/load-sample")["case_id"]
-        st.rerun()
+        load_claim("/admin/load-sample")
+    if me != "otto":
+        with st.expander("Load a problem claim"):
+            for p in api("GET", "/admin/problem-claims"):
+                if st.button(p["title"], key=f"problem-{p['name']}", use_container_width=True, help=p["summary"]):
+                    load_claim(f"/admin/load-sample?name={p['name']}")
     if cases:
         ids = [c["case_id"] for c in cases]
         default = ids.index(st.session_state.case_id) if st.session_state.get("case_id") in ids else len(ids) - 1

@@ -49,6 +49,8 @@ POLICY_TOPICS = [
      lambda st, issues, h: bool(st["case"].get("loss_time"))),
     ("vehicle_on_schedule", "vehicle named on the policy schedule",
      lambda st, issues, h: any(k.startswith("vehicle-reg:") for k in issues)),
+    ("policy_period", "loss or damage that happens before the policy period starts or after it ends",
+     lambda st, issues, h: any(k.startswith("policy-dates:") for k in issues)),
     ("repair_scope", "repairs improve the vehicle beyond its condition before the loss reasonable cost of repair",
      lambda st, issues, h: h.get("H3", {}).get("level") in ("some_support", "strong_support", "contested")
      or any(k.startswith(("quantum", "arith")) for k in issues)),

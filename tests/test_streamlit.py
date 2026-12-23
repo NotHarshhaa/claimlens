@@ -56,3 +56,31 @@ def test_stale_api_is_reported_not_crashed(client):
     at.run()
     assert not at.exception
     assert "running older code than this dashboard" in " ".join(m.value for m in at.markdown)
+
+
+def test_every_problem_claim_loads_from_the_sidebar(client):
+    from app.problem_claims import CLAIMS
+
+    at = _app(client).run()
+    for name, c in CLAIMS.items():
+        at.button(key=f"problem-{name}").click().run()
+        assert not at.exception, name
+        assert f'>{c["fnol"]["claim_number"]}' in " ".join(m.value for m in at.main.markdown), name
+
+
+def test_a_claim_that_does_not_load_is_reported_not_crashed(client):
+    """A slow or broken load shows a message and the dashboard stays usable."""
+    import httpx
+
+    class Slow:
+        def request(self, method, path, **kw):
+            if path.startswith("/admin/load-sample"):
+                raise httpx.ReadTimeout("timed out")
+            return client.request(method, path, **kw)
+
+    at = _app(client)
+    at.session_state["_client"] = Slow()
+    at.run()
+    at.button(key="problem-mismatches").click().run()
+    assert not at.exception
+    assert "did not load" in " ".join(x.value for x in at.toast)

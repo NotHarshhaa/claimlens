@@ -132,6 +132,13 @@ def _assessments(st: dict) -> list[dict]:
             else:
                 out.append(_a("H1", "weakens", f["evidence_id"], f"Police report gives a different date ({f['value']})"))
 
+    for doc in ("estimate", "invoice"):
+        for f in current_facts(st, f"{doc}_date"):
+            d = _dt(f["value"])
+            if loss and d and d.date() < loss.date():
+                out.append(_a("H2", "supports", f["evidence_id"], f"{doc.title()} was written before the reported loss ({f['value']})"))
+                out.append(_a("H1", "weakens", f["evidence_id"], f"{doc.title()} was written before the reported loss ({f['value']})"))
+
     visible, _ = damaged_parts(st)
     for doc in ("estimate", "invoice"):
         totals = {f["evidence_id"]: f["value"] for f in current_facts(st, f"{doc}_total")}

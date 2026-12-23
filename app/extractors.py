@@ -2,6 +2,7 @@
 import io
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 import cv2
@@ -112,6 +113,16 @@ def _num(v: str) -> float | None:
 def extract_pdf(kind: str, path: str) -> list[dict]:
     """Structured fields from partner forms. Each fact carries the line it was read from and its page."""
     facts: list[dict] = []
+    if kind == "policy_wording":
+        for page, text in enumerate(pdf_pages(path), 1):
+            m = re.search(r"Policy period:\s*(\d{1,2} \w+ \d{4}) to (\d{1,2} \w+ \d{4})", text)
+            try:
+                period = m and [datetime.strptime(d, "%d %B %Y").date().isoformat() for d in m.groups()]
+            except ValueError:
+                continue
+            if period:
+                return [{"field": "wording_period", "value": period, "quote": m.group(0), "locator": {"page": page}}]
+        return []
     lines = _labelled_lines(path)
 
     def add(field, value, page, line):

@@ -21,7 +21,7 @@ To stop the app, press **Ctrl+C** in its window. Closing the browser does not st
 
 | Command | Live AI | Data | Good to know |
 |---|---|---|---|
-| `.\start.cmd` | Yes, if `.env` has a working provider | New and empty | Press **Load sample case** to begin |
+| `.\start.cmd` | Yes, if `.env` has a working provider | New and empty | Press **Load sample case** to begin, or load a claim under **Problem claims** |
 | `--prepare` | No | None | Installs the packages, builds the web UI, then stops. It does not start the app |
 | `--keep` | Yes, if `.env` has a working provider | The last run's | Sign in again. If there is no earlier run, it starts empty |
 | `--offline` | No | New and empty | Rules still find the contradictions. The chat, the AI investigator and AI photo reading are off |

@@ -23,7 +23,8 @@ PHOTOS = Path(__file__).with_name("sample_photos")
 MY_PHOTOS = Path(__file__).parent.parent / "data" / "photos"  # photo_1..4.jpg used in place of the drawings
 
 
-def photo(name: str, taken: str, gps=LOSS_GPS, software: str | None = None) -> None:
+def photo(name: str, taken: str, gps=LOSS_GPS, software: str | None = None,
+          out: Path | None = None) -> None:
     """A picture of the insured car, stamped with camera metadata: from data/photos if it is there, else the drawing."""
     mine = MY_PHOTOS / name
     im = Image.open(mine if mine.exists() else PHOTOS / name).convert("RGB")
@@ -34,15 +35,15 @@ def photo(name: str, taken: str, gps=LOSS_GPS, software: str | None = None) -> N
     g = exif.get_ifd(0x8825)
     g[1], g[2] = ("N" if gps[0] >= 0 else "S"), _deg(gps[0])
     g[3], g[4] = ("E" if gps[1] >= 0 else "W"), _deg(gps[1])
-    im.save(OUT / name, "JPEG", quality=88, exif=exif)
+    im.save((out or OUT) / name, "JPEG", quality=88, exif=exif)
 
 
-def write(name: str, obj) -> None:
-    p = OUT / name
+def write(name: str, obj, out: Path | None = None) -> None:
+    p = (out or OUT) / name
     p.write_text(obj if isinstance(obj, str) else json.dumps(obj, indent=2))
 
 
-def pdf(name: str, title: str, lines: list[str]) -> None:
+def pdf(name: str, title: str, lines: list[str], out: Path | None = None) -> None:
     """A one-or-two page text PDF, like a form a partner would send."""
     doc = pymupdf.open()
     page = doc.new_page()
@@ -59,7 +60,7 @@ def pdf(name: str, title: str, lines: list[str]) -> None:
         y += 15
     doc.set_metadata({"title": title, "creationDate": "D:20260305000000Z", "modDate": "D:20260305000000Z",
                       "producer": "claimlens-sample"})  # fixed, so the same file has the same bytes every time
-    doc.save(OUT / name, deflate=True, garbage=3, no_new_id=True)
+    doc.save((out or OUT) / name, deflate=True, garbage=3, no_new_id=True)
     doc.close()
 
 
