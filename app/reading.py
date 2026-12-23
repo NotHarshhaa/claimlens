@@ -22,6 +22,8 @@ EXPECTED = {
     "fire_report": [("fire_incident_date", "the incident date")],
     "policy": [("policy_policy_number", "the policy number"), ("policy_start", "the start date"),
                ("policy_end", "the end date")],
+    "expert_report": [("expert_pre_existing_parts", "whether there was earlier damage"),
+                      ("expert_consistent_with_loss", "whether the damage fits the loss")],
     "video_metadata": [("video_creation_time", "the recording time")],
 }
 NOTHING_FOUND = "None of the expected details could be found in it"
@@ -48,7 +50,7 @@ def is_date(value) -> bool:
 
 
 _MONTHS = {m: n for n, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
-_NUMERIC = re.compile(r"(?<![\d/.-])(\d{1,2})\s?([/.-])\s?(\d{1,2})\s?\2\s?(\d{4}|\d{2})(?![\d/-])")
+_NUMERIC = re.compile(r"(?<![\d/.-])(\d{1,2})\s?([/.-])\s?(\d{1,2})\s?\2\s?(?:((?:19|20)\d{2})(?![\d/:-])|(\d{2})(?=\d{2}:\d{2})|(\d{2})(?![\d/-]))")
 _ISO = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
 _WORDED = re.compile(r"(?<!\d)(\d{1,2})\s*(?:st|nd|rd|th)?\s*(?:of\s+)?[-/ ]?([a-z]{3,9})\.?,?[-/ ]?\s*(\d{4}|\d{2})(?!\d)"
                      r"|(?<![a-z])([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)", re.I)
@@ -69,7 +71,7 @@ def dates_in(text) -> list[str]:
         day, month = int(m[1]), int(m[3])
         if month > 12 >= day:  # only possible with the month first
             day, month = month, day
-        add(m.start(), m[4], month, day)
+        add(m.start(), m[4] or m[5] or m[6], month, day)  # m[5]: a time printed straight after a two-digit year
     for m in _WORDED.finditer(text):
         day, word, year = (m[1], m[2], m[3]) if m[1] else (m[5], m[4], m[6])
         month = _MONTHS.get(word[:3].lower())

@@ -146,3 +146,18 @@ def test_a_long_summary_runs_over_pages(client, case):  # noqa: F811
 
 def test_the_file_name_is_safe():
     assert summary.filename({"claim_number": '../a"b\r\nc', "signed": None}).startswith("___a_b__c-summary-draft-")
+
+
+def test_ai_findings_name_their_files_and_say_when_they_are_old(client, hero):
+    with session_scope() as s:
+        st = state(s, hero)
+    ev = next(iter(st["evidence"].values()))
+    newest = max(e["seq"] for e in st["evidence"].values())
+    st["investigation"] = {"status": "done", "seq": newest + 1, "findings": [
+        {"statement": "The bumper was already worn.", "evidence": [{"source": ev["filename"], "quote": "worn", "evidence_id": ev["evidence_id"]}]}]}
+
+    def found():
+        return next(x for s in summary.sections(st) for x in s["lines"] if "already worn" in x["text"])
+    assert [f["filename"] for f in found()["sources"]] == [ev["filename"]] and found()["warn"] is None
+    st["investigation"]["seq"] = newest - 1
+    assert "run the investigation again" in found()["warn"]
