@@ -585,10 +585,18 @@ type PolicyClause = { topic: string; evidence_id: string; filename: string; clau
 type SearchHit = { source: string; evidence_id?: string; filename?: string; claim_id?: string; title?: string; outcome?: string;
   locator?: { page?: number; clause?: string }; text: string; score: number; matched?: string[] }
 
+/** A list from the server: null while it loads, or the reason it could not be loaded. "None yet" is only said once that is known. */
+type Listed<T> = T[] | null | { failed: string }
+const isList = <T,>(x: Listed<T>): x is T[] => Array.isArray(x)
+function NoList({ of, none }: { of: Listed<unknown>; none: string }) {
+  if (of === null) return <p className="empty" role="status">Loading…</p>
+  return isList(of) ? <Empty>{none}</Empty> : <p className="notice" role="alert">This could not be loaded: {of.failed}</p>
+}
+
 function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: string) => string }) {
-  const [trace, setTrace] = useState<AgentTrace[]>([])
-  const [clauses, setClauses] = useState<PolicyClause[]>([])
-  const [similar, setSimilar] = useState<SearchHit[]>([])
+  const [trace, setTrace] = useState<Listed<AgentTrace>>(null)
+  const [clauses, setClauses] = useState<Listed<PolicyClause>>(null)
+  const [similar, setSimilar] = useState<Listed<SearchHit>>(null)
   const [query, setQuery] = useState('pre-existing damage exclusion')
   const [scope, setScope] = useState<'case' | 'policy' | 'history' | 'knowledge'>('policy')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
@@ -596,15 +604,16 @@ function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: stri
   const [err, setErr] = useState('')
 
   useEffect(() => {
-    Promise.all([
-      api<{ trace: AgentTrace[] }>(`/cases/${caseId}/agent-run`),
-      api<{ policy_clauses: PolicyClause[] }>(`/cases/${caseId}/policy-clauses`),
-      api<SearchHit[]>(`/cases/${caseId}/similar-claims`),
-    ]).then(([ag, pc, sim]) => {
-      setTrace(ag.trace || [])
-      setClauses(pc.policy_clauses || [])
-      setSimilar(sim || [])
-    }).catch((e) => setErr(e.message))
+    let left = false  // an answer for a claim the person has moved on from is dropped
+    // each part shows as soon as it is ready: the similar-claims search can take seconds with live AI
+    function fill<T>(got: Promise<T[]>, set: (x: Listed<T>) => void) {
+      set(null)
+      got.then((x) => { if (!left) set(x) }, (e) => { if (!left) set({ failed: e.message }) })
+    }
+    fill(api<{ trace: AgentTrace[] }>(`/cases/${caseId}/agent-run`).then((r) => r.trace || []), setTrace)
+    fill(api<{ policy_clauses: PolicyClause[] }>(`/cases/${caseId}/policy-clauses`).then((r) => r.policy_clauses || []), setClauses)
+    fill(api<SearchHit[]>(`/cases/${caseId}/similar-claims`).then((r) => r || []), setSimilar)
+    return () => { left = true }
   }, [caseId])
 
   async function doSearch(e: FormEvent) {
@@ -620,7 +629,7 @@ function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: stri
   return (
     <div className="stack">
       <Panel title="Rule checks (LangGraph pipeline, latest run)" className="module-dark">
-        {trace.length === 0 ? <Empty>No agent run recorded yet.</Empty> : (
+        {!isList(trace) || trace.length === 0 ? <NoList of={trace} none="No agent run recorded yet." /> : (
           <ol className="agent-flow">
             {trace.map((t, i) => (
               <li key={t.agent}>
@@ -638,7 +647,7 @@ function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: stri
 
       <div className="cols-2">
         <Panel title="Retrieved policy clauses" className="module-green">
-          {clauses.length === 0 ? <Empty>No policy clauses retrieved yet. Load a policy wording PDF or add late evidence.</Empty> : (
+          {!isList(clauses) || clauses.length === 0 ? <NoList of={clauses} none="No policy clauses retrieved yet. Load a policy wording PDF or add late evidence." /> : (
             <div className="stack-sm">
               {clauses.map((c, i) => (
                 <div key={i} className="clause-card">
@@ -683,7 +692,7 @@ function PolicyAgentsTab({ caseId, nameOf }: { caseId: string; nameOf: (id: stri
       </div>
 
       <Panel title="Similar past claims (context only)">
-        {similar.length === 0 ? <Empty>No similar historical claims indexed yet.</Empty> : (
+        {!isList(similar) || similar.length === 0 ? <NoList of={similar} none="No similar historical claims indexed yet." /> : (
           <div className="stack-sm">
             {similar.map((s) => (
               <div key={s.claim_id} className="hit-card">
