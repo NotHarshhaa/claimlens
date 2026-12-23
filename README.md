@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/NotHarshhaa/claimlens/actions/workflows/ci.yml/badge.svg)](https://github.com/NotHarshhaa/claimlens/actions/workflows/ci.yml)
 
-A small, fast, low-cost build of the multimodal claims investigation workspace (Problem Statement 06).
+A small, fast, low-cost build of the multimodal claims investigation workspace.
 It turns claim forms, photos, video metadata, estimates, policies and witness statements into one case.
 It flags contradictions and gaps, ranks the next useful step, and runs approved actions exactly once.
 It keeps a hash-chained audit trail that you can replay to any point in time.
@@ -85,6 +85,8 @@ The app runs on Python 3.11 to 3.13. If you have [uv](https://docs.astral.sh/uv/
 | `--offline` | Make no AI calls: rules only, and the chat is off. |
 | `--streamlit` | Also start the Streamlit dashboard. |
 | `--keep` | Reopen the last run's data instead of starting clean. |
+
+Not sure which one to use? See [docs/start-commands.md](docs/start-commands.md).
 
 ### With Docker
 
