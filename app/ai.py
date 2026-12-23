@@ -369,6 +369,11 @@ _FITS = re.compile(r"consistent|compatible|match|\bfits?\b|correspond|in keeping
 _DENIAL = re.compile(r"\b(no|not|nor|neither|never|cannot|without|unlikely|doubt\w*|inconsistent|incompatible)\b|n['\u2019]t\b", re.I)
 
 
+_UNSURE = re.compile(r"\bwhether\b|\bif\b|\bunless\b|\b(un|not )(known|clear|certain|sure|determined|confirmed|established|possible)\b|uncertain|"
+                     r"inconclusive|undetermined|unconfirmed|(can ?not|can['\u2019]t|could ?n[o'\u2019]?t|could not|unable to|impossible to|too early to) "
+                     r"(be )?(say|said|tell|determine|confirm|establish|rule|exclude|comment|assess|conclude)|\b(may|might|could|possibly|perhaps)\b", re.I)
+
+
 def _in_quote(field: str, value: str, quote: str):
     """The value as the quote itself supports it, or None. The model may point at a value, but not change it."""
     if field in reading.DATES:
@@ -377,6 +382,8 @@ def _in_quote(field: str, value: str, quote: str):
         amount = reading.money(value)
         seen = [reading.money(m) for m in re.findall(r"\d[\d,]*(?:\.\d{1,2})?", quote)]
         return amount if amount is not None and abs(amount) in seen else None
+    if field.startswith("expert_") and _UNSURE.search(quote):
+        return None  # an expert who cannot say has not said no
     denials = len(_DENIAL.findall(quote))
     if field == "expert_consistent_with_loss":
         says = _FITS.search(quote) and {0: True, 1: False}.get(denials)  # two denials in one sentence: a person must read it

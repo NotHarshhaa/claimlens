@@ -159,9 +159,9 @@ def list_cases(user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get
 
 @app.get("/queue")
 def work_queue(scope: str = Query("mine", pattern="^(mine|unassigned|all)$"), find: str = Query("", max_length=64),
-               limit: int = Query(100, ge=1, le=500), user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
+               limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0), user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
     """Claims in the order to work on them, with what to do on each and why."""
-    return workqueue.build(s, user, scope, find, limit)
+    return workqueue.build(s, user, scope, find, limit, offset)
 
 
 @app.get("/owners")

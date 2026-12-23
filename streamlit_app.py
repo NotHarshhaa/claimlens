@@ -305,7 +305,14 @@ if page == "Work queue":
     st.markdown("## Work queue")
     names = {"mine": "My work", "unassigned": "Unassigned", "all": "Everyone"}
     scope = st.radio("Whose work", list(names), format_func=names.get, horizontal=True, index=2 if me == "otto" else 0, label_visibility="collapsed")
-    q = api("GET", f"/queue?scope={scope}")
+    find = st.text_input("Find a claim number", key="queue_find")
+    size = 50
+    ask = lambda offset: api("GET", "/queue", params={"scope": scope, "find": find[:64], "limit": size, "offset": offset})  # noqa: E731
+    q = ask(0)
+    if q["total"] > size:
+        last = -(-q["total"] // size)
+        number = st.number_input(f"Page (1 to {last})", 1, last, key=f"queue_page_{scope}_{find}")
+        q = ask((number - 1) * size) if number > 1 else q
     st.caption(" · ".join(f"{names[k]}: {n}" for k, n in q["scopes"].items())
                + f" — here: {q['counts']['todo']} to do, {q['counts']['waiting']} waiting for others, {q['overdue']} overdue")
     if not q["items"]:
