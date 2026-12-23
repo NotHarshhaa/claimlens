@@ -83,6 +83,7 @@ _MONEY = r"-?\s*(?:£|GBP)?\s*-?\d[\d,]*(?:\.\d{1,2})?"
 _AMOUNT = re.compile(rf"^(?:-?\s*(?:£|GBP)\s*-?\d[\d,]*(?:\.\d{{1,2}})?|-?\d[\d,]*\.\d{{2}})$", re.I)  # clearly money: a sign or pence
 _NOT_ITEMS = re.compile(r"^(?:net|total|grand|balance|amount|paid|payment|deposit|less|excess|due|carried|brought"
                         r"|card|cash|change|visa|mastercard|debit|credit card|contactless)\b|\bsub ?total\b")
+_ITEM_HEADINGS = {"description", "item", "details", "work", "work done", "qty", "quantity", "price", "unit price", "amount", "cost", "net", "hours", "hrs"}
 _LABEL = r"[A-Za-z][A-Za-z0-9 /.()'&\-]{0,60}?"
 _TIME = re.compile(r"(?<![\d:./])(\d{1,2})[:.](\d{2})(?::\d{2})?\s*([ap])\.?m\b|(?<![\d:./])(\d{1,2}):(\d{2})(?!\d)|(?<![\d:./])(\d{2})(\d{2})\s*(?:hrs?|hours)\b"
                    r"|(?<![\d:./])(\d{1,2})\s*([ap])\.?m\b", re.I)
@@ -214,7 +215,7 @@ def _unlabelled(kind: str, pages: list[list[str]], have: set[str]) -> list[dict]
             _, n, row = next(iter(seen.values()))
             out.append(_fact("vehicles_mentioned", sorted(seen), n, row, unconfirmed=True))
     if kind in BILLS and f"{kind}_date" not in have:
-        days = {d: (n, row) for n, rows in enumerate(pages, 1) for row in rows for d in reading.dates_in(row)}
+        days = {d: (n, row) for n, rows in enumerate(pages, 1) for row in rows if not _item(row) for d in reading.dates_in(row)}  # not the day of one job
         if len(days) == 1:
             day, (n, row) = next(iter(days.items()))
             out.append(_fact(f"{kind}_date", day, n, row, unconfirmed=True))
@@ -266,7 +267,8 @@ def read(kind: str, pages: list[list[str]]) -> tuple[list[dict], dict[str, str]]
             cells = re.split(r"\s{2,}", row.strip())
             pairs += [(*p, cell) for cell in cells if ":" not in cell and (p := _inline(cell, rank))]
             under = re.split(r"\s{2,}", lines[n + 1].strip()) if n + 1 < len(lines) else []
-            if len(cells) == len(under) and not re.search(r"\d", row) and sum(canon(c) in rank for c in cells) > 1:  # a row of headings
+            items_below = kind in BILLS and (_item("   ".join(under)) or any(rank.get(canon(c), ("",))[0] in reading.MONEY or canon(c) in _ITEM_HEADINGS for c in cells))
+            if len(cells) == len(under) and not items_below and not re.search(r"\d", row) and sum(canon(c) in rank for c in cells) > 1:  # a row of headings
                 pairs = [(canon(c), v, f"{c} {v}") for c, v in zip(cells, under)
                          if canon(c) in rank and rank[canon(c)][0] not in reading.MONEY]  # a price below "Total" is one item's
             for label, value, quote in pairs:
@@ -284,7 +286,7 @@ def read(kind: str, pages: list[list[str]]) -> tuple[list[dict], dict[str, str]]
                         continue  # the next label, not a value
                     if field in reading.MONEY and reading.money(value) is None and not re.search(r"\d", value):
                         continue  # a column heading, not an amount
-                    if field in reading.DATES and not re.search(r"\d", value):
+                    if (field in reading.DATES or field.endswith("_number")) and not re.search(r"\d", value):
                         continue
                     found.setdefault(field, []).append((place, value, page, quote))
                     clock = field.replace("_date", "_time")
