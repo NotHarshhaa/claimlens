@@ -30,28 +30,29 @@ export function Queue({ user }: { user: User }) {
   // Only the newest request for the list now on screen may fill it. Slower, older answers are dropped.
   const newest = useRef(0)
   const current = useRef(load)
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (failed: (why: string) => void = setMsg) => {
     const n = ++newest.current
     try {
       const r = await current.current()
       if (n === newest.current) setQ(r)
-    } catch (e: any) { if (n === newest.current) setMsg(e.message) }
+    } catch (e: any) { if (n === newest.current) failed(e.message) }
   }, [])
 
   useEffect(() => {
     current.current = load
-    const first = setTimeout(refresh, find ? 250 : 0)  // wait for a pause in typing
-    const id = setInterval(refresh, 10000)
+    const first = setTimeout(() => refresh(), find ? 250 : 0)  // wait for a pause in typing
+    const id = setInterval(() => refresh(), 10000)
     return () => { newest.current++; clearTimeout(first); clearInterval(id) }
   }, [load, find, refresh])
 
   async function act(path: string, body: unknown, ok: string) {
+    let said = ok
     try {
       await api(path, { method: 'POST', body })
       await api('/admin/run-worker', { method: 'POST' }).catch(() => {})
-      setMsg(ok)
-    } catch (e: any) { setMsg(e.message) }
-    await refresh()
+    } catch (e: any) { said = e.message }
+    setMsg(said)
+    await refresh(() => setMsg(`${said} The list could not be refreshed, so it may be out of date. It will try again shortly.`))
   }
 
   if (!q) return <Panel title="Work queue"><p className="muted">{msg || 'Loading…'}</p></Panel>
