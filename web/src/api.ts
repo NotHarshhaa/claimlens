@@ -52,7 +52,7 @@ export type QueueItem = {
   todos: { kind: string; text: string; yours: boolean; action_id?: string }[]; waits: { text: string; days: number }[]
 }
 export type QueueView = {
-  scope: 'mine' | 'unassigned' | 'all'; scopes: Record<'mine' | 'unassigned' | 'all', number>; total: number; overdue: number
+  scope: 'mine' | 'unassigned' | 'all'; scopes: Record<'mine' | 'unassigned' | 'all', number>; total: number; offset: number; overdue: number
   counts: Record<QueueItem['status'], number>; items: QueueItem[]
 }
 export type Ranked = {

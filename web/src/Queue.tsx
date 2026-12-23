@@ -7,22 +7,23 @@ const SCOPES: [Scope, string][] = [['mine', 'My work'], ['unassigned', 'Unassign
 const EMPTY: Record<Scope, string> = {
   mine: 'Nothing needs you right now. Take a claim from Unassigned.', unassigned: 'Every open claim has someone working on it.', all: 'No claims yet. Load a sample below to start.' }
 const GROUPS: [QueueItem['status'], string][] = [['todo', 'To do'], ['waiting', 'Waiting for others'], ['done', 'Decided']]
+const PAGE = 50
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
 
 /** What needs a person first, why, and by when. */
 export function Queue({ user }: { user: User }) {
   const [scope, setScope] = useState<Scope | null>(null)  // null until we know which list has something in it
   const [find, setFind] = useState('')
-  const [limit, setLimit] = useState(50)
+  const [offset, setOffset] = useState(0)
   const [q, setQ] = useState<QueueView | null>(null)
   const [msg, setMsg] = useState('')
 
   const load = useCallback(async () => {
-    const get = (s: Scope) => api<QueueView>(`/queue?scope=${s}&limit=${limit}&find=${encodeURIComponent(find)}`)
+    const get = (s: Scope) => api<QueueView>(`/queue?scope=${s}&limit=${PAGE}&offset=${offset}&find=${encodeURIComponent(find)}`)
     let r = await get(scope ?? 'mine')
     if (!scope && !r.total) r = await get(canWork(user) && r.scopes.unassigned ? 'unassigned' : 'all')
     return r
-  }, [scope, find, limit, user])
+  }, [scope, find, offset, user])
 
   useEffect(() => {
     let live = true
@@ -44,10 +45,10 @@ export function Queue({ user }: { user: User }) {
   if (!q) return <Panel title="Work queue"><p className="muted">{msg || 'Loading…'}</p></Panel>
   return (
     <Panel title="Work queue" actions={
-      <input type="search" aria-label="Find a claim number" placeholder="Find a claim number" value={find} onChange={(e) => setFind(e.target.value)} />}>
+      <input type="search" aria-label="Find a claim number" placeholder="Find a claim number" value={find} onChange={(e) => { setFind(e.target.value); setOffset(0) }} />}>
       <div className="quick-switch q-scopes" role="group" aria-label="Whose work">
         {SCOPES.map(([s, label]) => (
-          <button key={s} className={q.scope === s ? 'on' : ''} aria-pressed={q.scope === s} onClick={() => { setScope(s); setMsg('') }}>{label} ({q.scopes[s]})</button>))}
+          <button key={s} className={q.scope === s ? 'on' : ''} aria-pressed={q.scope === s} onClick={() => { setScope(s); setOffset(0); setMsg('') }}>{label} ({q.scopes[s]})</button>))}
       </div>
       <p className="muted small">{q.counts.todo} to do, {q.counts.waiting} waiting for others{q.overdue > 0 && <>, <b className="bad-text">{q.overdue} overdue</b></>}</p>
       {msg && <p className="notice" role="status">{msg}</p>}
@@ -60,7 +61,12 @@ export function Queue({ user }: { user: User }) {
             <ul className="q-list">{items.map((i) => <Row key={i.case_id} item={i} user={user} act={act} />)}</ul>
           </section>)
       })}
-      {q.total > q.items.length && <button onClick={() => setLimit(limit + 100)}>Show more ({q.total - q.items.length} left)</button>}
+      {q.total > PAGE && (
+        <p className="row-btns">
+          <button disabled={q.offset === 0} onClick={() => setOffset(q.offset - PAGE)}>Previous</button>
+          <span className="muted small">{q.offset + 1} to {q.offset + q.items.length} of {q.total}</span>
+          <button disabled={q.offset + q.items.length >= q.total} onClick={() => setOffset(q.offset + PAGE)}>Next</button>
+        </p>)}
     </Panel>
   )
 }

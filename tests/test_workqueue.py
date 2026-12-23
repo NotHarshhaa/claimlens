@@ -243,6 +243,19 @@ def test_hundreds_of_claims_stay_quick(client):
         t = time.perf_counter()
         q = workqueue.build(s, user, "all", tag, limit=50)
         assert q["total"] == 300 and len(q["items"]) == 50 and time.perf_counter() - t < 1
+    # every claim can be reached, page by page, and a page past the end shows the last one
+    page = lambda n: client.get("/queue", headers=auth(client, "ada"), params={"scope": "all", "find": tag, "limit": 70, "offset": n}).json()  # noqa: E731
+    assert len({e["case_id"] for n in range(0, 300, 70) for e in page(n)["items"]}) == 300
+    assert page(5000)["offset"] == 280 and len(page(5000)["items"]) == 20
+    from tests.test_streamlit import _app
+    at = _app(client)
+    at.session_state["screen"] = "Work queue"
+    at.run()
+    next(r for r in at.radio if r.label == "Whose work").set_value("all").run()
+    at.text_input(key="queue_find").set_value(tag).run()
+    first = {b.key for b in at.button if str(b.key).startswith("open-")}
+    at.number_input[0].set_value(6).run()
+    assert not at.exception and len(first) == 50 and len({b.key for b in at.button if str(b.key).startswith("open-")} - first) == 50
 
 
 # ---------- fixes from the review of the last change ----------
@@ -258,6 +271,10 @@ def test_a_claim_needs_the_time_of_the_loss_not_only_the_day(client):
     ("expert_consistent_with_loss", "no", "This is inconsistent with the event", False),
     ("expert_consistent_with_loss", "yes", "I inspected the car on Monday", None),
     ("expert_consistent_with_loss", "no", "It is not inconsistent with the event", None),
+    ("expert_consistent_with_loss", "no", "It is not known whether the damage is consistent with the loss", None),
+    ("expert_consistent_with_loss", "no", "I cannot say the damage is consistent with the loss", None),
+    ("expert_consistent_with_loss", "yes", "The damage may be consistent with the loss", None),
+    ("expert_pre_existing_parts", "rear bumper", "It is unclear when the rear bumper was damaged", None),
     ("expert_pre_existing_parts", "rear bumper, tailgate", "The rear bumper was damaged before the event", ["rear_bumper"]),
     ("expert_pre_existing_parts", "tailgate", "The rear bumper was damaged before the event", None),
     ("expert_pre_existing_parts", "rear bumper", "There was no earlier damage to the rear bumper", None)])

@@ -178,16 +178,18 @@ def summaries(s: Session) -> dict[str, dict]:
     return {c: _kept[c][1] for c in last}
 
 
-def build(s: Session, user: dict, scope: str = "mine", find: str = "", limit: int = 100, now: datetime | None = None) -> dict:
+def build(s: Session, user: dict, scope: str = "mine", find: str = "", limit: int = 100, offset: int = 0,
+          now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc).replace(tzinfo=None)
     every = [place(c, summary, user, now) for c, summary in summaries(s).items()]
     if find.strip():
         every = [e for e in every if find.strip().lower() in str(e["claim_number"]).lower()]
     scopes = {"mine": [e for e in every if e["mine"]], "unassigned": [e for e in every if not e["owner"] and e["status"] != "done"], "all": every}
     items = sorted(scopes[scope], key=lambda e: (_ORDER[e["status"]], _URGENCY[e["urgency"]], e["due"] or "9999", -e["high"], str(e["claim_number"])))
-    return {"scope": scope, "scopes": {k: len(v) for k, v in scopes.items()}, "total": len(items),
+    offset = min(offset, max(len(items) - 1, 0) // limit * limit)  # the list may have shrunk since the page was opened
+    return {"scope": scope, "offset": offset, "scopes": {k: len(v) for k, v in scopes.items()}, "total": len(items),
             "counts": {k: sum(e["status"] == k for e in items) for k in _ORDER},
-            "overdue": sum(bool(e["due"]) and e["due"] < now.isoformat() for e in items), "items": items[:limit]}
+            "overdue": sum(bool(e["due"]) and e["due"] < now.isoformat() for e in items), "items": items[offset:offset + limit]}
 
 
 def owners() -> list[dict]:
