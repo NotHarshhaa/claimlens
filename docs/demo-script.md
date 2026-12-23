@@ -84,7 +84,7 @@ Point at **Next best actions**:
 > "Policy allows this one automatically, so it's sent at once. It won't be suggested again,
 > and a second click can't send it twice."
 
-The toast reads **"allowed automatically by policy and sent."** The Actions panel shows **Executed** with a partner reference.
+The toast reads **"allowed automatically by policy. Sending now: see Actions for its status."** The Actions panel shows **Executed** with a partner reference.
 
 ### 1:10 to 1:40: late evidence changes the picture
 

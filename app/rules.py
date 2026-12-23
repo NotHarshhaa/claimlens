@@ -56,14 +56,17 @@ def evaluate(st: dict) -> dict[str, dict]:
     loss = _dt(case.get("loss_time"))
     loss_gps = case.get("loss_gps")
 
+    # Once dashcam data is here, asking for it again is useless: the photo's own date is what is left to check.
+    has_dashcam = any(e["kind"] == "video_metadata" and e["status"] == "active" for e in st["evidence"].values())
+    date_check = ({"kind": "photo", "from": "claimant", "reason": "original photo files, to check the camera date"} if has_dashcam
+                  else {"kind": "video_metadata", "from": "claimant", "reason": "original dashcam or timestamped footage"})
     for f in current_facts(st, "capture_time"):
         t = _dt(f["value"])
         if loss and t and t < loss - timedelta(hours=1):
             out[f"temporal:{f['evidence_id']}"] = _issue(
                 f"temporal:{f['evidence_id']}", "contradiction.temporal", "high",
                 "Photo taken before the reported loss", [f["evidence_id"]],
-                {"action_type": "request_evidence", "params": {"kind": "video_metadata", "from": "claimant",
-                 "reason": "original dashcam or timestamped footage"}},
+                {"action_type": "request_evidence", "params": date_check},
                 photo_time=f["value"], loss_time=case.get("loss_time"))
 
     for f in current_facts(st, "video_creation_time"):

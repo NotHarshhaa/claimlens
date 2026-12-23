@@ -345,11 +345,13 @@ tabs = st.tabs(TABS)
 
 # ---------- investigation ----------
 
+is_sample = str(c.get("claim_number", "")).startswith("CLM-2026-0142")  # the late files belong to the sample claim
+
 with tabs[0]:
     tl = _tl_preview
     events = [t for t in tl if not t["label"].startswith("Policy")]
     loss = str(c.get("loss_time", ""))
-    if me != "otto":
+    if me != "otto" and is_sample:
         have_inv = {e["filename"] for e in case["evidence"].values()}
         rem_late = [(fn, lbl) for fn, lbl in LATE if fn not in have_inv]
         if rem_late:
@@ -398,7 +400,7 @@ with tabs[0]:
             b.markdown(f'<span class="score">score {r["score"]}</span>', unsafe_allow_html=True)
             if me != "otto" and b.button("Propose", key=f"prop-{r['semantic_key']}", type="primary" if n == 1 else "secondary"):
                 do("POST", f"/cases/{cid}/actions", lambda res: "Already requested: no duplicate sent." if res.get("deduplicated")
-                   else "Allowed by policy and sent." if res["status"] == "approved" else "Needs approval first.",
+                   else "Allowed by policy. Sending now: see Actions for its status." if res["status"] == "approved" else "Needs approval first.",
                    json={"action_type": r["action_type"], "params": r["params"]})
         run = api("GET", f"/cases/{cid}/agent-run")
         with st.expander("What each agent concluded on the last run"):
@@ -492,7 +494,7 @@ with tabs[1]:
 # ---------- evidence ----------
 
 with tabs[2]:
-    if me != "otto":
+    if me != "otto" and is_sample:
         st.markdown("##### Late evidence arrives")
         have = {e["filename"] for e in case["evidence"].values()}
         cols = st.columns(len(LATE))

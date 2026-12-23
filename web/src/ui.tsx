@@ -83,9 +83,12 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>
 }
 
+/** Times without a zone are UTC. Browsers would read them as local time, so say it. Plain dates are UTC already. */
+export const asUtc = (iso: string) => (/T\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(iso) ? `${iso}Z` : iso)
+
 export function fmtTime(iso?: string | null) {
   if (!iso) return '—'
-  const d = new Date(iso.length === 19 ? iso + 'Z' : iso)
+  const d = new Date(asUtc(iso))
   if (Number.isNaN(d.getTime())) return iso
   return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
 }

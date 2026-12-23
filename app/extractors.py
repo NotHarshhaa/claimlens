@@ -1,4 +1,5 @@
 """Deterministic extractors per evidence kind. Free text goes to app.ai."""
+import io
 import json
 import re
 from pathlib import Path
@@ -195,6 +196,33 @@ def document_text(kind: str, path: str) -> str:
 TEXT_KINDS = {"witness_statement"}
 JSON_KINDS = {"claim_form", "invoice", "estimate", "video_metadata", "policy", "photo_damage_tags"}
 PDF_KINDS = {"police_report", "invoice", "expert_report", "policy_wording"}
+
+
+def wrong_type(kind: str, filename: str, data: bytes) -> str | None:
+    """Why this file cannot be the kind of evidence it was sent as, or None if it can."""
+    label = kind.replace("_", " ")
+    is_pdf = data.lstrip()[:5] == b"%PDF-"
+    if kind == "photo":
+        try:
+            with Image.open(io.BytesIO(data)) as im:
+                im.verify()
+            return None
+        except Exception:
+            return f"{filename} is not a picture the app can read. Send a JPG or PNG, or choose another type."
+    if kind in PDF_KINDS and is_pdf and Path(filename).suffix.lower() == ".pdf":
+        return None
+    if kind in JSON_KINDS:
+        try:
+            ok = isinstance(json.loads(data), dict)
+        except ValueError:
+            ok = False
+        return None if ok else f"{filename} is not a {label} the app can read. Send a JSON file" + (
+            " or a PDF" if kind in PDF_KINDS else "") + ", or choose another type."
+    if kind in PDF_KINDS:
+        return f"{filename} is not a PDF. Send the {label} as a PDF, or choose another type."
+    if kind in TEXT_KINDS and (is_pdf or b"\0" in data):
+        return f"{filename} is not a text file. Send the {label} as plain text, or choose another type."
+    return None
 
 
 def extract(s, kind: str, path: str, sha256: str) -> tuple[list[dict], dict]:

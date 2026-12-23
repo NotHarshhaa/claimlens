@@ -104,7 +104,7 @@ export function Investigator({ caseId, asOf, readOnly, autoStart, onStarted, run
                   {n.params.from ? <span className="muted"> from {fmtValue(n.params.from)}</span> : null}
                   <div className="muted small">{n.reason}</div></div>
                   {!readOnly && <button className="on-dark" onClick={() => act(() => api(`/cases/${caseId}/actions`, { body: { action_type: n.action_type, params: n.params } }),
-                    (r) => r?.deduplicated ? 'Already requested: no duplicate sent.' : r?.status === 'pending_approval' ? 'Proposed. It needs approval.' : 'Allowed by policy and sent.')}>Propose</button>}
+                    (r) => r?.deduplicated ? 'Already requested: no duplicate sent.' : r?.status === 'pending_approval' ? 'Proposed. It needs approval.' : 'Allowed by policy. Sending now: see Actions on the Overview tab.')}>Propose</button>}
                 </li>))}</ul></>}
             {data.status === 'done' && <p className="muted small"><EpiBadge type="AI_INFERENCE" /> {data.model_calls} AI calls. Every step is in the audit trail.</p>}
           </section>

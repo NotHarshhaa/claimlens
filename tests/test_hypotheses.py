@@ -34,6 +34,9 @@ def test_hypotheses_move_with_evidence_and_steer_next_actions(client):
     client.post(f"/cases/{case}/sample-evidence", json={"name": "estimate_v2.json"}, headers=ada)
     client.post("/admin/run-worker", headers=ada)
     hy = _hyps(client, case, ada)
+    ranked = client.get(f"/cases/{case}/next-actions", headers=ada).json()
+    kinds = [r["params"].get("kind") for r in ranked]
+    assert "video_metadata" not in kinds and "photo" in kinds  # the dashcam is here: check the photo dates instead
     assert not hy["H2"]["awaiting"]
     assert any("Dashcam" in a["reason"] and a["weight"] == 2 for a in hy["H1"]["assessments"])
     assert hy["H3"]["level"] == "contradicted"

@@ -9,7 +9,7 @@ export function CasesPage({ user }: { user: User }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const load = useCallback(() => api('/cases').then(setCases).catch((e) => setErr(e.message)), [])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { setErr(''); load() }, [load, user.id])  // a new sign-in clears the last person's error
 
   async function loadSample() {
     setBusy(true); setErr('')
@@ -72,6 +72,7 @@ export function ApprovalsPage({ user }: { user: User }) {
   const [msg, setMsg] = useState('')
   const load = useCallback(() => api<Action[]>('/approvals').then(setItems), [])
   useEffect(() => { load() }, [load])
+  useEffect(() => { setMsg('') }, [user.id])  // a message belongs to the person who caused it
 
   async function decide(a: Action, approve: boolean) {
     const reason = approve ? undefined : await askReason(`Reject: ${actionLabel(a.action_type)}`)
@@ -118,6 +119,7 @@ export function OpsPage({ user }: { user: User }) {
     api<string>('/metrics').then(setMetrics)
   }, [])
   useEffect(() => { load() }, [load])
+  useEffect(() => { setMsg('') }, [user.id])  // a message belongs to the person who caused it
 
   async function fault(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()

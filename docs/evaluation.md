@@ -5,7 +5,7 @@ Written by `python scripts/evaluate.py` on 2026-12-23. Model: `gemini-3.5-flash-
 | What was measured | On | Result |
 |---|---|---|
 | Reading statements | 12 statements | 100% of facts right, 96% found |
-| Reading photos | 11 pictures | 88% of parts right, 82% found |
+| Reading photos | 11 pictures | 100% of parts right, 94% found |
 | Reading photos, ignoring left or right | same pictures | 100% right, 94% found |
 | False alarms on undamaged cars | 2 pictures | 0 |
 | Finding the right passage (RAG), new questions | 15 questions | 80% first, 100% in the top 3 (MRR 0.90) |
@@ -31,8 +31,6 @@ Written by `python scripts/evaluate.py` on 2026-12-23. Model: `gemini-3.5-flash-
 ## Every mistake
 
 - Statement: "I crossed at noon. The crash was about ten minutes later, at 12:10. Clear skies." Extra: none. Missed: [['weather', 'dry']].
-- Photo data/photos/photo_1.jpg: extra ['rear_light_right'], missed ['rear_light_left'].
-- Photo data/photos/photo_2.jpg: extra ['rear_light_right'], missed ['rear_light_left'].
 - Photo app/sample_photos/photo_2.jpg: extra none, missed ['rear_light_left'].
 - Search "Do we pay for corrosion?": right passage at rank 2.
 - Search "customer gave a dishonest account": right passage at rank 2.

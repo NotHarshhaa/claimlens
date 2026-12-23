@@ -88,7 +88,7 @@ def handle_evaluate(s, job: Job) -> None:
     found = run["issues"]
     for key, issue in found.items():
         old = st["issues"].get(key, {})
-        if old.get("status") != "open" or (old["title"], old["evidence"]) != (issue["title"], issue["evidence"]):
+        if old.get("status") != "open" or any(old.get(k) != issue[k] for k in ("title", "evidence", "remedy")):
             append_event(s, case_id, "issue.raised", "AI_INFERENCE",
                          {**issue, "derivation": {"kind": "rule", "id": key.split(":")[0], "version": "1"}},
                          actor=ACTOR)

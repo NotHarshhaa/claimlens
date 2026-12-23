@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import nba, policy
+from . import extractors, nba, policy
 from .config import settings
 from .events import append_event, load_events
 from .models import ActionIndex, Case, EvidenceVersion, Job
@@ -50,14 +50,21 @@ def create_case(s: Session, fnol: dict, user: dict) -> str:
 def ingest_evidence(s: Session, case_id: str, kind: str, filename: str, data: bytes, user: dict,
                     source_system: str = "upload", source_ref: str | None = None,
                     supersedes: str | None = None) -> dict:
-    state(s, case_id)  # 404 check
+    known = state(s, case_id)["evidence"]  # 404 check
+    if problem := extractors.wrong_type(kind, filename, data):
+        raise HTTPException(400, problem)
     sha = hashlib.sha256(data).hexdigest()
     if supersedes:
         old = s.get(EvidenceVersion, supersedes)
         if old is None or old.case_id != case_id:
             raise HTTPException(400, "supersedes must name evidence in this case")
-    dup = s.execute(select(EvidenceVersion).where(
-        EvidenceVersion.case_id == case_id, EvidenceVersion.sha256 == sha)).scalars().first()
+    same = [e for e in known.values() if e["sha256"] == sha and e["status"] != "duplicate"]
+    if supersedes and known[supersedes]["sha256"] == sha:
+        if known[supersedes]["kind"] == kind:
+            raise HTTPException(400, "This is the same file with the same type, so it corrects nothing.")
+        same = [e for e in same if e["status"] == "active" and e["evidence_id"] != supersedes]  # only its type was wrong
+    # A copy replaced earlier still counts as seen, unless it was replaced because it had the wrong type.
+    dup = next((e["evidence_id"] for e in same if e["status"] == "active" or e["kind"] == kind), None)
     root = Path(settings.files_dir)
     root.mkdir(parents=True, exist_ok=True)
     path = root / f"{sha}{Path(filename).suffix.lower()[:8]}"
@@ -66,16 +73,16 @@ def ingest_evidence(s: Session, case_id: str, kind: str, filename: str, data: by
     ev_id = new_id("evv")
     s.add(EvidenceVersion(id=ev_id, case_id=case_id, kind=kind, filename=filename, sha256=sha, size=len(data),
                           path=str(path), source_system=source_system, source_ref=source_ref,
-                          supersedes_id=supersedes, duplicate_of_id=dup.id if dup else None))
+                          supersedes_id=supersedes, duplicate_of_id=dup))
     s.flush()
     append_event(s, case_id, "evidence.received", "RECORDED_FACT", {
         "evidence_id": ev_id, "kind": kind, "filename": filename, "sha256": sha, "size": len(data),
         "source": {"system": source_system, "ref": source_ref}, "supersedes": supersedes,
-        "duplicate_of": dup.id if dup else None}, actor=user["id"])
+        "duplicate_of": dup}, actor=user["id"])
     if dup is None:
         enqueue(s, "extract", case_id, {"evidence_id": ev_id}, dedupe_key=f"extract:{ev_id}")
     enqueue(s, "evaluate", case_id, {"trigger": ev_id})
-    return {"evidence_id": ev_id, "sha256": sha, "duplicate_of": dup.id if dup else None}
+    return {"evidence_id": ev_id, "sha256": sha, "duplicate_of": dup}
 
 
 def _policy_context(st: dict, action_type: str, params: dict) -> dict:

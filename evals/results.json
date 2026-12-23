@@ -23,32 +23,14 @@
   ]
  },
  "photos": {
-  "precision": 0.875,
-  "recall": 0.8235294117647058,
-  "right": 14,
-  "extra": 2,
-  "missed": 3,
+  "precision": 1.0,
+  "recall": 0.9411764705882353,
+  "right": 16,
+  "extra": 0,
+  "missed": 1,
   "cases": 11,
-  "side_mixups": 2,
+  "side_mixups": 0,
   "wrong": [
-   {
-    "file": "data/photos/photo_1.jpg",
-    "extra": [
-     "rear_light_right"
-    ],
-    "missed": [
-     "rear_light_left"
-    ]
-   },
-   {
-    "file": "data/photos/photo_2.jpg",
-    "extra": [
-     "rear_light_right"
-    ],
-    "missed": [
-     "rear_light_left"
-    ]
-   },
    {
     "file": "app/sample_photos/photo_2.jpg",
     "extra": [],

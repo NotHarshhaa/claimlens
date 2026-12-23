@@ -1,7 +1,7 @@
 // The two drawings: a site plan of the sample collision (sign-in) and the case timeline drawn as a dimensioned plan.
 import type { CSSProperties } from 'react'
 import type { TimelineItem } from './api'
-import { EpiBadge, Status, fmtTime } from './ui'
+import { EpiBadge, Status, asUtc, fmtTime } from './ui'
 
 export function LensMark({ size = 26 }: { size?: number }) {
   return (
@@ -17,7 +17,7 @@ export function LensMark({ size = 26 }: { size?: number }) {
 export function CollisionPlan() {
   return (
     <svg viewBox="0 0 640 470" className="site-plan" role="img" preserveAspectRatio="xMidYMid slice"
-      aria-label="Site plan: a white van has hit the rear of a stationary blue car on Mill Rd, at the junction with Station St">
+      aria-label="Site plan: a white van has hit the rear of a stationary car on Mill Rd, at the junction with Station St">
       <defs>
         <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2="7" stroke="#0a1217" strokeWidth="0.9" opacity="0.34" />
@@ -68,7 +68,7 @@ export function CollisionPlan() {
         <text x="24" y="284">MILL RD</text>
         <text x="506" y="86" transform="rotate(90 506 86)" textAnchor="middle">STATION ST</text>
         <text x="146" y="171" className="plan-note">White van</text>
-        <text x="294" y="171" className="plan-note">Blue car, stationary</text>
+        <text x="294" y="171" className="plan-note">Stationary car</text>
       </g>
       <g transform="translate(604 40)" stroke="#0a1217" fill="none" strokeWidth="1.4">
         <circle r="17" fill="#fff" /><path d="M0 11V-11M-5 -4L0 -11L5 -4" />
@@ -78,7 +78,7 @@ export function CollisionPlan() {
 }
 
 const stamp = (iso: string) => (iso.length === 10 ? fmtTime(iso).split(',')[0] : fmtTime(iso))
-const ms = (iso: string) => new Date(iso.length === 19 ? `${iso}Z` : iso).getTime()
+const ms = (iso: string) => new Date(asUtc(iso)).getTime()
 
 /** How far an event is from the reported loss, in words. Date-only events are compared by calendar day. */
 export function offsetFromLoss(time: string, loss: string): string {

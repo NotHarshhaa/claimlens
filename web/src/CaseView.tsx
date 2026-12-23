@@ -8,6 +8,9 @@ import { Investigator } from './Investigator'
 type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'policy' | 'decisions' | 'audit'
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
 
+/** The late files belong to the sample claim, so they are only offered there. */
+const isSample = (st: CaseState) => String(st.case.claim_number).startsWith('CLM-2026-0142')
+
 const LATE_SAMPLES: [string, string, string][] = [
   ['dashcam_meta.json', 'Dashcam metadata', 'Dashcam metadata arrived.'],
   ['estimate_v2.json', 'Revised estimate', 'Revised estimate arrived and replaced v1. Affected checks re-ran.'],
@@ -195,7 +198,7 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
   async function propose(r: Ranked) {
     const say = (res: any) =>
       res?.deduplicated ? 'Already requested: no duplicate sent.'
-      : res?.status === 'approved' ? `${actionLabel(r.action_type)}: allowed automatically by policy and sent.`
+      : res?.status === 'approved' ? `${actionLabel(r.action_type)}: allowed automatically by policy. Sending now: see Actions for its status.`
       : res?.status === 'pending_approval' ? `${actionLabel(r.action_type)}: needs tier ${res.policy?.tier} approval.`
       : `${actionLabel(r.action_type)} proposed.`
     const res = await run(() => api(`/cases/${caseId}/actions`, { body: { action_type: r.action_type, params: r.params } }), say)
@@ -206,7 +209,7 @@ function Investigate({ st, timeline, ranked, user, readOnly, caseId, run, nameOf
 
   return (
     <div className="grid-inv">
-      {!readOnly && remainingLate.length > 0 && (
+      {!readOnly && isSample(st) && remainingLate.length > 0 && (
         <div className="demo-strip span-12">
           <div>
             <b>New evidence:</b> add a late-arriving file and watch contradictions, hypotheses, and policy clauses update live.
@@ -387,6 +390,7 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
   { st: CaseState; caseId: string; readOnly: boolean; run: RunFn; nameOf: (id: string) => string }) {
   const list = Object.values(st.evidence).reverse()
   const active = list.filter((e) => e.status === 'active')
+  const [sending, setSending] = useState(false)
   const hasDashcam = list.some((e) => e.kind === 'video_metadata')
   const hasRevised = list.some((e) => e.filename === 'estimate_v2.json')
 
@@ -395,8 +399,11 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
     const form = new FormData(e.currentTarget)
     if (!form.get('supersedes')) form.delete('supersedes')
     const el = e.currentTarget
-    const r = await run(() => api(`/cases/${caseId}/evidence`, { form }), 'Evidence received. Extraction and re-checks queued.')
-    if (r) el.reset()
+    setSending(true)  // the form is locked while a file is sent, so clearing it cannot undo a new choice
+    try {
+      const r = await run(() => api(`/cases/${caseId}/evidence`, { form }), 'Evidence received. Extraction and re-checks queued.')
+      if (r) el.reset()
+    } finally { setSending(false) }
   }
 
   return (
@@ -405,16 +412,16 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
         <Panel title="Add evidence">
           <div className="add-ev">
             <form className="form inline" onSubmit={upload}>
-              <label>Type<select name="kind">
+              <label>Type<select name="kind" required disabled={sending} defaultValue=""><option value="" disabled>Choose a type</option>
                 {['photo', 'video_metadata', 'estimate', 'invoice', 'policy', 'witness_statement', 'expert_report',
                   'police_report', 'claim_form', 'photo_damage_tags'].map((k) => <option key={k} value={k}>{k.replace(/_/g, ' ')}</option>)}
               </select></label>
-              <label>File<input name="file" type="file" required /></label>
-              <label>Corrects<select name="supersedes"><option value="">Nothing (new evidence)</option>
+              <label>File<input name="file" type="file" required disabled={sending} /></label>
+              <label>Corrects<select name="supersedes" disabled={sending}><option value="">Nothing (new evidence)</option>
                 {active.map((e) => <option key={e.evidence_id} value={e.evidence_id}>{e.filename}</option>)}</select></label>
-              <button className="primary" type="submit">Upload</button>
+              <button className="primary" type="submit" disabled={sending}>{sending ? 'Uploading…' : 'Upload'}</button>
             </form>
-            <div className="late">
+            {isSample(st) && <div className="late">
               <span className="muted small">Late evidence</span>
               <button disabled={hasDashcam} onClick={() => run(() => api(`/cases/${caseId}/sample-evidence`, { body: { name: 'dashcam_meta.json' } }), 'Dashcam metadata arrived.')}>Dashcam footage arrives</button>
               <button disabled={hasRevised} onClick={() => run(() => api(`/cases/${caseId}/sample-evidence`, { body: { name: 'estimate_v2.json' } }), 'Revised estimate arrived and replaced v1. Affected checks re-ran.')}>Revised estimate arrives</button>
@@ -424,7 +431,7 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
                 ['dashcam.mp4', 'Dashcam video arrives', 'Dashcam video arrived.']] as [string, string, string][]).map(([name, label, ok]) => (
                 <button key={name} disabled={Object.values(st.evidence).some((x) => x.filename === name)}
                   onClick={() => run(() => api(`/cases/${caseId}/sample-evidence`, { body: { name } }), ok)}>{label}</button>))}
-            </div>
+            </div>}
           </div>
         </Panel>)}
       <div className="ev-grid">

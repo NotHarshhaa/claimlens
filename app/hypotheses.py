@@ -27,6 +27,7 @@ TEMPLATES = {
 # Which hypotheses an action can help tell apart. Used by the next-best-action ranking.
 TESTS = {
     ("request_evidence", "video_metadata"): ["H1", "H2"],
+    ("request_evidence", "photo"): ["H1", "H2"],
     ("request_evidence", "witness_statement"): ["H1"],
     ("request_evidence", "estimate"): ["H3"],
     ("request_evidence", "invoice"): ["H3"],

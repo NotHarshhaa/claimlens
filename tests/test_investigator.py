@@ -76,6 +76,7 @@ def view(client, case):
     return client.get(f"/cases/{case}", headers=auth(client, "ada")).json()
 
 
+LEFT, RIGHT = [100, 100, 300, 200], [100, 700, 300, 900]  # two places in a picture
 GOOD = ("The bill charges for the front bumper.", "estimate_v1.json", '"part": "front_bumper", "amount": 690')
 
 
@@ -89,6 +90,22 @@ def test_photos_are_read_by_the_model_and_compared_with_the_bill(client, case):
     names = {st["evidence"][e]["filename"] for e in issue["evidence"]}
     assert names == {"estimate_v1.json", "photo_3.jpg", "photo_4.jpg"}
     assert any("shows front bumper damage" in a["reason"] for a in st["hypotheses"]["H2"]["assessments"])
+
+
+@pytest.mark.parametrize("view, light, plate, said, expected", [
+    ("rear", LEFT, RIGHT, "rear_light_right", "rear_light_left"),    # the real mistake: the model named the wrong side
+    ("rear", RIGHT, LEFT, "rear_light_right", "rear_light_right"),
+    ("front", LEFT, RIGHT, "headlight_left", "headlight_right"),
+    ("front", RIGHT, LEFT, "headlight_left", "headlight_left"),
+    ("rear", [LEFT], [RIGHT], "rear_light_right", "rear_light_left"),  # a box wrapped in a second list
+    ("side", LEFT, RIGHT, "rear_light_right", "rear_light_right"),   # not enough to work it out: keep the model's word
+    ("rear", LEFT, None, "rear_light_right", "rear_light_right"),
+    ("rear", LEFT, RIGHT, "rear_bumper", "rear_bumper")])
+def test_the_side_of_a_light_is_worked_out_by_code(model, monkeypatch, view, light, plate, said, expected):
+    monkeypatch.setattr(ai, "look", lambda *_a, **_k: json.dumps(
+        {"view": view, "plate": plate, "damage": [{"part": said, "note": "broken", "box": light}]}))
+    seen, _ = ai.read_photo("photo.jpg", f"side-{view}-{light}-{plate}-{said}")
+    assert seen["damage"] == [{"part": expected, "note": "broken"}]
 
 
 def test_unknown_parts_from_the_vision_model_are_dropped(model, tmp_path, monkeypatch):
