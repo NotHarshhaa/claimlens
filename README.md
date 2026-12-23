@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.png" alt="ClaimLens: AI informs. Humans decide. Multimodal claims investigation that builds one auditable case from scattered evidence." width="100%"></p>
+<p align="center"><img src="docs/banner.png" alt="ClaimLens: Enterprise AI-Powered Insurance Claims Intelligence Platform. AI informs. Humans decide. Motor and property claims: one auditable case from scattered evidence. Drawing of a car collision beside a house showing fire, theft, flood, structural damage, valuation and a repair estimate." width="100%"></p>
 
 # ClaimLens
 
