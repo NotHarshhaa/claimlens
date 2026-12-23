@@ -136,7 +136,7 @@ def test_extracted_facts_survive_a_new_database(client, monkeypatch, tmp_path):
 
     calls = []
     monkeypatch.setattr(ai, "settings", dataclasses.replace(ai.settings, ai_mode="openai", ai_cache_dir=str(tmp_path)))
-    monkeypatch.setattr(ai, "_openai_extract", lambda _t: calls.append(1) or (
+    monkeypatch.setattr(ai, "_openai_extract", lambda _t, _system: calls.append(1) or (
         [{"field": "weather", "value": "rain", "quote": "raining"}], 1, 1))
     for _ in range(2):
         with session_scope() as s:

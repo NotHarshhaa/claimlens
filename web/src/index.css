@@ -293,6 +293,9 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; }
 .ev-body { padding: 14px 10px 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ev-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .ev-top b { font-size: 16px; overflow-wrap: anywhere; }
+.confirm { margin: 8px 0; gap: 8px; }
+.confirm q { font-size: 12px; font-weight: 400; color: var(--graphite); overflow-wrap: anywhere; }
+.confirm label::first-letter { text-transform: uppercase; }
 .facts { margin: 8px 0; font-size: 13px; }
 .facts div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; border-top: 1px solid var(--line); padding: 5px 0; }
 .facts dt { color: var(--graphite); }

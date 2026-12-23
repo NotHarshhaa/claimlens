@@ -5,7 +5,7 @@ unreadable, so it does not count as received evidence and a person is asked to l
 """
 import math
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 MONEY = {"invoice_total", "estimate_total", "item_list_total", "invoice_line_sum", "estimate_line_sum",
          "item_list_line_sum", "rebuild_cost", "contents_value", "policy_buildings_sum_insured",
@@ -47,6 +47,45 @@ def is_date(value) -> bool:
         return False
 
 
+_MONTHS = {m: n for n, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
+_NUMERIC = re.compile(r"(?<![\d/.-])(\d{1,2})\s?([/.-])\s?(\d{1,2})\s?\2\s?(\d{4}|\d{2})(?![\d/-])")
+_ISO = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
+_WORDED = re.compile(r"(?<!\d)(\d{1,2})\s*(?:st|nd|rd|th)?\s*(?:of\s+)?[-/ ]?([a-z]{3,9})\.?,?[-/ ]?\s*(\d{4}|\d{2})(?!\d)"
+                     r"|(?<![a-z])([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)", re.I)
+
+
+def dates_in(text) -> list[str]:
+    """Every date in a piece of text as YYYY-MM-DD, in order. 05/03/2026 is 5 March, as written in the UK."""
+    text, found = str(text), []
+
+    def add(at, y, m, d):
+        try:
+            found.append((at, date(int(y) + (2000 if int(y) < 100 else 0), m, int(d)).isoformat()))
+        except ValueError:
+            pass  # 31 February and the like
+    for m in _ISO.finditer(text):
+        add(m.start(), m[1], int(m[2]), m[3])
+    for m in _NUMERIC.finditer(text):
+        day, month = int(m[1]), int(m[3])
+        if month > 12 >= day:  # only possible with the month first
+            day, month = month, day
+        add(m.start(), m[4], month, day)
+    for m in _WORDED.finditer(text):
+        day, word, year = (m[1], m[2], m[3]) if m[1] else (m[5], m[4], m[6])
+        month = _MONTHS.get(word[:3].lower())
+        if month and "january february march april may june july august september sept october november december".find(word.lower()) >= 0:
+            add(m.start(), year, month, day)
+    return [d for _, d in sorted(found)]
+
+
+def parse_date(value) -> str | None:
+    """One date as YYYY-MM-DD (or the full time when it is already in that form), or None when it is missing or unclear."""
+    if is_date(value):
+        return str(value)
+    found = set(dates_in(value))
+    return found.pop() if len(found) == 1 else None
+
+
 def is_gps(value) -> bool:
     return (isinstance(value, (list, tuple)) and len(value) == 2 and all(money(v) is not None for v in value)
             and all(isinstance(v, (int, float)) for v in value) and abs(value[0]) <= 90 and abs(value[1]) <= 180)
@@ -57,9 +96,18 @@ def _short(value) -> str:
     return text if len(text) <= 40 else text[:39] + "\u2026"
 
 
-def check(kind: str, facts: list[dict], text: str | None = None) -> tuple[list[dict], list[str], bool]:
+def missing(kind: str, facts: list[dict]) -> list[str]:
+    """Fields the checks need that are not among these facts."""
+    found = {f["field"] for f in facts}
+    if kind == "valuation":
+        return [] if found & {"rebuild_cost", "contents_value"} else ["rebuild_cost", "contents_value"]
+    return [field for field, _ in EXPECTED.get(kind, []) if field not in found]
+
+
+def check(kind: str, facts: list[dict], text: str | None = None, unsure: dict[str, str] | None = None) -> tuple[list[dict], list[str], bool]:
     """(usable facts, problems in plain words, unreadable). `text` is the file's text where the text itself matters."""
-    good, problems, mentioned = [], [], set()
+    unsure = unsure or {}  # field -> why no value was taken for it
+    good, problems, mentioned = [], list(unsure.values()), set(unsure)
     for f in facts:
         field, value = f["field"], f["value"]
         name = field.replace("_", " ")
@@ -69,9 +117,12 @@ def check(kind: str, facts: list[dict], text: str | None = None) -> tuple[list[d
         if field in MONEY:
             amount = money(value)
             problem = f'The {name} "{_short(value)}" is not an amount the app understands' if amount is None else None
-            f = {**f, "value": value if isinstance(value, (int, float)) else amount}
+            if not isinstance(value, (int, float)):
+                f = {**f, "value": amount, "locator": {**(f.get("locator") or {}), "as_written": _short(value)}}
         elif field in DATES and not is_date(value):
-            problem = f'The {name} "{_short(value)}" is not a date the app understands'
+            day = parse_date(value)
+            problem = f'The {name} "{_short(value)}" is not a date the app understands' if day is None else None
+            f = {**f, "value": day, "locator": {**(f.get("locator") or {}), "as_written": _short(value)}}
         elif field == "gps" and not is_gps(value):
             problem = f'The location "{_short(value)}" is not a latitude and longitude'
         elif field in LISTS and not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
@@ -87,13 +138,13 @@ def check(kind: str, facts: list[dict], text: str | None = None) -> tuple[list[d
         return good, ["It has no readable text. It may be a scan or a picture"], True
     if kind == "video" and not any(f["field"] == "video_frame_count" and f["value"] > 0 for f in good):
         return [], ["No picture could be read from the video"], True
-    if kind in ("photo", "video", "witness_statement", "policy_wording"):
+    if kind in ("photo", "video", "witness_statement", "policy_wording", "claim_form"):
         return good, problems, False  # these are useful even when no single detail stands out
     if not good:
         return good, problems or [NOTHING_FOUND], True
     if kind == "valuation" and not found & {"rebuild_cost", "contents_value"} and not mentioned:
         problems.append("Could not find the rebuild cost or the contents value")
-    missing = [words for field, words in EXPECTED.get(kind, []) if field not in found | mentioned]
-    if missing:
-        problems.append(f"Could not find {' or '.join(missing)}")
+    absent = [words for field, words in EXPECTED.get(kind, []) if field not in found | mentioned]
+    if absent:
+        problems.append(f"Could not find {' or '.join(absent)}")
     return good, problems, False

@@ -9,11 +9,11 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import extractors, nba, policy
+from . import ai, extractors, forms, nba, policy, reading
 from .config import settings
 from .events import append_event, load_events
 from .models import ActionIndex, Case, EvidenceVersion, Job
-from .projection import project
+from .projection import current_facts, project
 
 
 def new_id(prefix: str) -> str:
@@ -92,9 +92,60 @@ def retry_reading(s: Session, case_id: str, evidence_id: str, user: dict) -> dic
         raise HTTPException(404, "unknown evidence")
     if ev["status"] != "active" or not ev.get("can_retry"):
         raise HTTPException(409, "reading this file again would give the same result")
-    append_event(s, case_id, "evidence.retry_requested", "USER_INPUT", {"evidence_id": evidence_id}, actor=user["id"])
-    enqueue(s, "extract" if ev["unreadable"] else "vision", case_id, {"evidence_id": evidence_id})
+    look = ev["kind"] == "photo" and not ev["unreadable"]  # only the AI's look at the picture failed
+    append_event(s, case_id, "evidence.retry_requested", "USER_INPUT", {"evidence_id": evidence_id, "read_again": not look},
+                 actor=user["id"])
+    enqueue(s, "vision" if look else "extract", case_id, {"evidence_id": evidence_id})
     return {"evidence_id": evidence_id, "status": "queued"}
+
+
+def _typed_value(kind: str, field: str, value: str | None):
+    """What a person typed, in the form the checks use. An empty box means the file does not say."""
+    if value is None or not value.strip():
+        return None
+    value = value.strip()
+    if field in ai.TEXT_FIELDS:
+        got = ai._normalise(field, value)
+        problem = f"{field.replace('_', ' ')}: {value} is not something the checks can use" if got is None else None
+    elif field in reading.LISTS:
+        names = [v.strip() for v in value.split(",") if v.strip()]
+        return sorted({forms.part_name(v.replace("_", " ")) or v for v in names}) if field.endswith("_parts") else names
+    elif field == "expert_consistent_with_loss":
+        got = {"yes": True, "true": True, "no": False, "false": False}.get(value.lower())
+        problem = "consistent with loss: type yes or no" if got is None else None
+    else:
+        good, problems, _ = reading.check(kind, [{"field": field, "value": value}], unsure={
+            f: "" for f in reading.missing(kind, []) if f != field})
+        got = good[0]["value"] if good else None
+        problem = next((p for p in problems if p), "that value cannot be used") if got is None else None
+    if problem:
+        raise HTTPException(400, problem)
+    return got
+
+
+def confirm_reading(s: Session, case_id: str, evidence_id: str, values: dict, note: str | None, user: dict) -> dict:
+    """A person compared the file with what was read: they agree, correct values, or say why none can be given."""
+    st = state(s, case_id)
+    ev = st["evidence"].get(evidence_id)
+    if ev is None:
+        raise HTTPException(404, "unknown evidence")
+    mine = [f for f in current_facts(st) if f["evidence_id"] == evidence_id]
+    if ev["status"] != "active" or not (ev.get("read_problems") or any(f.get("unconfirmed") for f in mine)):
+        raise HTTPException(409, "nothing in this file is waiting to be confirmed")
+    kind = ev["kind"]
+    allowed = {f["field"] for f in mine} | set(forms.FIELDS.get(kind, {})) | set(reading.missing(kind, []))
+    if unknown := sorted(set(values) - (allowed - {"phash"})):
+        raise HTTPException(400, f"not a detail of this file: {', '.join(unknown)}")
+    corrections = {k: _typed_value(kind, k, v) for k, v in values.items()}
+    left = [f for f in mine if f["field"] not in corrections] + [{"field": k} for k, v in corrections.items() if v is not None]
+    absent = reading.missing(kind, left)
+    if (absent or not left) and not (note or "").strip():
+        words = ", ".join(f.replace("_", " ") for f in absent) or "any detail"
+        raise HTTPException(400, f"Fill in {words}, or write a note saying why it cannot be given")
+    append_event(s, case_id, "evidence.confirmed", "USER_INPUT",
+                 {"evidence_id": evidence_id, "corrections": corrections, "note": note, "not_given": absent}, actor=user["id"])
+    enqueue(s, "evaluate", case_id, {"trigger": evidence_id})
+    return {"evidence_id": evidence_id, "corrected": sorted(corrections), "not_given": absent}
 
 
 def _policy_context(st: dict, action_type: str, params: dict) -> dict:

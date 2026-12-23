@@ -1,15 +1,16 @@
 """Deterministic extractors per evidence kind. Free text goes to app.ai."""
 import io
 import json
+import os
 import re
-from datetime import datetime
+import uuid
 from pathlib import Path
 
 import cv2
 import pymupdf
 from PIL import Image
 
-from . import ai, reading
+from . import ai, forms, ocr, reading
 
 EXIF_IFD, GPS_IFD = 0x8769, 0x8825
 DATETIME_ORIGINAL, SOFTWARE = 36867, 305
@@ -105,89 +106,74 @@ def extract_json(kind: str, path: str) -> list[dict]:
     return facts
 
 
-def pdf_pages(path: str) -> list[str]:
-    with pymupdf.open(path) as doc:
-        return [page.get_text() for page in doc]
+MAX_SCANNED = 15  # pages of one file read from pictures; each takes a few seconds
 
 
-def _labelled_lines(path: str) -> list[tuple[int, str, str, str]]:
-    """(page, label, value, whole line) for every 'Label: value' line of a form-like PDF."""
-    out = []
-    for n, text in enumerate(pdf_pages(path), 1):
-        for line in text.splitlines():
-            m = re.match(r"^\s*([A-Za-z][A-Za-z \-]{2,40}):\s*(.+?)\s*$", line)
-            if m:
-                out.append((n, m.group(1).strip().lower(), m.group(2), line.strip()))
+def is_document(kind: str, path: str) -> bool:
+    """A PDF, or a picture of a document. (A `photo` is a picture of the damage, so there are no words to read.)"""
+    suffix = Path(path).suffix.lower()
+    return suffix == ".pdf" or (kind in PDF_KINDS and suffix in ocr.SUFFIXES)
+
+
+def pages(path: str) -> list[dict]:
+    """Each page as {text, rows, scanned}. A page with no text layer is read from its picture, once per file."""
+    kept = Path(f"{path}.pages1.json")
+    if kept.exists():
+        return json.loads(kept.read_text(encoding="utf-8"))
+    out, scanned = [], 0
+
+    def look(im) -> dict:
+        lines = ocr.read_image(im)
+        return {"text": "\n".join(lines), "rows": lines, "scanned": True}
+
+    if Path(path).suffix.lower() != ".pdf":
+        with Image.open(path) as im:
+            out, scanned = [look(im)], 1
+    else:
+        with pymupdf.open(path) as doc:
+            for page in doc:
+                text = page.get_text()
+                if len("".join(text.split())) < 15 and page.get_images() and scanned < MAX_SCANNED:
+                    scanned += 1
+                    out.append(look(Image.open(io.BytesIO(page.get_pixmap(dpi=200).tobytes("png")))))
+                else:
+                    out.append({"text": text, "rows": ocr.rows([w[:5] for w in page.get_text("words")]), "scanned": False})
+    if scanned:
+        part = Path(f"{kept}.{uuid.uuid4().hex}")
+        part.write_text(json.dumps(out), encoding="utf-8")
+        os.replace(part, kept)
     return out
 
 
-def extract_pdf(kind: str, path: str) -> list[dict]:
-    """Structured fields from partner forms. Each fact carries the line it was read from and its page."""
-    facts: list[dict] = []
+def pdf_pages(path: str) -> list[str]:
+    return [p["text"] for p in pages(path)]
+
+
+def extract_document(s, kind: str, path: str, sha256: str, use_ai: bool = True) -> tuple[list[dict], dict]:
+    """Details from a document in any layout. Fixed labels first; the AI only looks for what they did not find.
+    Whatever came from a scan or from the AI is unconfirmed until a person agrees with it."""
+    read = pages(path)
+    scanned = any(p["scanned"] for p in read)
+    prov = {"kind": "parser", "id": f"form-{kind}", "version": "2", **({"scanned": True} if scanned else {})}
     if kind == "policy_wording":
-        for page, text in enumerate(pdf_pages(path), 1):
-            m = re.search(r"Policy period:\s*(\d{1,2} \w+ \d{4}) to (\d{1,2} \w+ \d{4})", text)
-            try:
-                period = m and [datetime.strptime(d, "%d %B %Y").date().isoformat() for d in m.groups()]
-            except ValueError:
-                continue
-            if period:
-                return [{"field": "wording_period", "value": period, "quote": m.group(0), "locator": {"page": page}}]
-        return []
-    lines = _labelled_lines(path)
-
-    def add(field, value, page, line):
-        facts.append({"field": field, "value": value, "quote": line, "locator": {"page": page}})
-
-    parts, amounts = [], []
-    for page, label, value, line in lines:
-        if label == "property address":
-            add("property_address", value, page, line)
-        elif kind == "fire_report":
-            if label in ("incident date", "report number", "cause", "damaged areas"):
-                add({"incident date": "fire_incident_date", "report number": "fire_report_number", "cause": "fire_cause",
-                     "damaged areas": "fire_damaged_areas"}[label], value, page, line)
-        elif kind == "valuation":
-            if label in ("valuer", "valuation date"):
-                add(label.replace(" ", "_"), value, page, line)
-            elif label in ("rebuild cost", "contents value") and reading.money(value) is not None:
-                add(label.replace(" ", "_"), reading.money(value), page, line)
-        elif kind == "police_report":
-            if label == "incident date":
-                add("police_incident_date", value, page, line)
-            elif label == "incident time":
-                add("police_incident_time", value, page, line)
-            elif label == "report number":
-                add("police_report_number", value, page, line)
-            elif label == "vehicle registration":
-                add("vehicle_registration", value.upper(), page, line)
-        elif kind == "invoice":
-            if label in ("invoice number", "vendor", "invoice date"):
-                add({"invoice number": "invoice_number", "vendor": "invoice_vendor",
-                     "invoice date": "invoice_date"}[label], value, page, line)
-            elif label == "vehicle registration":
-                add("vehicle_registration", value.upper(), page, line)
-            elif label == "total" and reading.money(value) is not None:
-                add("invoice_total", reading.money(value), page, line)
-            elif label == "line":
-                part, _, amount = (x.strip() for x in value.partition("|"))
-                if reading.money(amount) is not None:
-                    amounts.append(reading.money(amount))
-                    if part not in ("labour", "labor"):
-                        parts.append(part)
-        elif kind == "expert_report":
-            if label == "pre-existing damage":
-                add("expert_pre_existing_parts", sorted(p.strip() for p in value.split(",") if p.strip()), page, line)
-            elif label == "consistent with reported loss":
-                add("expert_consistent_with_loss", value.lower().startswith("y"), page, line)
-            elif label == "recommended action":
-                add("expert_recommendation", value, page, line)
-            elif label == "inspection date":
-                add("expert_inspection_date", value, page, line)
-    if kind == "invoice" and amounts:
-        facts.append({"field": "invoice_line_sum", "value": round(sum(amounts), 2), "locator": {"lines": "Line: * | amount"}})
-        facts.append({"field": "invoice_parts", "value": sorted(set(parts)), "locator": {"lines": "Line: part | *"}})
-    return facts
+        for n, p in enumerate(read, 1):
+            m = re.search(r"Policy period:\s*(.{8,60})", p["text"], re.I)
+            ends = reading.dates_in(m.group(1)) if m else []
+            if len(ends) == 2:
+                return [{"field": "wording_period", "value": ends, "quote": m.group(0).strip(), "locator": {"page": n},
+                         **({"unconfirmed": True} if scanned else {})}], prov
+        return [], prov
+    facts, unsure = forms.read(kind, [p["rows"] for p in read])
+    usable, _, _ = reading.check(kind, facts)
+    wanted = set(reading.missing(kind, usable)) - set(unsure)
+    if use_ai and ai.settings.ai_mode != "mock" and (wanted or not usable):
+        text = "\n".join(row for p in read for row in p["rows"])
+        have = {f["field"] for f in facts} | set(unsure)
+        if text.strip():
+            facts += [f for f in ai.read_document(s, kind, text, sha256) if f["field"] not in have]
+    if scanned:
+        facts = [{**f, "unconfirmed": True} for f in facts]
+    return facts, {**prov, "unsure": unsure}
 
 
 def extract_video(path: str) -> list[dict]:
@@ -210,10 +196,17 @@ def extract_video(path: str) -> list[dict]:
     return facts
 
 
+def words(kind: str, path: str) -> str | None:
+    """All the text a person could read in a document, or None for files that are not made of words."""
+    if is_document(kind, path):
+        return "\n\n".join(pdf_pages(path))
+    return read_text(path) if kind in TEXT_KINDS else None
+
+
 def document_text(kind: str, path: str) -> str:
     """The words of a file, for the search index. Photos and videos contribute a description of what was extracted."""
     suffix = Path(path).suffix.lower()
-    if suffix == ".pdf":
+    if is_document(kind, path):
         return "\n\n".join(f"[page {n}]\n{t}" for n, t in enumerate(pdf_pages(path), 1))
     if suffix in (".txt", ".md"):
         return read_text(path)
@@ -226,9 +219,10 @@ def document_text(kind: str, path: str) -> str:
     return ""
 
 
-TEXT_KINDS = {"witness_statement"}
+TEXT_KINDS = {"witness_statement"}  # plain text, or a PDF or picture of the statement
 JSON_KINDS = {"claim_form", "invoice", "estimate", "video_metadata", "policy", "photo_damage_tags", "valuation", "item_list"}
-PDF_KINDS = {"police_report", "invoice", "expert_report", "policy_wording", "fire_report", "valuation"}
+# Sent as a PDF, a scan or a photo of the paper.
+PDF_KINDS = {"policy_wording", "witness_statement", *forms.FIELDS}
 
 
 KINDS = {"photo", "video"} | TEXT_KINDS | JSON_KINDS | PDF_KINDS
@@ -246,6 +240,17 @@ def _broken_pdf(filename: str, data: bytes) -> str | None:
     return f"{filename} is damaged and cannot be opened. Send it again."
 
 
+def _is_picture(filename: str, data: bytes) -> bool:
+    if Path(filename).suffix.lower() not in ocr.SUFFIXES:
+        return False
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            im.verify()
+        return True
+    except Exception:
+        return False
+
+
 def wrong_type(kind: str, filename: str, data: bytes) -> str | None:
     """Why this file cannot be the kind of evidence it was sent as, or None if it can."""
     label = kind.replace("_", " ")
@@ -258,32 +263,38 @@ def wrong_type(kind: str, filename: str, data: bytes) -> str | None:
                 im.verify()
             return None
         except Exception:
-            return f"{filename} is not a picture the app can read. Send a JPG or PNG, or choose another type."
+            return f"{filename} is not a picture the app can read. Send a JPG, PNG or HEIC, or choose another type."
     if kind in PDF_KINDS and is_pdf and Path(filename).suffix.lower() == ".pdf":
         return _broken_pdf(filename, data)
+    if kind in PDF_KINDS and _is_picture(filename, data):
+        return None
     if kind in JSON_KINDS:
         try:
             ok = isinstance(json.loads(data), dict)
         except ValueError:
             ok = False
-        return None if ok else f"{filename} is not a {label} the app can read. Send a JSON file" + (
-            " or a PDF" if kind in PDF_KINDS else "") + ", or choose another type."
+        return None if ok else f"{filename} is not a {label} the app can read. Send " + (
+            "a PDF, a photo of it or a JSON file" if kind in PDF_KINDS else "a JSON file") + ", or choose another type."
+    if kind in TEXT_KINDS:
+        return (f"{filename} is not text, a PDF or a picture the app can read. Send the {label} as one of those, or choose another type."
+                if is_pdf or b"\0" in data else None)
     if kind in PDF_KINDS:
-        return f"{filename} is not a PDF. Send the {label} as a PDF, or choose another type."
-    if kind in TEXT_KINDS and (is_pdf or b"\0" in data):
-        return f"{filename} is not a text file. Send the {label} as plain text, or choose another type."
+        return f"{filename} is not a PDF or a picture. Send the {label} as a PDF or a photo of it, or choose another type."
     return None
 
 
-def extract(s, kind: str, path: str, sha256: str) -> tuple[list[dict], dict]:
+def extract(s, kind: str, path: str, sha256: str, use_ai: bool = True) -> tuple[list[dict], dict]:
     if kind == "photo":
         return extract_photo(path), {"kind": "parser", "id": "exif+ahash", "version": "1"}
     if kind == "video":
         return extract_video(path), {"kind": "parser", "id": "opencv", "version": "1"}
-    if Path(path).suffix.lower() == ".pdf" and kind in PDF_KINDS:
-        return extract_pdf(kind, path), {"kind": "parser", "id": f"pdf-{kind}", "version": "1"}
+    if is_document(kind, path) and kind not in TEXT_KINDS:
+        return extract_document(s, kind, path, sha256, use_ai)
     if kind in JSON_KINDS:
         return extract_json(kind, path), {"kind": "parser", "id": f"json-{kind}", "version": "1"}
     if kind in TEXT_KINDS:
-        return ai.extract_text_facts(s, read_text(path), sha256)
+        facts, prov = ai.extract_text_facts(s, words(kind, path), sha256)
+        if is_document(kind, path) and any(p["scanned"] for p in pages(path)):
+            facts = [{**f, "unconfirmed": True} for f in facts]
+        return facts, prov
     return [], {"kind": "none", "id": "unsupported", "version": "1"}

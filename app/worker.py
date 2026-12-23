@@ -55,31 +55,40 @@ def record_reading(s, ev, problems: list[str], unreadable: bool, can_retry: bool
                      actor=ACTOR)
 
 
-def _read(s, ev) -> tuple[list[dict], dict, list[str], bool]:
+def _read(s, ev, use_ai: bool = True) -> tuple[list[dict], dict, list[str], bool]:
     """Facts, where they came from, what went wrong in plain words, and whether nothing useful was read."""
     try:
-        facts, prov = extractors.extract(s, ev.kind, ev.path, ev.sha256)
-        text = ("".join(extractors.pdf_pages(ev.path)) if ev.path.lower().endswith(".pdf")
-                else extractors.read_text(ev.path) if ev.kind in extractors.TEXT_KINDS else None)
-    except OSError:
-        raise  # the disk may be back in a moment: retry
+        text = extractors.words(ev.kind, ev.path)
+        facts, prov = extractors.extract(s, ev.kind, ev.path, ev.sha256, use_ai)
+    except (OSError, ai.Unavailable):
+        raise  # the disk or the AI may be back in a moment: retry
     except Exception:
         if ev.kind in extractors.TEXT_KINDS:
             raise  # read by a model, which may only be busy: retry
         log.exception("could not read %s", ev.id)  # a parser fails the same way every time, so do not retry
         return [], {}, ["Its contents are not laid out in a way the app can read"], True
-    good, problems, unreadable = reading.check(ev.kind, facts, text)
+    good, problems, unreadable = reading.check(ev.kind, facts, text, prov.pop("unsure", None))
     return good, prov, problems, unreadable
 
 
 def handle_extract(s, job: Job) -> None:
     ev = s.get(EvidenceVersion, job.payload["evidence_id"])
-    facts, prov, problems, unreadable = _read(s, ev)
-    record_reading(s, ev, problems, unreadable)
+    skipped = False
+    try:
+        facts, prov, problems, unreadable = _read(s, ev)
+    except ai.Unavailable:
+        if job.attempts < MAX_ATTEMPTS:
+            raise
+        # Out of tries: keep what was found without the AI, and let a person ask for it again later.
+        facts, prov, problems, unreadable = _read(s, ev, use_ai=False)
+        problems, skipped = [*problems, "The AI was not available to help read it"], True
+    record_reading(s, ev, problems, unreadable, can_retry=skipped)
     for f in facts:
-        append_event(s, ev.case_id, "fact.recorded", "RECORDED_FACT",
+        by_ai = "derivation" in f  # found by the AI in a document, not by a fixed label
+        append_event(s, ev.case_id, "fact.recorded", "AI_INFERENCE" if by_ai else "RECORDED_FACT",
                      {"evidence_id": ev.id, "field": f["field"], "value": f["value"],
-                      "locator": f.get("locator"), "quote": f.get("quote"), "derivation": prov}, actor=ACTOR)
+                      "locator": f.get("locator"), "quote": f.get("quote"), "derivation": f.get("derivation", prov),
+                      **({"unconfirmed": True} if f.get("unconfirmed") else {})}, actor=ACTOR)
     try:
         index_one(ev, facts)
     except Exception:  # search is an aid: a failed index never blocks extraction (Reindex on the case shows the error)
@@ -124,7 +133,8 @@ def handle_evaluate(s, job: Job) -> None:
     found = run["issues"]
     for key, issue in found.items():
         old = st["issues"].get(key, {})
-        if old.get("status") != "open" or any(old.get(k) != issue[k] for k in ("title", "evidence", "remedy")):
+        if old.get("status") != "open" or any(old.get(k) != issue[k] for k in ("title", "evidence", "remedy")) \
+                or old.get("detail", {}).get("unconfirmed") != issue["detail"].get("unconfirmed"):
             append_event(s, case_id, "issue.raised", "AI_INFERENCE",
                          {**issue, "derivation": {"kind": "rule", "id": key.split(":")[0], "version": "1"}},
                          actor=ACTOR)
@@ -132,7 +142,7 @@ def handle_evaluate(s, job: Job) -> None:
     broken = any(k.startswith("check-failed:") for k in found)
     for key, issue in st["issues"].items():
         if issue["status"] == "open" and key not in found and (
-                not broken or key.startswith(("check-failed:", "unread:", "gap:"))):
+                not broken or key.startswith(("check-failed:", "unread:", "confirm:", "gap:"))):
             append_event(s, case_id, "issue.resolved", "AI_INFERENCE",
                          {"key": key, "reason": f"no longer holds after {job.payload.get('trigger', 're-check')}"},
                          actor=ACTOR)

@@ -169,6 +169,20 @@ def _check_reading(st: dict, case: dict, loss: datetime | None, out: dict) -> No
             problems=ev["read_problems"])
 
 
+def _check_unconfirmed(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
+    """Values read from a scan or by the AI. They are used at once, but a person should compare them with the file."""
+    count: dict[str, int] = {}
+    for f in current_facts(st):
+        if f.get("unconfirmed"):
+            count[f["evidence_id"]] = count.get(f["evidence_id"], 0) + 1
+    for eid, n in count.items():
+        ev = st["evidence"][eid]
+        if not ev.get("read_problems"):  # else the file is already waiting for a person
+            out[f"confirm:{eid}"] = _issue(
+                f"confirm:{eid}", "attention.unconfirmed", "medium",
+                f"{n} value{'s' * (n != 1)} read from {ev['filename']} need{'s' * (n == 1)} a person to confirm", [eid], count=n)
+
+
 def _check_photo_dates(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     # Once dashcam data is here, asking for it again is useless: the photo's own date is what is left to check.
     has_dashcam = any(e["kind"] == "video_metadata" and e["status"] == "active" for e in st["evidence"].values())
@@ -343,6 +357,12 @@ def _check_property_cover(st: dict, case: dict, loss: datetime | None, out: dict
 def _check_vehicle_registration(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     policy_regs = {f["evidence_id"]: str(f["value"]).replace(" ", "").upper()
                    for f in current_facts(st, "policy_vehicle_registration")}
+    for f in current_facts(st, "vehicles_mentioned"):  # a report can name every vehicle involved
+        if policy_regs and not {str(v).replace(" ", "").upper() for v in f["value"]} & set(policy_regs.values()):
+            out[f"vehicle-reg:{f['evidence_id']}"] = _issue(
+                f"vehicle-reg:{f['evidence_id']}", "contradiction.cross_system", "medium",
+                "None of the vehicles in the report is the one on the policy", [f["evidence_id"]],
+                found=f["value"], policy=sorted(policy_regs.values()))
     for f in current_facts(st, "vehicle_registration"):
         reg = str(f["value"]).replace(" ", "").upper()
         if policy_regs and reg not in policy_regs.values():
@@ -366,7 +386,7 @@ def _check_missing_evidence(st: dict, case: dict, loss: datetime | None, out: di
                  "reason": "required for this claim type"}})
 
 
-CHECKS = [_check_reading, _check_photo_dates, _check_video_dates, _check_location, _check_totals, _check_damaged_parts,
+CHECKS = [_check_reading, _check_unconfirmed, _check_photo_dates, _check_video_dates, _check_location, _check_totals, _check_damaged_parts,
           _check_weather, _check_edited_photos, _check_duplicates, _check_policy_dates, _check_policy_wording,
           _check_document_dates, _check_policy_number, _check_report_dates, _check_property_cover,
           _check_vehicle_registration, _check_missing_evidence]
@@ -391,4 +411,8 @@ def evaluate(st: dict) -> dict[str, dict]:
             name = check.__name__.removeprefix("_check_")
             log.exception("check %s failed", name)
             out.update(check_failed(name))
+    unsure = {f["evidence_id"] for f in current_facts(st) if f.get("unconfirmed")}
+    for issue in out.values():
+        if issue["type"].startswith("contradiction") and unsure & set(issue["evidence"]):
+            issue["detail"]["unconfirmed"] = True  # it may be a misreading, so say so next to the finding
     return out

@@ -7,11 +7,12 @@ export type Evidence = {
   evidence_id: string; kind: string; filename: string; sha256: string; size: number; status: string
   supersedes?: string | null; superseded_by?: string; duplicate_of?: string | null; recorded_at: string
   source?: { system: string; ref: string | null }
-  read_problems?: string[]; unreadable?: boolean; can_retry?: boolean
+  read_problems?: string[]; unreadable?: boolean; can_retry?: boolean; missing?: string[]
+  confirmed_by?: string; confirm_note?: string | null
 }
 export type Fact = {
   evidence_id: string; field: string; value: unknown; status: string; epistemic_type: Epistemic
-  quote?: string; locator?: Record<string, unknown>; derivation?: Record<string, unknown>
+  quote?: string | null; locator?: Record<string, unknown>; derivation?: Record<string, unknown>; unconfirmed?: boolean
 }
 export type Issue = {
   key: string; type: string; severity: 'high' | 'medium' | 'low'; title: string; evidence: string[]
@@ -90,7 +91,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 }
 
 export async function fileUrl(evidenceId: string): Promise<string> {
-  const res = await fetch(`/evidence/${evidenceId}/file`, { headers: { Authorization: `Bearer ${token}` } })
+  const res = await fetch(`/evidence/${evidenceId}/file?preview=true`, { headers: { Authorization: `Bearer ${token}` } })
   if (!res.ok) throw new ApiError(res.status, 'could not load file')
   return URL.createObjectURL(await res.blob())
 }
