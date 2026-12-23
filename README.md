@@ -362,7 +362,7 @@ python scripts/measure_documents.py
 ```
 
 This scores the document reader, without AI, on invoices, reports and policies in many layouts, sent as PDFs, scans, phone photos, faxes and chat pictures.
-Half of the documents were never used to improve it. **Results and limits:** [docs/documents.md](docs/documents.md).
+Half of the documents were held out: they were scored without changing how values are read because of them. **Results and limits:** [docs/documents.md](docs/documents.md).
 
 ```bash
 python scripts/timing_kit.py

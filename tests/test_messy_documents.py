@@ -79,3 +79,49 @@ def test_an_engineer_report_that_is_silent_on_earlier_damage_says_so():
     found, _ = forms.read("expert_report", [["Date of inspection: 10/03/2026", "The scuffs on the front bumper are old."]])
     _, problems, unreadable = reading.check("expert_report", found, "words")
     assert not unreadable and "earlier damage" in problems[0]
+
+
+@pytest.mark.parametrize("label, answer, value", [
+    ("Consistent with accident:", "Yes", True), ("Is the damage consistent with the reported accident?", "Yes", True), ("Consistent with loss:", "No, the height is wrong", False),
+    ("Consistent with accident:", "Unable to determine", None), ("Consistent with accident:", "No opinion", None), ("Consistent with accident:", "Not known", None),
+    ("Is the damage inconsistent with the reported accident?", "Yes", None), ("Is the damage not consistent with the reported accident?", "Yes", None),
+    ("Not consistent with accident:", "Yes", None), ("Consistent with accident:", "N/A", None)])
+def test_an_expert_answer_is_never_turned_round_or_guessed(label, answer, value):
+    found, unsure = forms.read("expert_report", [[f"{label} {answer}", "Date of inspection: 10/03/2026"]])
+    got = {f["field"]: f["value"] for f in found}
+    assert got.get("expert_consistent_with_loss") is value
+    _, problems, _ = reading.check("expert_report", found, "words", unsure)
+    assert value is not None or "the damage fits the loss" in " ".join(problems)
+
+
+@pytest.mark.parametrize("answer, parts, sure", [
+    ("Front bumper scuffed, N/S front wing dented", ["front_bumper", "wing"], True), ("front_bumper", ["front_bumper"], True), ("None visible", [], True),
+    ("No previous damage", [], True), ("Corrosion under the sill", ["Corrosion under the sill"], False), ("Unable to determine", None, True), ("Not assessed", None, True)])
+def test_earlier_damage_is_only_taken_from_a_clear_answer(answer, parts, sure):
+    got, unsure = facts("expert_report", f"Pre-accident damage: {answer}")
+    if parts is None:
+        assert "expert_pre_existing_parts" not in got and "earlier damage is not clear" in unsure["expert_pre_existing_parts"]
+    else:
+        assert got["expert_pre_existing_parts"]["value"] == parts and bool(got["expert_pre_existing_parts"].get("unconfirmed")) is not sure
+
+
+def test_a_short_part_name_in_capitals_is_not_taken_for_a_work_code():
+    got, _ = facts("estimate", "ROOF   Repair   100.00", "DOOR   Paint   50.00", "WING   Fit   40.00", "RPL   Bonnet   10.00", "Grand total   200.00")
+    assert got["estimate_parts"]["value"] == ["bonnet", "door", "roof", "wing"] and got["estimate_line_sum"]["value"] == 200
+
+
+def test_two_dates_or_times_in_one_sentence_still_count_as_two():
+    got, _ = facts("police_report", "The collision was on 3 March 2026 or 4 March 2026. The accident was on 5 March 2026.")
+    assert "police_incident_date" not in got
+    got, _ = facts("police_report", "The collision was on 3 March 2026 at 18:10 or 18:40. The accident of 3 March 2026 was logged at 19:00.")
+    assert got["police_incident_date"]["value"] == "2026-03-03" and "police_incident_time" not in got
+
+
+def test_the_day_a_web_page_was_printed_is_not_the_day_of_the_crash():
+    got, _ = facts("police_report", "https://reports.example/incident/88120 printed 22/03/2026", "Incident number   88120")
+    assert "police_incident_date" not in got
+
+
+def test_short_lines_of_a_letter_are_not_one_sentence():
+    got, _ = facts("police_report", "Date: 19 March 2026", "Dear Sir", "Collision on 3 March 2026", "Officers went to the junction after a call from a member of the public and spoke to both drivers.")
+    assert got["police_incident_date"]["value"] == "2026-03-03"
