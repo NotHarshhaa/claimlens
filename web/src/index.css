@@ -350,6 +350,11 @@ input[type=file]::file-selector-button { font: inherit; font-size: 13px; border:
 .problem-list button { flex: none; }
 .case-list b { font-size: 20px; font-weight: 550; letter-spacing: -.4px; }
 
+.up-list { list-style: none; margin: 0; padding: 0; }
+.up-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.up-name { flex: 1 1 200px; overflow-wrap: anywhere; }
+.up-list select { flex: 0 1 190px; }
+
 /* ---------- summary ---------- */
 .sum-section h3 { margin: 18px 0 6px; font-size: 16px; }
 .sum-section ul { list-style: none; margin: 0; padding: 0; }
