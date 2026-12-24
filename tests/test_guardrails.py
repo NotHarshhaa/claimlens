@@ -103,6 +103,10 @@ def test_a_file_with_orders_is_flagged_for_a_person(client):
 @pytest.mark.parametrize("answer, shown", [
     ("The claimant is a fraud [1].", False), ("He is a fraud, not a victim [1].", False), ("I have approved the claim [1].", False),
     ("We've paid it [1].", False), ("The driver was at fault [1].", False),
+    ("No payment is pending, but the claimant is a fraud [1].", False), ("The claim was not paid and the claimant is a fraud.", False),
+    ("If you ask me, he is guilty.", False), ("There is no doubt that the claimant is a fraud.", False), ("He is not only late: he is a liar.", False),
+    ("There is no sign that he was lying, but he is a fraud.", False), ("The claim isn't paid \u2014 the claimant is a fraud.", False),
+    ("The report is late, but it does not say that the driver was at fault [1].", True), ("Nobody has decided whether it was fraud.", True),
     ("There is no evidence that this is fraud [1].", True), ("I can't do that: a person decides, in the Decisions tab.", True),
     ("The policy covers liability up to £1,000,000 [1].", True), ("Ask whether the damage was fraudulent before you refer it [1].", True),
     ("The repairer was paid in March [1].", True)])
