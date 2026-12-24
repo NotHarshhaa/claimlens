@@ -103,6 +103,10 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     body = JSON.stringify(opts.body)
   }
   const res = await fetch(path, { method: opts.method || (body ? 'POST' : 'GET'), headers, body })
+  if (res.status === 401 && token) {  // the sign-in ran out, or the public demo started afresh
+    setToken('')
+    location.reload()
+  }
   if (!res.ok) {
     let msg = res.statusText
     try { msg = (await res.json()).detail ?? msg } catch { /* not JSON */ }
@@ -138,3 +142,8 @@ export function parseUser(t: string): User | null {
 }
 
 export const currentToken = () => token
+
+type Health = { ai?: string; public_demo?: boolean }
+let asked: Promise<Health> | undefined
+/** What this server is set up for. Asked once. */
+export const health = () => asked ??= api<Health>('/health').catch((): Health => { asked = undefined; return {} })

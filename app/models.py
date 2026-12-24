@@ -18,6 +18,14 @@ class Case(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class CaseVisitor(Base):
+    """In the public demo, the visitor a claim belongs to. Not used otherwise."""
+
+    __tablename__ = "case_visitors"
+    case_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    visitor: Mapped[str] = mapped_column(String(32), index=True)
+
+
 class Event(Base):
     """Append-only, hash-chained case event. Never updated or deleted."""
 

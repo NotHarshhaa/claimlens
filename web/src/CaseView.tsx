@@ -7,6 +7,7 @@ import { Investigator } from './Investigator'
 import { Owner } from './Queue'
 import { SummaryTab } from './Summary'
 import { Upload } from './Upload'
+import { usePublicDemo } from './usePublicDemo'
 import { Contacts, MessageView, askEmail, isMailed } from './Mail'
 
 type Tab = 'investigate' | 'hypotheses' | 'evidence' | 'policy' | 'decisions' | 'summary' | 'audit'
@@ -427,6 +428,7 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
   { st: CaseState; caseId: string; readOnly: boolean; run: RunFn; nameOf: (id: string) => string }) {
   const list = Object.values(st.evidence).reverse()
   const active = list.filter((e) => e.status === 'active')
+  const publicDemo = usePublicDemo()
   const hasDashcam = list.some((e) => e.kind === 'video_metadata')
   const hasRevised = list.some((e) => e.filename === 'estimate_v2.json')
 
@@ -435,7 +437,7 @@ function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
       {!readOnly && (
         <Panel title="Add evidence">
           <div className="add-ev">
-            <Upload key={caseId} caseId={caseId} active={active} run={run} />
+            {publicDemo ? <p className="muted">Uploading your own files is turned off in the public demo.</p> : <Upload key={caseId} caseId={caseId} active={active} run={run} />}
             {isSample(st) && <div className="late">
               <span className="muted small">Late evidence</span>
               <button disabled={hasDashcam} onClick={() => run(() => api(`/cases/${caseId}/sample-evidence`, { body: { name: 'dashcam_meta.json' } }), 'Dashcam metadata arrived.')}>Dashcam footage arrives</button>

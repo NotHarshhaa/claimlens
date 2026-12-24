@@ -15,6 +15,8 @@ class Settings:
     # Shared documents with their chunks and vectors, kept in the repository (see app/knowledge.py).
     knowledge_dir: str = field(default_factory=lambda: os.getenv("KNOWLEDGE_DIR", str(Path(__file__).resolve().parents[1] / "knowledge")))
     jwt_secret: str = field(default_factory=lambda: os.getenv("JWT_SECRET", DEFAULT_JWT_SECRET))
+    # "1" = safe to put on the internet as a demo: private to each visitor, made-up claims only (app/public_demo.py).
+    public_demo: bool = field(default_factory=lambda: os.getenv("PUBLIC_DEMO", "0").strip().lower() in ("1", "true", "yes", "on"))
     demo_auth: str = field(default_factory=lambda: os.getenv("ALLOW_DEMO_AUTH", "auto"))
     # "mock" makes no model calls (free, deterministic). "claude" calls the Claude API, "openai" calls OpenAI
     # (or any OpenAI-compatible gateway named by OPENAI_BASE_URL).
@@ -63,6 +65,8 @@ class Settings:
 
     @property
     def allow_demo_auth(self) -> bool:
+        if self.public_demo:
+            return True
         if self.demo_auth == "auto":
             return not self.is_production
         return self.demo_auth.lower() in ("1", "true", "yes", "on")
@@ -70,6 +74,13 @@ class Settings:
     def validate_security(self) -> None:
         if self.is_production and self.jwt_secret == DEFAULT_JWT_SECRET:
             raise RuntimeError("JWT_SECRET must be set to a strong secret when APP_ENV=production")
+        if self.public_demo:
+            if self.jwt_secret == DEFAULT_JWT_SECRET:
+                raise RuntimeError("PUBLIC_DEMO needs its own JWT_SECRET: with the default one, visitors could forge each other's sign-in")
+            if self.email_mode != "off":
+                raise RuntimeError("PUBLIC_DEMO cannot send real email: set EMAIL_MODE=off")
+            if not self.rate_limit or not self.mask_personal_data or self.ai_daily_calls <= 0:
+                raise RuntimeError("PUBLIC_DEMO needs RATE_LIMIT, MASK_PERSONAL_DATA and a daily limit in AI_DAILY_CALLS")
 
     def validate_email(self) -> None:
         """Stop at the start, not at the first email somebody relies on."""

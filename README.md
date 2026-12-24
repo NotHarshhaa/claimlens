@@ -435,6 +435,9 @@ outside system (someone with full database access could otherwise rebuild the wh
 
 See [docs/security.md](docs/security.md) for every layer, the settings and the known limits.
 
+**A public demo online:** `PUBLIC_DEMO=1` gives each visitor a private space with made-up claims only.
+See [docs/public-demo.md](docs/public-demo.md) for Hugging Face Spaces.
+
 ## Production hardening
 
 - **Event-sequence concurrency** (`app/events.py`): `append_event` locks the parent `Case` row with `FOR UPDATE` on PostgreSQL to prevent concurrent `seq` races.

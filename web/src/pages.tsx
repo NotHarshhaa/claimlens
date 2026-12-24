@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, type Action, type User } from './api'
+import { usePublicDemo } from './usePublicDemo'
 import { Empty, Panel, Status, actionLabel, askReason, fmtValue } from './ui'
 import { MessageView } from './Mail'
 import { Queue } from './Queue'
@@ -7,6 +8,7 @@ import { Queue } from './Queue'
 const canWork = (u: User) => ['adjuster', 'senior_adjuster', 'siu'].includes(u.role)
 
 export function CasesPage({ user }: { user: User }) {
+  const publicDemo = usePublicDemo()
   const [problems, setProblems] = useState<{ name: string; title: string; summary: string; line: string }[]>([])
   const [busy, setBusy] = useState('')  // which sample is loading
   const [err, setErr] = useState('')
@@ -56,7 +58,7 @@ export function CasesPage({ user }: { user: User }) {
             </ul>
           </Panel>))}
         </div>
-        {canWork(user) && (
+        {canWork(user) && !publicDemo && (
           <Panel title="New claim (first notice of loss)">
             <form className="form" onSubmit={create}>
               <label>Claim number<input name="claim_number" required placeholder="CLM-2026-0200" /></label>
@@ -121,13 +123,14 @@ export function ApprovalsPage({ user }: { user: User }) {
 }
 
 export function OpsPage({ user }: { user: User }) {
+  const publicDemo = usePublicDemo()
   const [data, setData] = useState<{ deliveries: any[]; ledger: any[] }>({ deliveries: [], ledger: [] })
   const [metrics, setMetrics] = useState('')
   const [guards, setGuards] = useState<{ name: string; on: boolean; count: number; about: string }[]>([])
   const [msg, setMsg] = useState('')
   const load = useCallback(() => {
     api('/admin/deliveries').then(setData)
-    api<string>('/metrics').then(setMetrics)
+    api<string>('/metrics').then(setMetrics, () => setMetrics('Turned off here.'))
     api<typeof guards>('/admin/guardrails').then(setGuards, (e) => setMsg(e.message))
   }, [])
   useEffect(() => { load() }, [load])
@@ -154,7 +157,7 @@ export function OpsPage({ user }: { user: User }) {
       {msg && <p className="notice">{msg}</p>}
       <div className="cols-2">
         <Panel title="Failure drill">
-          {user.role !== 'senior_adjuster' ? <Empty>Sign in as Sam (senior adjuster) to inject failures.</Empty> : (
+          {publicDemo ? <Empty>Turned off in the public demo.</Empty> : user.role !== 'senior_adjuster' ? <Empty>Sign in as Sam (senior adjuster) to inject failures.</Empty> : (
             <form className="form" onSubmit={fault}>
               <label>Partner system<select name="system">
                 <option value="comms_hub">Comms hub (evidence requests)</option>

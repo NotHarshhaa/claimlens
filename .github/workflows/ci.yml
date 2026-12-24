@@ -86,6 +86,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: docker build -t claimlens:ci .
+      - name: The public demo image builds from this commit and starts (deploy/huggingface)
+        env:
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          docker build -t claimlens:space --build-arg "CLAIMLENS_REF=$REF" deploy/huggingface
+          docker run -d --name space -p 7860:7860 claimlens:space
+          for i in $(seq 1 40); do curl -fsS http://localhost:7860/health && break; sleep 1; done
+          curl -fsS http://localhost:7860/health | grep '"public_demo":true'
+          curl -fsS http://localhost:7860/ | grep -i "<title>"
+          token=$(curl -fsS -X POST http://localhost:7860/auth/token -H 'Content-Type: application/json' -d '{"user_id":"ada"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+          curl -fsS -X POST http://localhost:7860/admin/load-sample -H "Authorization: Bearer $token"
+          docker stats --no-stream space
+          docker rm -f space
       - name: The RAG, agent, PDF and video libraries import in the image
         run: docker run --rm claimlens:ci python -c "import chromadb, langgraph, pymupdf, cv2, streamlit; print('stack ok')"
       - name: Start the app with SQLite

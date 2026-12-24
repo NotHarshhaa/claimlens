@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, parseUser, setToken, currentToken, type User } from './api'
+import { api, health, parseUser, setToken, currentToken, type User } from './api'
 import { CaseView } from './CaseView'
 import { CasesPage, ApprovalsPage, OpsPage } from './pages'
 import { CollisionPlan, LensMark } from './drawings'
@@ -80,9 +80,10 @@ export default function App() {
 }
 
 function Strip() {
-  const [ai, setAi] = useState('')
-  useEffect(() => { api<{ ai?: string }>('/health').then((h) => setAi(h.ai || '')).catch(() => {}) }, [])
-  return <p className="strip">{ai && <b>{ai === 'live' ? 'Live AI' : 'AI offline'}</b>}Privacy-safe sample data</p>
+  const [h, setHealth] = useState<Awaited<ReturnType<typeof health>>>({})
+  useEffect(() => { health().then(setHealth) }, [])
+  return <p className="strip">{h.ai && <b>{h.ai === 'live' ? 'Live AI' : 'AI offline'}</b>}{h.public_demo
+    ? 'Public demo with made-up claims. Only you can see yours, and they are cleared every day. Do not type real personal details.' : 'Privacy-safe sample data'}</p>
 }
 
 function Footer() {
