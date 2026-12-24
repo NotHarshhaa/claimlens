@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
-from . import ai, knowledge, nba, rag, services
+from . import ai, guardrails, knowledge, nba, rag, services
 from .config import settings
 from .events import append_event
 from .projection import open_issues
@@ -51,6 +51,8 @@ SYSTEM = (
     "Write in plain words: never repeat internal codes such as narrative, quantum or temporal, or any code with an underscore (file names are fine)."
 )
 WITHHELD = "I could not back that answer with an exact quote from the sources, so I am not showing it. Try asking in another way."
+BLOCKED = "I am not showing that answer, because {why}. Ask about the evidence instead. Decisions are made in the Decisions tab."
+DAILY = "The app has used all its AI calls for today. The limit is AI_DAILY_CALLS in .env."
 PARTY = {"policy_admin": "the policy team"}  # who a request goes to, in words staff use
 OFFLINE = "Chat needs an AI provider. Set one in .env, then start the app again."
 
@@ -163,6 +165,8 @@ def ask(s: Session, case_id: str, body: ChatIn, user: dict, as_of: str | None = 
         reply, model = ai.chat(SYSTEM, f"{blocks}\n\n<conversation>\n{talk}\n</conversation>\n\nQuestion: {body.question}")
     except Exception as e:  # the provider's own message can hold account details: log it, do not show it
         log.warning("chat failed: %s: %s", type(e).__name__, e)
+        if isinstance(e, guardrails.DailyLimit):
+            raise HTTPException(429, DAILY) from e
         busy = "(429)" in str(e) or "RateLimit" in type(e).__name__
         raise HTTPException(502, "The AI provider is busy or out of quota. Wait a moment and ask again." if busy
                             else "The AI provider did not answer. Ask again in a moment.") from e
@@ -170,11 +174,16 @@ def ask(s: Session, case_id: str, body: ChatIn, user: dict, as_of: str | None = 
     grounded = bool(citations)
     if reply.found and not grounded:
         answer = WITHHELD
+        guardrails.count("answers_withheld")
+    blocked = guardrails.withhold(answer, fraud_decided=any(d["kind"] == "fraud" for d in st["decisions"]))
+    if blocked:
+        answer, citations, grounded = BLOCKED.format(why=blocked), [], False
+        guardrails.count("answers_withheld")
     for attempt in range(6):  # another answer or the investigator may be writing to this case at the same moment
         try:
             append_event(s, case_id, "chat.asked", "USER_INPUT", {"question": body.question}, actor=user["id"])
             append_event(s, case_id, "chat.answered", "AI_INFERENCE",
-                         {"answer": answer, "citations": citations, "grounded": grounded, "dropped_citations": dropped,
+                         {"answer": answer, "citations": citations, "grounded": grounded, "dropped_citations": dropped, **({"blocked": blocked} if blocked else {}),
                           "derivation": {"kind": "model", "model": model, "prompt_version": "chat-v4"}}, actor="svc:chat")
             s.commit()
             break

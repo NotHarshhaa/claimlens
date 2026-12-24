@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, ai, chat, investigator, knowledge, mailer, nba, ocr, problem_claims, rag, reading, rules, sample, services, summary, worker, workqueue
+from . import agents, ai, chat, guardrails, investigator, knowledge, mailer, nba, ocr, problem_claims, rag, reading, rules, sample, services, summary, worker, workqueue
 from .config import settings
 from .auth import USERS, current_user, issue_token, require_role
 from .db import get_session, init_db
@@ -48,8 +48,10 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="ClaimLens — Enterprise AI-Powered Insurance Claims Intelligence Platform", version="0.1.0", lifespan=lifespan,
+              **({"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.is_production else {}),
               description="Multimodal claims investigation. Coverage, liability, settlement and fraud "
                           "decisions are human-owned.")
+app.add_middleware(guardrails.BodyLimit)
 METRICS: Counter = Counter()
 CASE_ROLES = ("adjuster", "senior_adjuster", "siu")
 READ_ROLES = CASE_ROLES + ("auditor",)
@@ -84,6 +86,12 @@ async def _count(request, call_next):
     log.info(json.dumps({"request_id": req_id, "method": request.method, "path": request.url.path,
                          "status": resp.status_code, "duration_ms": dur_ms}))
     return resp
+
+
+def demo_only() -> None:
+    """Sample claims, broken partners and the manual worker are for demos. In production they do not exist."""
+    if settings.is_production:
+        raise HTTPException(404, "not available in production")
 
 
 # ---------- auth & ops ----------
@@ -196,7 +204,7 @@ def get_case(case_id: str, as_of: str | None = None, user=Depends(require_role(*
                                         "open_contradictions": sum(i["type"].startswith("contradiction") for i in unknown)}}
 
 
-@app.post("/cases/{case_id}/evidence", status_code=201)
+@app.post("/cases/{case_id}/evidence", status_code=201, dependencies=[Depends(guardrails.limited("upload"))])
 async def upload_evidence(case_id: str, kind: str = Form(...), file: UploadFile = File(...),
                           source_system: str = Form("upload"), source_ref: str | None = Form(None),
                           supersedes: str | None = Form(None),
@@ -321,7 +329,7 @@ def search(case_id: str, body: SearchIn, user=Depends(require_role(*READ_ROLES))
     return {"scope": body.scope, "hits": rag.search_case(case_id, body.query, active, kinds)}
 
 
-@app.post("/cases/{case_id}/chat")
+@app.post("/cases/{case_id}/chat", dependencies=[Depends(guardrails.limited("question"))])
 def ask_case(case_id: str, body: chat.ChatIn, as_of: str | None = None, user=Depends(require_role(*READ_ROLES)),
              s: Session = Depends(get_session)):
     """Ask a question about this case. The answer comes from retrieved sources, each quote checked. Read-only."""
@@ -333,7 +341,7 @@ class InvestigateIn(BaseModel):
     team: bool | None = Field(None, description="true: a lead and specialists. false: one agent. Left out: the AGENT_TEAM setting")
 
 
-@app.post("/cases/{case_id}/investigation", status_code=202)
+@app.post("/cases/{case_id}/investigation", status_code=202, dependencies=[Depends(guardrails.limited("investigation"))])
 def investigate(case_id: str, body: InvestigateIn, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
     """Start the AI investigator. It plans its own steps with read-only tools; watch them with the GET below."""
     return investigator.start(s, case_id, body.goal, user, body.team)
@@ -531,7 +539,7 @@ class FaultIn(BaseModel):
     mode: str = Field("error", examples=["error", "lost_response"])
 
 
-@app.post("/admin/faults")
+@app.post("/admin/faults", dependencies=[Depends(demo_only)])
 def inject_fault(body: FaultIn, user=Depends(require_role("senior_adjuster")), s: Session = Depends(get_session)):
     f = s.get(FaultInjection, body.system) or FaultInjection(system=body.system)
     f.remaining_failures, f.mode = body.failures, body.mode
@@ -539,10 +547,16 @@ def inject_fault(body: FaultIn, user=Depends(require_role("senior_adjuster")), s
     return {"ok": True}
 
 
-@app.post("/admin/run-worker")
+@app.post("/admin/run-worker", dependencies=[Depends(demo_only)])
 def run_worker(user=Depends(require_role(*CASE_ROLES))):
     """Process queued jobs inline. Handy for demos without the worker container."""
     return {"jobs_processed": worker.run_until_idle()}
+
+
+@app.get("/admin/guardrails")
+def guardrail_status(_user=Depends(require_role(*READ_ROLES))):
+    """What protects the AI features, and how often each part has stepped in since this server started."""
+    return guardrails.status()
 
 
 @app.get("/admin/deliveries")
@@ -588,7 +602,7 @@ def list_problem_claims(user=Depends(require_role(*READ_ROLES))):
             for k, c in problem_claims.CLAIMS.items()]
 
 
-@app.post("/admin/load-sample", status_code=201)
+@app.post("/admin/load-sample", status_code=201, dependencies=[Depends(demo_only)])
 def load_sample(name: str | None = None, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
     """Create the synthetic hero case CLM-2026-0142, or the problem claim called `name`, and process its evidence."""
     import json as _json
@@ -619,7 +633,7 @@ class SampleIn(BaseModel):
     name: str = Field(examples=["dashcam_meta.json", "estimate_v2.json"])
 
 
-@app.post("/cases/{case_id}/sample-evidence", status_code=201)
+@app.post("/cases/{case_id}/sample-evidence", status_code=201, dependencies=[Depends(demo_only)])
 def late_sample(case_id: str, body: SampleIn, user=Depends(require_role(*CASE_ROLES)),
                 s: Session = Depends(get_session)):
     """Demo helper: deliver one of the late sample documents (dashcam metadata, revised estimate)."""

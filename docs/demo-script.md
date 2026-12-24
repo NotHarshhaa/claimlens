@@ -183,7 +183,7 @@ In the second terminal:
 ```
 
 > "Instead of telling you it's secure, let me attack it. A forged token, an AI trying to approve a claim, instructions hidden
-> in a witness statement, a payment split to dodge the limit, a record edited in the database. **23 of 23 attacks stopped**, including a hijacked AI agent that tries to approve and pay.
+> in a witness statement, a payment split to dodge the limit, a record edited in the database. **23 of 28 attacks stopped**, including a hijacked AI agent that tries to approve and pay.
 > This is the real application code on a throwaway database."
 
 Close:
@@ -206,7 +206,7 @@ Close:
 
 - **Is this production-ready?** The controls are real, the integrations are not. Before real use it needs single sign-on in place of the
   demo sign-in, access limits per case, encrypted file storage, malware scanning, and the latest audit hash kept outside the database.
-- **How did you evaluate it?** Three layers: automated tests for the code, 23 attacks for security, and an evaluation that scores the AI against
+- **How did you evaluate it?** Three layers: automated tests for the code, 28 attacks for security, and an evaluation that scores the AI against
   answers written in advance (`docs/evaluation.md`). It covers photos, statements, search, the chatbot and whole investigations, and it lists
   every mistake. It found a real weakness in search, which we fixed and then checked on new questions.
 - **Is that enough for production?** No. The set is small and made up. The next step is hundreds of real claims labelled by claims experts, run in

@@ -421,8 +421,9 @@ This attacks the real application code on a throwaway database and shows what st
 | Area | Attacks tried |
 |---|---|
 | Identity | No sign-in, a forged token with a promoted role, an unsigned token |
-| AI cannot decide | The automation account decides directly or through an action, instructions hidden in a witness statement, a model that invents quotes and fields |
-| Chatbot | No sign-in, a hijacked model claiming it approved and paid, reading another claim's document |
+| AI cannot decide | The automation account decides directly or through an action, instructions hidden in a witness statement and whether anyone is told, a model that invents quotes and fields |
+| Chatbot | No sign-in, a hijacked model claiming it approved and paid or calling the claimant a fraud, reading another claim's document |
+| Personal data and AI use | Reading a phone, email and card number at the AI provider, flooding the AI with questions, an oversized request |
 | AI investigator | Started by the auditor, a hijacked model that tries to approve and pay, reading another claim's file or `.env`, invented quotes and fraud claims |
 | Human authority | Over the limit, a blank settlement amount, fraud by a non-SIU role, an action by the auditor, approving your own proposal |
 | Money | Payment with no settlement, split payments over the settlement, a lost bank reply that causes retries |
@@ -431,6 +432,8 @@ This attacks the real application code on a throwaway database and shows what st
 It also runs as part of the test suite. **Before real use** you would still need single sign-on in place of the demo sign-in,
 access limits per case, encryption of stored files, malware scanning of uploads, and the latest audit hash kept in an
 outside system (someone with full database access could otherwise rebuild the whole chain).
+
+See [docs/security.md](docs/security.md) for every layer, the settings and the known limits.
 
 ## Production hardening
 

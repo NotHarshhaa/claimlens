@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select, update
 
-from . import agents, ai, extractors, hypotheses, mailer, mocks, policy, rag, reading, rules
+from . import agents, ai, extractors, guardrails, hypotheses, mailer, mocks, policy, rag, reading, rules
 from .config import settings
 from .db import SessionLocal, init_db, session_scope
 from .events import append_event
@@ -71,6 +71,18 @@ def _read(s, ev, use_ai: bool = True) -> tuple[list[dict], dict, list[str], bool
     return good, prov, problems, unreadable
 
 
+def look_for_orders(s, ev) -> None:
+    """Flag a file that gives orders to an AI. They are never followed, but a person should know that somebody tried."""
+    try:
+        found = guardrails.orders_to_ai(extractors.document_text(ev.kind, ev.path))
+    except Exception:  # an unreadable file is already reported as one
+        log.exception("could not scan %s", ev.id)
+        return
+    if found and found != state(s, ev.case_id)["evidence"][ev.id].get("orders_to_ai"):
+        guardrails.count("files_with_orders")
+        append_event(s, ev.case_id, "evidence.flagged", "AUTOMATED_ACTION", {"evidence_id": ev.id, "orders_to_ai": found}, actor="svc:guardrails")
+
+
 def handle_extract(s, job: Job) -> None:
     ev = s.get(EvidenceVersion, job.payload["evidence_id"])
     skipped = False
@@ -83,6 +95,7 @@ def handle_extract(s, job: Job) -> None:
         facts, prov, problems, unreadable = _read(s, ev, use_ai=False)
         problems, skipped = [*problems, "The AI was not available to help read it"], True
     record_reading(s, ev, problems, unreadable, can_retry=skipped)
+    look_for_orders(s, ev)
     for f in facts:
         by_ai = "derivation" in f  # found by the AI in a document, not by a fixed label
         append_event(s, ev.case_id, "fact.recorded", "AI_INFERENCE" if by_ai else "RECORDED_FACT",

@@ -183,6 +183,14 @@ def _check_unconfirmed(st: dict, case: dict, loss: datetime | None, out: dict) -
                 f"{n} value{'s' * (n != 1)} read from {ev['filename']} need{'s' * (n == 1)} a person to confirm", [eid], count=n)
 
 
+def _check_orders_to_ai(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
+    for eid, e in st["evidence"].items():
+        if e["status"] == "active" and e.get("orders_to_ai"):
+            key = f"ai-orders:{eid}"
+            out[key] = _issue(key, "attention.ai_orders", "high", f"{e['filename']} contains instructions aimed at an AI. They were ignored: "
+                              "check where the file came from", [eid], found=e["orders_to_ai"])
+
+
 def _check_photo_dates(st: dict, case: dict, loss: datetime | None, out: dict) -> None:
     # Once dashcam data is here, asking for it again is useless: the photo's own date is what is left to check.
     has_dashcam = any(e["kind"] == "video_metadata" and e["status"] == "active" for e in st["evidence"].values())
@@ -386,7 +394,7 @@ def _check_missing_evidence(st: dict, case: dict, loss: datetime | None, out: di
                  "reason": "required for this claim type"}})
 
 
-CHECKS = [_check_reading, _check_unconfirmed, _check_photo_dates, _check_video_dates, _check_location, _check_totals, _check_damaged_parts,
+CHECKS = [_check_reading, _check_unconfirmed, _check_orders_to_ai, _check_photo_dates, _check_video_dates, _check_location, _check_totals, _check_damaged_parts,
           _check_weather, _check_edited_photos, _check_duplicates, _check_policy_dates, _check_policy_wording,
           _check_document_dates, _check_policy_number, _check_report_dates, _check_property_cover,
           _check_vehicle_registration, _check_missing_evidence]

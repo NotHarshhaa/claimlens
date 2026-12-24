@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
-from . import ai, chat, nba, policy, rag, services
+from . import ai, chat, guardrails, nba, policy, rag, services
 from .config import settings
 from .db import session_scope
 from .events import append_event
@@ -607,7 +607,7 @@ def execute(case_id: str, run_id: str, goal: str, team: bool | None = None) -> N
         out = {"status": "failed", "error": str(e)}
     except Exception as e:  # the provider's own message can hold account details: log it, do not show it
         log.warning("investigation failed: %s: %s", type(e).__name__, e)
-        out = {"status": "failed", "error": "The AI provider is busy or out of quota. Wait a minute and run it again."
+        out = {"status": "failed", "error": chat.DAILY if isinstance(e, guardrails.DailyLimit) else "The AI provider is busy or out of quota. Wait a minute and run it again."
                if "(429)" in str(e) else "The AI provider did not give a usable answer. Run it again."}
     record(case_id, "agent.finished", {"run_id": run_id, **out}, "svc:investigator")
 

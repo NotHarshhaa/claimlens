@@ -123,10 +123,12 @@ export function ApprovalsPage({ user }: { user: User }) {
 export function OpsPage({ user }: { user: User }) {
   const [data, setData] = useState<{ deliveries: any[]; ledger: any[] }>({ deliveries: [], ledger: [] })
   const [metrics, setMetrics] = useState('')
+  const [guards, setGuards] = useState<{ name: string; on: boolean; count: number; about: string }[]>([])
   const [msg, setMsg] = useState('')
   const load = useCallback(() => {
     api('/admin/deliveries').then(setData)
     api<string>('/metrics').then(setMetrics)
+    api<typeof guards>('/admin/guardrails').then(setGuards, (e) => setMsg(e.message))
   }, [])
   useEffect(() => { load() }, [load])
   useEffect(() => { setMsg('') }, [user.id])  // a message belongs to the person who caused it
@@ -174,6 +176,13 @@ export function OpsPage({ user }: { user: User }) {
             </table>)}
         </Panel>
       </div>
+      <Panel title="AI guardrails">
+        <p className="muted small">Fixed code around the AI, not instructions to it. Counts are since this server started.</p>
+        <table className="table"><thead><tr><th>Guardrail</th><th>What it covers</th><th>State</th><th className="right">Count</th></tr></thead>
+          <tbody>{guards.map((g) => (
+            <tr key={g.name}><td><b>{g.name}</b></td><td className="muted">{g.about}</td><td>{g.on ? 'On' : 'Off'}</td><td className="right">{g.count.toLocaleString()}</td></tr>))}</tbody>
+        </table>
+      </Panel>
       <div className="cols-2">
         <Panel title="Gateway ledger">
           {data.ledger.length === 0 ? <Empty>No actions executed yet.</Empty> : (
