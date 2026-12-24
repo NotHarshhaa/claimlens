@@ -17,6 +17,20 @@ A daily work queue, email requests and a drafted case summary carry the claim th
 **Coverage, liability, settlement and fraud decisions are human-owned.** Automation can't record them.
 The payment gateway refuses any payment that a recorded human settlement decision doesn't cover.
 
+## Try the interactive demo
+
+[![Interactive demo playing: eleven files are read, seven problems found, the AI answers a question with quotes, payment approvals by the AI and over the limit are refused, and a changed record is caught](docs/screenshots/interactive-demo.gif)](https://notharshhaa.github.io/claimlens/#try)
+
+**[Open the interactive demo](https://notharshhaa.github.io/claimlens/#try)**: nothing to install. It plays by itself, or you can take over at any point:
+
+1. **Load** eleven claim files and watch each one being read.
+2. **Check** them, and pick a problem to see the two sides that disagree.
+3. **Ask** a question and see the quotes behind the answer.
+4. **Decide**: try to approve a payment as the AI, a claims handler or an auditor.
+5. **Record**: secretly change an entry and see the record catch it.
+
+It is a walkthrough that runs in the browser, with results recorded from the real app on a made-up claim. To use the app itself, [run it](#run-it).
+
 ## Motor and property claims
 
 | Line | Claims | Extra checks |
