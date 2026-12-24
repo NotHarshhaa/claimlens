@@ -19,7 +19,7 @@ def demo(client, monkeypatch):
     for module in (auth, main, public_demo):
         monkeypatch.setattr(module, "settings", on)
     monkeypatch.setattr(public_demo, "_used", public_demo.Counter())
-    monkeypatch.setattr(public_demo, "_recent", public_demo.defaultdict(public_demo.deque))
+    monkeypatch.setattr(public_demo, "_recent", public_demo.deque())
     return client
 
 
@@ -114,6 +114,15 @@ def test_each_visitor_has_a_limit_and_so_has_the_demo(demo, monkeypatch):
     assert demo.post("/admin/run-worker", headers=ann).status_code == 429
     monkeypatch.setattr(public_demo, "MAX_CLAIMS", 1)
     assert demo.post("/admin/load-sample", headers=visit(demo)).status_code == 503
+
+
+def test_signing_in_again_does_not_get_round_the_limit(demo, monkeypatch):
+    monkeypatch.setattr(public_demo, "ALL_PER_MINUTE", 5)
+    codes = [demo.post("/admin/run-worker", headers=visit(demo)).status_code for _ in range(8)]
+    assert codes == [200] * 5 + [429] * 3
+    assert len(public_demo._recent) == 5                                                   # and new visitors do not fill the memory
+    monkeypatch.setattr(public_demo.time, "monotonic", lambda now=public_demo.time.monotonic(): now + 61)
+    assert demo.post("/admin/run-worker", headers=visit(demo)).status_code == 200
 
 
 def test_one_visitors_questions_do_not_slow_another(demo, monkeypatch):

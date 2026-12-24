@@ -7,7 +7,7 @@ It is closed by default: an endpoint that is not listed in ALLOWED is off, so a 
 """
 import threading
 import time
-from collections import Counter, defaultdict, deque
+from collections import Counter, deque
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
@@ -37,11 +37,12 @@ ALLOWED = OPEN | {
 TOTAL = {"POST /cases/{case_id}/chat": (15, "questions"), "POST /cases/{case_id}/investigation": (3, "AI investigations"),
          "POST /admin/load-sample": (10, "claims")}
 CHANGES_PER_MINUTE = 60  # anything that is not a read
+ALL_PER_MINUTE = 600     # the same for all visitors together: signing in again makes a new visitor, so the limit above is not enough
 MAX_CLAIMS = 500         # of all visitors together
 
 _LOCK = threading.Lock()
 _used: Counter = Counter()
-_recent: dict[str, deque] = defaultdict(deque)
+_recent: deque = deque()  # (time, visitor) of the last minute's changes: never more than ALL_PER_MINUTE
 
 
 def guard(request: Request, cred: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> None:
@@ -80,12 +81,13 @@ def _cases_named(s, params: dict):
 def _limit(visitor: str, what: str) -> None:
     now = time.monotonic()
     with _LOCK:
-        times = _recent[visitor]
-        while times and now - times[0] > 60:
-            times.popleft()
-        if len(times) >= CHANGES_PER_MINUTE:
+        while _recent and now - _recent[0][0] > 60:
+            _recent.popleft()
+        if len(_recent) >= ALL_PER_MINUTE:
+            raise HTTPException(429, "The demo is very busy. Wait a minute and try again.", headers={"Retry-After": "60"})
+        if sum(v == visitor for _, v in _recent) >= CHANGES_PER_MINUTE:
             raise HTTPException(429, "That is a lot at once. Wait a minute and try again.", headers={"Retry-After": "60"})
-        times.append(now)
+        _recent.append((now, visitor))
         if what in TOTAL:
             most, name = TOTAL[what]
             if _used[(visitor, what)] >= most:

@@ -450,7 +450,7 @@ outside system (someone with full database access could otherwise rebuild the wh
 See [docs/security.md](docs/security.md) for every layer, the settings and the known limits.
 
 **A public demo online:** `PUBLIC_DEMO=1` gives each visitor a private space with made-up claims only.
-See [docs/public-demo.md](docs/public-demo.md) for Hugging Face Spaces.
+See [docs/public-demo.md](docs/public-demo.md) for Render (free) and Hugging Face Spaces.
 
 ## Production hardening
 

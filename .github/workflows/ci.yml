@@ -89,8 +89,9 @@ jobs:
       - name: The public demo image builds from this commit and starts (deploy/huggingface)
         env:
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          REPO: ${{ github.event.pull_request.head.repo.clone_url || format('{0}/{1}', github.server_url, github.repository) }} # a fork has its own commits
         run: |
-          docker build -t claimlens:space --build-arg "CLAIMLENS_REF=$REF" deploy/huggingface
+          docker build -t claimlens:space --build-arg "CLAIMLENS_REPO=$REPO" --build-arg "CLAIMLENS_REF=$REF" deploy/huggingface
           docker run -d --name space -p 7860:7860 claimlens:space
           for i in $(seq 1 40); do curl -fsS http://localhost:7860/health && break; sleep 1; done
           curl -fsS http://localhost:7860/health | grep '"public_demo":true'
