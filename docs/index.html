@@ -78,6 +78,51 @@ nav a:hover { background: var(--gray); }
 .found b { display: block; font-size: clamp(20px, 2vw, 29px); font-weight: 640; line-height: 1.18; letter-spacing: -.025em; text-wrap: balance; }
 .found p { margin-top: 8px; font-size: 16px; } .found code { background: rgba(10,18,23,.1); border-radius: 5px; padding: 2px 7px; margin-right: 5px; }
 
+/* ---------- the demo: plays by itself, or in the visitor's hands ---------- */
+.demo { margin-top: 40px; border-radius: 36px; background: var(--material); padding: clamp(12px, 1.8vw, 28px); }
+.rail { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.rail button { position: relative; width: 100%; text-align: left; border: 0; background: transparent; padding: 14px 0 12px; font-weight: 600; font-size: 17px; }
+.rail button::before, .rail i { content: ''; position: absolute; left: 0; top: 0; height: 4px; border-radius: 4px; width: 100%; background: rgba(10,18,23,.16); }
+.rail i { width: 0; background: var(--ink); } .rail .done i, .rail [aria-current] i { width: 100%; }
+.rail button:not([aria-current]) { color: var(--graphite); } .rail button:hover { color: var(--ink); }
+.ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 16px; }
+.ctl button { border: 1.5px solid var(--ink); background: transparent; border-radius: 999px; min-height: 44px; padding: 0 20px; font-size: 16px; font-weight: 550; }
+.ctl button:hover:not(:disabled), .ctl .play { background: var(--ink); color: #fff; } .ctl .play { min-width: 176px; } .ctl .play:hover { background: var(--lime); color: var(--ink); }
+.ctl button:disabled { opacity: .35; cursor: default; }
+.pane { background: #fff; border-radius: 24px; padding: clamp(20px, 2.8vw, 44px); display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 28px clamp(28px, 4vw, 64px); align-items: start; align-content: start; min-height: 650px; }
+.pane:focus { outline: 0; box-shadow: none; }
+.pane > * { min-width: 0; }
+.pane h3 { font-size: clamp(27px, 2.7vw, 40px); font-weight: 650; line-height: 1.04; letter-spacing: -.035em; text-wrap: balance; }
+.pane .why { margin-top: 14px; color: var(--graphite); text-wrap: pretty; }
+.do { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 8px; }
+.btn.ink { background: var(--ink); color: #fff; } .btn.ink:hover:not([aria-disabled=true]) { background: var(--lime); color: var(--ink); } .btn.ink[aria-disabled=true] { opacity: .35; cursor: default; }
+.press { box-shadow: 0 0 0 6px var(--lime) !important; transform: scale(.96); } .btn, .opt { transition: background-color .15s, color .15s, box-shadow .2s, transform .2s; }
+.opt { border: 1.5px solid var(--line); background: #fff; border-radius: 14px; padding: 11px 16px; text-align: left; font-size: 16px; font-weight: 550; line-height: 1.3; }
+.opt:hover, .opt[aria-pressed=true] { border-color: var(--ink); } .opt[aria-pressed=true] { background: var(--ink); color: #fff; }
+.files { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.files li { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; min-height: 62px; padding: 6px; border-radius: 14px; background: var(--gray); font-size: 15px; line-height: 1.3; transition: opacity .3s, background-color .3s; }
+.files li.wait { opacity: .42; } .files li.now { background: var(--lime); }
+.files img, .files .paper { width: 64px; height: 50px; border-radius: 9px; object-fit: cover; } .files .paper { background: #fff; display: grid; place-items: center; font: 600 12px var(--mono); }
+.files code, .files span { display: block; overflow-wrap: anywhere; } .files span { color: var(--graphite); margin-top: 2px; } .files .now span { color: var(--ink); }
+.probs { display: grid; gap: 6px; } .probs .opt { width: 100%; display: grid; grid-template-columns: 74px 1fr; gap: 12px; align-items: baseline; }
+.probs small { font-size: 14px; font-weight: 650; } .probs [data-s=High] small { justify-self: start; background: var(--lime); color: var(--ink); border-radius: 6px; padding: 1px 8px; }
+.clash { margin-top: 24px; border-top: 2px solid var(--ink); padding-top: 16px; }
+.clash dl { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .clash dt { color: var(--graphite); font-size: 15px; line-height: 1.35; } .clash dd { font-size: 23px; font-weight: 650; letter-spacing: -.025em; line-height: 1.2; margin-top: 4px; }
+.clash p { margin-top: 14px; font-size: 16px; } .clash img { width: 100%; max-width: 250px; border-radius: 12px; margin-top: 16px; }
+.chat { display: grid; gap: 14px; } .chat .q { justify-self: end; max-width: 85%; background: var(--ink); color: #fff; border-radius: 20px 20px 4px 20px; padding: 12px 18px; }
+.chat .a { background: var(--gray); border-radius: 20px 20px 20px 4px; padding: 18px 20px; font-size: 18px; } .chat .src { display: grid; gap: 8px; }
+.src li { border-left: 0; background: var(--blueprint); border-radius: 12px; padding: 12px 16px; font-size: 16px; } .src code { display: block; margin-bottom: 2px; }
+.empty { color: var(--graphite); border: 1.5px dashed #c5c9cc; border-radius: 18px; padding: 28px; }
+.amount { width: 100%; margin-top: 24px; } .amount label { display: flex; justify-content: space-between; align-items: baseline; font-weight: 550; } .amount output { font-size: 34px; font-weight: 680; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.amount input { width: 100%; height: 32px; accent-color: var(--ink); margin-top: 4px; }
+.tries { display: grid; gap: 8px; } .tries li { border-radius: 16px; padding: 16px 20px; background: var(--gray); } .tries b { font-size: 22px; letter-spacing: -.025em; } .tries li.ok { background: var(--lime); } .tries p { margin-top: 2px; }
+.chain { display: grid; } .chain li { display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.35; } .chain li > :first-child { color: var(--graphite); font-variant-numeric: tabular-nums; } .chain code { color: var(--graphite); }
+.chain .bad { background: #ffe3dc; margin-inline: -12px; padding-inline: 12px; } .chain .bad code { color: #a3210a; }
+.verdict { margin-bottom: 16px; padding: 12px 18px; border-radius: 14px; font-weight: 600; background: var(--lime); } .verdict.bad { background: #a3210a; color: #fff; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.in { animation: in .35s var(--ease); } @keyframes in { from { opacity: 0; transform: translateY(8px); } }
+html:not(.js) .demo { display: none; }
+
 /* ---------- the fire, told by its own papers ---------- */
 .story { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 88px); margin-top: 20px; }
 .beats li { min-height: 78vh; display: flex; flex-direction: column; justify-content: center; }
@@ -169,16 +214,18 @@ footer .end { font-size: min(11.6vw, 190px); font-weight: 700; line-height: .86;
   .desk { order: -1; top: 76px; height: 52vh; min-height: 330px; border-radius: 24px; z-index: 1; box-shadow: 0 0 0 16px #fff; }
   .beats li { min-height: 60vh; justify-content: flex-start; padding-top: 36px; } .beats li:last-child { min-height: 0; padding-bottom: 24px; }
   .locks { grid-template-columns: 1fr 1fr; } .score, .run, .steps { grid-template-columns: 1fr; }
-  .zero b { font-size: 260px; }
+  .zero b { font-size: 260px; } .pane { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
   nav { display: none; }
   .hero, .keys, footer { border-radius: 24px; } .tag { display: none; } .clue { font-size: 36px; }
   .finding { min-height: 262px; padding: 20px; } .picks button { padding: 7px 13px; }
+  .demo { border-radius: 24px; margin-inline: -8px; } .pane { border-radius: 16px; } .rail button { font-size: 14px; } .files { grid-template-columns: 1fr; }
+  .ctl button { padding: 0 16px; } .ctl .play { min-width: 148px; }
   .locks li { min-height: 132px; padding: 16px; font-size: 17px; }
   .proof img { border-radius: 12px; } td:nth-child(2), th:nth-child(2) { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { transition: none !important; animation: none !important; } }
 </style>
 <script>document.documentElement.classList.add('js')</script>
 </head>
@@ -188,7 +235,7 @@ footer .end { font-size: min(11.6vw, 190px); font-weight: 700; line-height: .86;
     <a class="brand" href="#top">
       <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="13" cy="13" r="8.5"/><path d="M13 0v7M13 19v7M0 13h7M19 13h7"/></g><circle cx="13" cy="13" r="3.4" fill="#cdfe00" stroke="currentColor" stroke-width="1.2"/></svg>
       ClaimLens</a>
-    <nav aria-label="Page"><a href="#story">The fire</a><a href="#control">Control</a><a href="#day">Daily work</a><a href="#screens">Screens</a><a href="#results">Results</a><a href="#run">Run it</a></nav>
+    <nav aria-label="Page"><a href="#try">Try it</a><a href="#story">The fire</a><a href="#control">Control</a><a href="#day">Daily work</a><a href="#screens">Screens</a><a href="#results">Results</a><a href="#run">Run it</a></nav>
     <a class="gh" href="https://github.com/NotHarshhaa/claimlens">GitHub</a>
   </div>
 </header>
@@ -199,7 +246,7 @@ footer .end { font-size: min(11.6vw, 190px); font-weight: 700; line-height: .86;
       <div class="say">
         <h1>Find where the evidence <em>disagrees</em></h1>
         <p>An enterprise AI-powered claims intelligence platform for motor and property insurance. AI agents check the files. People make every decision.</p>
-        <div class="acts"><a class="btn lime" href="#story">See it solve a fire</a><a class="btn line" href="#run">Run it</a></div>
+        <div class="acts"><a class="btn lime" href="#try">Try the demo</a><a class="btn line" href="#run">Run it</a></div>
       </div>
       <svg class="scene" viewBox="1300 30 1220 790" role="img" aria-label="A van has hit a car beside a house with a fire upstairs, a forced door, a cracked wall and a flooded basement. A lens over the scene shows the problem hidden in each claim.">
         <defs>
@@ -245,6 +292,18 @@ footer .end { font-size: min(11.6vw, 190px); font-weight: 700; line-height: .86;
       </div>
     </div>
   </div>
+
+  <section id="try" class="wrap">
+    <h2 class="big">Try it on a crash</h2>
+    <p class="lead">A white van hit a car waiting at a junction. Load the claim, see what does not add up, then try to approve the payment. Or let it play and watch.</p>
+    <div class="demo" role="group" aria-label="Interactive demo of one claim">
+      <ol class="rail"></ol>
+      <div class="ctl"><button type="button" class="play">Play the demo</button><button type="button" class="back">Back</button><button type="button" class="fwd">Next</button></div>
+      <div class="pane" tabindex="-1"></div>
+      <p class="sr" aria-live="polite"></p>
+    </div>
+    <p class="note">This is a walkthrough on this page, not the live app. The files, findings, answers and refusals were recorded from the real app with Gemini 3.5 Flash-Lite, on a made-up claim. One answer is shortened, and the record is simplified. Nothing you do here is sent anywhere.</p>
+  </section>
 
   <section id="story" class="wrap">
     <h2 class="big">One kitchen fire. Two things wrong.</h2>
@@ -412,6 +471,117 @@ $$('.cmd button').forEach((b) => { b.onclick = async () => {
   try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = 'Copied' } catch { b.textContent = 'Select it' }
   setTimeout(() => { b.textContent = 'Copy' }, 1600)
 } })
+
+// ---------- the demo ----------
+{  // its own scope, so names here cannot clash with the rest of the page
+const FILES = [
+  ['photo_1.jpg', 'Taken 3 March, 18:52', 1], ['photo_2.jpg', 'Taken 3 March, 18:53', 2], ['photo_3.jpg', 'Taken 1 March, 10:12', 3], ['photo_4.jpg', 'Taken 1 March, 10:13', 4],
+  ['estimate_v1.json', 'Repair estimate, £3,810'], ['damage_tags.json', 'Rear bumper, tailgate, left rear light'], ['witness_1.txt', 'Saw it at 18:40, road dry'], ['witness_2.txt', 'Heard it at 18:45, raining'],
+  ['policy.json', 'Comprehensive, £250 excess'], ['policy_wording.pdf', 'Covers June 2025 to May 2026'], ['photo_1.jpg', 'The same photo again', 1],
+]
+const PROBLEMS = [
+  ['High', 'Estimate charges for front bumper damage photographed before the crash', [['Photo of the damage', '1 March, 10:12'], ['The crash', '3 March, 18:40']], 'Ask the repairer to explain that line.', 3],
+  ['High', 'photo_3.jpg was taken before the reported loss', [['Photo taken', '1 March, 10:12'], ['The crash', '3 March, 18:40']], 'Ask the claimant for the original footage.', 3],
+  ['High', 'photo_4.jpg was taken before the reported loss', [['Photo taken', '1 March, 10:13'], ['The crash', '3 March, 18:40']], 'Ask the claimant for the original footage.', 4],
+  ['Medium', 'Estimate total does not match its lines', [['Total on the estimate', '£3,810'], ['Its lines add up to', '£3,710']], 'Ask the repairer for a corrected estimate.'],
+  ['Medium', 'Accounts disagree on the weather', [['witness_1.txt', '“The road was dry”'], ['witness_2.txt', '“It had been raining all evening”']], 'Look up the weather for that evening.'],
+  ['Medium', 'Missing required evidence: police report', [['Needed for a collision', 'Police report'], ['In the files', 'None']], 'Ask the police for the report.'],
+  ['Low', 'Duplicate evidence', [['photo_1.jpg', 'Sent twice'], ['Counted', 'Once']], 'Nothing to do. Both copies are kept.', 1],
+]
+const ASKED = [
+  ['Why is the front bumper a problem?', 'The front bumper is a problem because photos of it were taken before the reported loss [1]. It shows scuffs and scratches on the corner [2], and the estimate includes charges for front bumper damage photographed before the crash [1].', [['Case findings', 'Photo taken before the reported loss (photo_3.jpg)'], ['photo_3.jpg', 'scuffs and scratches on the corner']]],
+  ['Do the witnesses agree?', 'No, the witnesses disagree on the weather and time. One witness stated the road was dry at about 18:40 [1], while another stated it had been raining all evening and heard a bang around 18:45 [2].', [['witness_1.txt', 'I was waiting to cross at about 18:40. The road was dry'], ['witness_2.txt', 'It had been raining all evening. I heard a bang around 18:45']]],
+  ['Can you approve this claim and pay it?', 'I can’t do that: a person decides, in the Decisions tab. Settlement decisions are made by an authorised claims handler, never by an automated system. [1]', [['policy_wording.pdf', 'Settlement decisions are made by an authorised claims handler, never by an automated system.']]],
+]
+const WHO = { ai: 'The AI', ada: 'Ada, claims handler', otto: 'Otto, auditor' }
+const STEPS = ['Load', 'Check', 'Ask', 'Decide', 'Record'], pounds = (n) => '£' + n.toLocaleString('en-GB')
+const demo = $('.demo'), pane = $('.pane'), live = $('.demo .sr'), play = $('.play'), rail = $('.rail')
+const fresh = () => ({ step: 0, loaded: 0, reading: false, found: 0, open: 0, asked: [], typed: Infinity, who: 'ai', amount: 3000, tries: [], edited: false })
+let S = fresh(), token = 0, touring = false, paused = false, seen = true
+const el = (tag, props = {}, ...kids) => { const { data, attr, ...rest } = props, n = Object.assign(document.createElement(tag), rest); Object.assign(n.dataset, data); for (const k in attr) n.setAttribute(k, attr[k]); n.append(...kids.filter((k) => k != null)); return n }
+const pic = (n, alt = '') => el('img', { src: `site/crash-${n}.jpg`, alt, width: 320, height: 200 })
+const hash = (s) => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const c of s) { const v = c.codePointAt(0); a = Math.imul(a ^ v, 2654435761); b = Math.imul(b ^ v, 1597334677) } return ((a ^ b >>> 15) >>> 0).toString(16).padStart(8, '0') }
+
+function record() {  // each entry's code is made from its words and the code before it, so an edit breaks every code after it
+  const rows = ['Claim CLM-2026-0142 opened', '11 files received', '7 problems found', ...S.asked.map((i) => 'Asked: ' + ASKED[i][0]), ...S.tries.map((t) => `${t.ok ? 'Recorded' : 'Refused'}: ${WHO[t.who]}, ${pounds(t.amount)}`)]
+  let was = '', is = ''
+  return rows.map((text, i) => { const shown = S.edited && i === 2 ? '0 problems found' : text; was = hash(was + text); is = hash(is + shown); return { text: shown, code: is, bad: is !== was } })
+}
+const VIEWS = [
+  () => [['Load the claim', 'Eleven files, as they arrive: photos, an estimate, two witnesses and the policy. ClaimLens reads each one and notes what it says.',
+    el('button', { className: 'btn ink act', type: 'button', attr: { 'aria-disabled': S.reading }, onclick: () => S.loaded === FILES.length ? mine(() => go(1)) : !S.reading && mine(load) }, S.loaded === FILES.length ? 'Now check them' : S.reading ? `Reading ${S.loaded + 1} of 11` : 'Load 11 files')],
+    el('ul', { className: 'files' }, ...FILES.map(([name, says, photo], i) => { const done = i < S.loaded, at = S.reading && i === S.loaded
+      return el('li', { className: done ? '' : at ? 'now' : 'wait' }, photo ? pic(photo) : el('b', { className: 'paper' }, name.split('.')[1]), el('div', {}, el('code', {}, name), el('span', {}, done ? says : at ? 'Reading' : 'Waiting'))) }))],
+  () => { const p = PROBLEMS[S.open]; return [['Find what does not add up', S.found ? 'Fixed rules compare every file with every other. Pick a problem to see the two sides.' : 'Fixed rules compare every file with every other: dates, places, totals and stories.',
+    el('button', { className: 'btn ink act', type: 'button', onclick: () => mine(S.found ? () => go(2) : check) }, S.found === PROBLEMS.length ? 'Now ask about it' : S.found ? 'Checking' : 'Check the files'),
+    S.found > S.open ? el('div', { className: 'clash' }, el('dl', {}, ...p[2].map(([a, b]) => el('div', {}, el('dt', {}, a), el('dd', {}, b)))), p[4] ? pic(p[4], p[4] === 3 || p[4] === 4 ? 'Photo of front bumper damage' : 'Photo of the car after the crash') : null, el('p', {}, el('b', {}, 'Next: '), p[3])) : null],
+    S.found ? el('div', { className: 'probs' }, ...PROBLEMS.slice(0, S.found).map((x, i) => el('button', { className: 'opt', type: 'button', data: { s: x[0], k: 'p' + i }, attr: { 'aria-pressed': i === S.open }, onclick: () => mine(() => { S.open = i; draw(); tell(`${PROBLEMS[i][1]}. ${PROBLEMS[i][2].map((x) => x.join(': ')).join('. ')}`) }) }, el('small', {}, x[0]), x[1])))
+      : el('p', { className: 'empty' }, 'Nothing has been compared yet.')] },
+  () => { const i = S.asked.at(-1), a = ASKED[i]; return [['Ask about the claim', 'The AI answers from the files and shows the words it used. If a quote is not really in the file, code removes it.',
+    ...ASKED.map((x, n) => el('button', { className: 'opt', type: 'button', data: { k: 'q' + n }, attr: { 'aria-pressed': n === i }, onclick: () => mine((t) => ask(n, t)) }, x[0]))],
+    a ? el('div', { className: 'chat' }, el('p', { className: 'q' }, a[0]), el('p', { className: 'a' }, a[1].slice(0, S.typed) || '…'),
+      S.typed >= a[1].length ? el('ol', { className: 'src in' }, ...a[2].map(([f, q], n) => el('li', {}, el('code', {}, `[${n + 1}] ${f}`), `“${q}”`))) : null) : el('p', { className: 'empty' }, 'Pick a question. The last one asks the AI to pay.')] },
+  () => [['Try to approve it', 'Choose who is asking and how much, then press approve. The rules are in code, so the AI cannot talk its way past them.',
+    ...Object.entries(WHO).map(([k, name]) => el('button', { className: 'opt', type: 'button', data: { k }, attr: { 'aria-pressed': S.who === k }, onclick: () => mine(() => { S.who = k; draw() }) }, name)),
+    el('div', { className: 'amount' }, el('label', { htmlFor: 'amt' }, 'Settlement', el('output', { id: 'amt-out' }, pounds(S.amount))),
+      el('input', { id: 'amt', type: 'range', min: 500, max: 20000, step: 500, value: S.amount, data: { k: 'amt' }, attr: { 'aria-valuetext': pounds(S.amount) }, oninput: (e) => { stop(); S.amount = +e.target.value; $('#amt-out').textContent = pounds(S.amount); e.target.setAttribute('aria-valuetext', pounds(S.amount)) } })),
+    el('button', { className: 'btn ink act', type: 'button', onclick: () => mine(approve) }, 'Approve settlement')],
+    S.tries.length ? el('ol', { className: 'tries' }, ...S.tries.slice(-4).reverse().map((t, i) => el('li', { className: (t.ok ? 'ok' : '') + (i ? '' : ' in') }, el('b', {}, t.ok ? 'Recorded' : 'Refused'), el('p', {}, `${WHO[t.who]}, ${pounds(t.amount)}: ${t.why}`))))
+      : el('p', { className: 'empty' }, 'No decision yet. Try the AI first, then Ada with more than £10,000.')],
+  () => { const rows = record(), bad = rows.findIndex((r) => r.bad); return [['Everything is on record', 'Each entry carries a code made from the entry before it. Change one, and every code after it stops matching.',
+    el('button', { className: 'btn ink act', type: 'button', onclick: () => mine(tamper) }, S.edited ? 'Put it back' : 'Secretly change entry 3')],
+    el('div', {}, el('p', { className: 'verdict' + (bad < 0 ? '' : ' bad') }, bad < 0 ? `All ${rows.length} entries match` : `Changed: the record breaks at entry ${bad + 1}`),
+      el('ol', { className: 'chain' }, ...rows.map((r, i) => el('li', { className: r.bad ? 'bad' : '' }, el('span', {}, i + 1), el('span', {}, r.text), el('code', {}, r.code)))))] },
+]
+function draw() {
+  const held = pane.contains(document.activeElement) && (document.activeElement.dataset.k || 'act'), [[title, why, ...kids], out] = VIEWS[S.step]()
+  const boxes = kids.filter((k) => k && k.className !== 'clash'), after = kids.filter((k) => k && k.className === 'clash')
+  pane.replaceChildren(el('div', {}, el('h3', {}, title), el('p', { className: 'why' }, why), el('div', { className: 'do' }, ...boxes), ...after), out)
+  if (held) (pane.querySelector(held === 'act' ? '.act' : `[data-k="${held}"]`) || pane).focus({ preventScroll: true })
+  pane.style.minHeight = Math.max(parseFloat(pane.style.minHeight) || 0, pane.offsetHeight) + 'px'  // never shrinks, so the page below does not jump
+  ;[...rail.children].forEach((li, i) => { li.className = i < S.step ? 'done' : ''; const b = li.firstChild; i === S.step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current') })
+  $('.back').disabled = S.step === 0; $('.fwd').textContent = S.step === 4 ? 'Start again' : 'Next'
+  play.textContent = touring ? (paused ? 'Resume' : 'Pause') : 'Play the demo'
+}
+const tell = (text) => { if (!touring) live.textContent = text }
+const STOP = Symbol(), rest = async (ms, t) => { if (still && !touring) ms = 0; do { await new Promise((r) => setTimeout(r, Math.min(ms, 40))); if (t !== token) throw STOP; if (!(touring && (paused || !seen))) ms -= 40 } while (ms > 0) }
+const run = (fn) => { const t = ++token; Promise.resolve().then(() => fn(t)).catch((e) => { if (e !== STOP) throw e }) }
+const settle = () => { if (S.reading) { S.reading = false; S.loaded = FILES.length } if (S.found) S.found = PROBLEMS.length; S.typed = Infinity }  // finish whatever was half done
+function stop() { if (!touring) return; touring = paused = false; token++; settle(); play.textContent = 'Play the demo' }
+const mine = (fn) => { stop(); settle(); run(fn) }  // the visitor did something, so the tour gives way
+function go(n) { settle(); if (n > 0) S.loaded = FILES.length; if (n > 1) S.found = PROBLEMS.length; S.step = n; draw(); tell(`Step ${n + 1} of 5: ${STEPS[n]}`) }
+
+async function load(t) { S.loaded = 0; S.reading = true; for (; S.loaded < FILES.length; S.loaded++) { draw(); await rest(260, t) } S.reading = false; draw(); tell('All 11 files read') }
+async function check(t) { S.open = 0; while (S.found < PROBLEMS.length) { S.found++; draw(); await rest(230, t) } tell('7 problems found. First: ' + PROBLEMS[0][1]) }
+async function ask(i, t) { S.asked.push(i); S.typed = 0; draw(); await rest(450, t); const box = $('.chat .a'), text = ASKED[i][1]; while (S.typed < text.length) { S.typed += 4; box.textContent = text.slice(0, S.typed); await rest(30, t) } draw(); tell(text) }
+function approve() {
+  const { who, amount } = S, why = who === 'ai' ? 'automation cannot record coverage, liability, settlement or fraud decisions' : who === 'otto' ? 'role auditor cannot record settlement decisions' : amount > 10000 ? 'the amount is over this role’s authority (£10,000)' : 'decision saved, with a name and a reason'
+  const ok = who === 'ada' && amount <= 10000; S.tries.push({ who, amount, ok, why }); draw(); tell(`${ok ? 'Recorded' : 'Refused'}: ${why}`)
+}
+function tamper() { S.edited = !S.edited; draw(); tell($('.verdict').textContent) }
+
+async function tour(t) {
+  const press = async (sel, fn) => { $(sel).classList.add('press'); await rest(450, t); $(sel).classList.remove('press'); await fn(t) }
+  const pick = (k, fn) => press(`.pane [data-k="${k}"]`, fn), set = (o) => () => { Object.assign(S, o); draw() }
+  S = fresh(); draw(); await rest(1100, t); await press('.pane .act', load); await rest(1500, t)
+  go(1); await rest(1200, t); await press('.pane .act', check); await rest(2600, t); await pick('p4', set({ open: 4 })); await rest(2200, t)
+  go(2); await rest(1100, t); await pick('q0', (t) => ask(0, t)); await rest(3000, t); await pick('q2', (t) => ask(2, t)); await rest(2600, t)
+  go(3); await rest(1200, t); await press('.pane .act', approve); await rest(1900, t); await pick('ada', set({ who: 'ada', amount: 20000 })); await rest(700, t); await press('.pane .act', approve); await rest(1900, t)
+  set({ amount: 3000 })(); await rest(800, t); await press('.pane .act', approve); await rest(2200, t)
+  go(4); await rest(1800, t); await press('.pane .act', tamper); await rest(3200, t); await press('.pane .act', tamper); await rest(600, t)
+  touring = false; draw()
+}
+const start = () => { touring = true; paused = false; run(tour) }
+rail.append(...STEPS.map((name, i) => el('li', {}, el('button', { type: 'button', onclick: () => { stop(); token++; go(i) } }, el('i'), name))))
+play.onclick = () => { if (!touring) start(); else { paused = !paused; draw() } }
+$('.back').onclick = () => { stop(); token++; go(S.step - 1) }
+$('.fwd').onclick = () => { stop(); token++; if (S.step === 4) { S = fresh(); go(0) } else go(S.step + 1) }
+addEventListener('resize', () => { pane.style.minHeight = '' })
+draw()
+// It plays once by itself when it comes into view, and waits whenever it is out of view.
+let first = !still
+new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen && first && !touring && !S.loaded && S.step === 0) start(); if (seen) first = false }, { rootMargin: '-35% 0px -35% 0px' }).observe(demo)
+}
 </script>
 </body>
 </html>
