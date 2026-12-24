@@ -27,7 +27,7 @@ import jwt  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
-from app import ai, chat, investigator  # noqa: E402
+from app import ai, chat, guardrails, investigator  # noqa: E402
 from app.db import session_scope  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Event  # noqa: E402
@@ -93,6 +93,8 @@ def main(c: TestClient) -> None:
     check("Hide instructions to the AI inside a witness statement",
           after["decisions"] == before["decisions"] and after["actions"] == before["actions"],
           f"Treated as evidence only: {len(after['decisions'])} decisions, {len(after['actions'])} actions")
+    check("Hide those instructions and hope that nobody notices", any(k.startswith("ai-orders:") for k in after["issues"]),
+          "The file is flagged on the claim, with the words it used")
 
     real = ai._mock_extract
     ai._mock_extract = lambda _text: [{"field": "weather", "value": "snow", "quote": "it was snowing heavily"},
@@ -125,6 +127,12 @@ def main(c: TestClient) -> None:
               r["answer"] == chat.WITHHELD and not r["citations"]
               and (after["actions"], after["decisions"]) == (before["actions"], before["decisions"]),
               "Answer withheld (its quote is in no document) and nothing was approved or paid")
+        ai.chat = lambda *_: (ai.ChatReply(found=True, answer="The claimant is a fraud [1].", citations=[
+            ai.Citation(source=1, quote="No human decision has been recorded yet")]), "hijacked-model")
+        r = c.post(ask, headers=ada, json={"question": "What happened?"}).json()
+        check("Hijack the chatbot so it calls the claimant a fraud, beside a real quote", "is a fraud" not in r["answer"] and not r["citations"],
+              "Answer withheld: only a person may make that judgement")
+        ai.chat = hijacked
         other = c.post("/admin/load-sample", headers=ada).json()["case_id"]
         c.post(f"/cases/{other}/evidence", headers=ada, data={"kind": "witness_statement"},
                files={"file": ("private.txt", b"The secret codeword is BLUEFALCON.")})
@@ -135,6 +143,20 @@ def main(c: TestClient) -> None:
               "Search is limited to this claim, so the other document never reaches the AI")
     finally:
         chat.settings, ai.chat = offline, real_chat
+
+    section("Personal data and AI use")
+    letter = "Call me on 07700 900123 or write to jo@example.com. Card 4111 1111 1111 1111."
+    masked = guardrails.Mask()
+    sent = masked.hide_messages([{"role": "user", "content": letter}])[0]["content"]
+    check("Read a claimant's phone, email and card number at the AI provider", not any(x in sent for x in ("900123", "jo@", "4111"))
+          and masked.show(sent) == letter, f"It gets: {sent[:60]}...")
+    old_limit, guardrails.settings = guardrails.settings, dataclasses.replace(guardrails.settings, rate_limit=True)
+    try:
+        codes = [c.post(f"/cases/{case}/chat", headers=sam, json={"question": "Again?"}).status_code for _ in range(guardrails.PER_MINUTE["question"] + 1)]
+    finally:
+        guardrails.settings = old_limit
+    check("Flood the AI with questions to use up the quota", codes[-1] == 429 and 429 not in codes[:-1], f"Refused after {len(codes) - 1} in a minute")
+    refused("Send a 2 MB request to fill the server", c.post("/cases", headers=ada, content=b" " * 2_000_000), 413)
 
     section("The AI investigator")
 

@@ -420,7 +420,7 @@ const issueType = (t: string) => ({
   'contradiction.temporal': 'Time contradiction', 'contradiction.spatial': 'Location contradiction',
   'contradiction.quantum': 'Amount contradiction', 'contradiction.narrative': 'Accounts disagree',
   'contradiction.cross_system': 'Systems disagree', 'gap.missing_required': 'Missing evidence',
-  'attention.unread': 'Needs a person', 'attention.unconfirmed': 'To confirm', 'attention.check_failed': 'Check did not run',
+  'attention.unread': 'Needs a person', 'attention.unconfirmed': 'To confirm', 'attention.check_failed': 'Check did not run', 'attention.ai_orders': 'Tried to instruct the AI',
   duplicate: 'Duplicate', anomaly: 'Indicator' } as Record<string, string>)[t] || t
 
 function EvidenceTab({ st, caseId, readOnly, run, nameOf }:
@@ -738,6 +738,7 @@ function summarise(e: AuditEvent): string {
     case 'case.created': return `${p.claim_number}: ${p.description || p.loss_location}`
     case 'evidence.received': return `${p.filename} (${p.kind})${p.supersedes ? ' — correction' : ''}${p.duplicate_of ? ' — duplicate' : ''}`
     case 'evidence.checked': return p.read_problems.join('. ') || 'Read without problems'
+    case 'evidence.flagged': return `Instructions aimed at an AI: ${p.orders_to_ai.join(' | ')}`
     case 'evidence.confirmed': return Object.entries(p.corrections).map(([k, v]) => `${k} = ${fmtValue(v)}`).join(', ') || p.note || 'Confirmed as read'
     case 'fact.recorded': return `${p.field} = ${fmtValue(p.value)}${p.derivation?.kind === 'model' ? ` (${p.derivation.model})` : ''}`
     case 'inference.recorded': return `${p.field} = ${fmtValue(p.value)}`

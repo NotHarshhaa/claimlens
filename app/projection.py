@@ -35,6 +35,9 @@ def project(events: list[Event]) -> dict:
         elif t == "evidence.checked":  # how well the file could be read; the latest reading counts
             if p["evidence_id"] in st["evidence"]:
                 st["evidence"][p["evidence_id"]].update({k: p[k] for k in ("read_problems", "unreadable", "can_retry")})
+        elif t == "evidence.flagged":  # the file gives orders to an AI
+            if p["evidence_id"] in st["evidence"]:
+                st["evidence"][p["evidence_id"]]["orders_to_ai"] = p["orders_to_ai"]
         elif t == "evidence.retry_requested":
             if p["evidence_id"] in st["evidence"]:
                 st["evidence"][p["evidence_id"]]["can_retry"] = False

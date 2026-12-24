@@ -16,7 +16,7 @@ from pathlib import Path
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from . import forms, ocr, reading
+from . import forms, guardrails, ocr, reading
 from .config import settings
 from .models import AiCache
 
@@ -99,17 +99,19 @@ def _client():
 
 
 def _claude_extract(text: str, system: str = SYSTEM_PROMPT) -> tuple[list[dict], int, int]:
+    mask = guardrails.Mask()
+    guardrails.spend()
     resp = _client().messages.parse(
         model=settings.extract_model,
         max_tokens=4000,
         system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-        messages=[{"role": "user", "content": f"<document>\n{text}\n</document>"}],
+        messages=[{"role": "user", "content": f"<document>\n{mask.hide(text)}\n</document>"}],
         output_format=Extraction,
         output_config={"effort": "low"},
     )
     if resp.stop_reason == "refusal" or resp.parsed_output is None:
         return [], resp.usage.input_tokens, resp.usage.output_tokens
-    return ([f.model_dump() for f in resp.parsed_output.facts],
+    return ([{k: mask.show(v) for k, v in f.model_dump().items()} for f in resp.parsed_output.facts],
             resp.usage.input_tokens, resp.usage.output_tokens)
 
 
@@ -126,6 +128,7 @@ def _openai_client():
 def _openai_post(http, path: str, body: dict, attempts: int = 3):
     """POST, trying again after a short wait when the provider is briefly overloaded. Quota errors (429) are not retried."""
     for n in range(attempts):
+        guardrails.spend()
         r = http.post(path, json=body)
         if r.status_code == 400 and "response_format" in body and "response_format" in r.text:
             # Some models behind a gateway do not take this option. The prompt asks for JSON anyway.
@@ -147,10 +150,11 @@ OPENAI_SHAPE = (' Reply with one JSON object of the form {"facts": [{"field": ".
 
 
 def _openai_extract(text: str, system: str = SYSTEM_PROMPT) -> tuple[list[dict], int, int]:
+    mask = guardrails.Mask()
     r = _openai_post(_openai_client(), "/chat/completions", {
         "model": settings.openai_model,
         "messages": [{"role": "system", "content": system + OPENAI_SHAPE},
-                     {"role": "user", "content": f"<document>\n{text}\n</document>"}],
+                     {"role": "user", "content": f"<document>\n{mask.hide(text)}\n</document>"}],
         "response_format": {"type": "json_object"},
     })
     if r.status_code >= 400:
@@ -160,7 +164,7 @@ def _openai_extract(text: str, system: str = SYSTEM_PROMPT) -> tuple[list[dict],
     msg = data["choices"][0]["message"]
     if msg.get("refusal") or not msg.get("content"):
         return [], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
-    parsed = Extraction.model_validate_json(only_json(msg["content"]))
+    parsed = Extraction.model_validate_json(only_json(mask.show(msg["content"])))
     return [f.model_dump() for f in parsed.facts], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
 
 
@@ -181,12 +185,15 @@ CHAT_SHAPE = (' Reply with one JSON object of the form {"found": true, "answer":
 
 def chat(system: str, message: str) -> tuple[ChatReply, str]:
     """One read-only question to the configured model. No tools are passed, so text is all it can return."""
+    mask = guardrails.Mask()
+    message = mask.hide(message)
     if settings.ai_mode == "claude":
+        guardrails.spend()
         resp = _client().messages.parse(model=settings.extract_model, max_tokens=4000, system=system,
                                         messages=[{"role": "user", "content": message}], output_format=ChatReply)
         if resp.stop_reason == "refusal" or resp.parsed_output is None:
             raise RuntimeError("the model returned no answer")
-        return resp.parsed_output, settings.extract_model
+        return ChatReply.model_validate_json(mask.show(resp.parsed_output.model_dump_json())), settings.extract_model
     with _openai_client() as http:
         r = _openai_post(http, "/chat/completions", {
             "model": settings.openai_model, "response_format": {"type": "json_object"},
@@ -196,7 +203,7 @@ def chat(system: str, message: str) -> tuple[ChatReply, str]:
     content = r.json()["choices"][0]["message"].get("content")
     if not content:
         raise RuntimeError("the model returned no answer")
-    return ChatReply.model_validate_json(only_json(content)), settings.openai_model
+    return ChatReply.model_validate_json(only_json(mask.show(content))), settings.openai_model
 
 
 # The parts a photo can show. The model may only answer with these, so its words line up with the repair estimate.
@@ -270,15 +277,16 @@ ON_USAGE: contextvars.ContextVar = contextvars.ContextVar("on_usage", default=No
 
 
 def complete(messages: list[dict], **options) -> dict:
-    """One chat completion. Returns the assistant message exactly as the provider sent it."""
+    """One chat completion. Returns the assistant message as the provider sent it, with hidden personal details put back."""
+    mask = guardrails.Mask()
     with _openai_client() as http:
-        r = _openai_post(http, "/chat/completions", {"model": agent_model(), "messages": messages, **options})
+        r = _openai_post(http, "/chat/completions", {"model": agent_model(), "messages": mask.hide_messages(messages), **options})
     if r.status_code >= 400:
         raise RuntimeError(f"OpenAI request failed ({r.status_code}): {r.text[:300]}")
     data = r.json()
     if on_usage := ON_USAGE.get():
         on_usage(data.get("usage") or {})
-    return data["choices"][0]["message"]
+    return mask.show_message(data["choices"][0]["message"])
 
 
 def look(path: str, prompt: str, **options) -> str:

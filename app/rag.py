@@ -18,6 +18,7 @@ import chromadb
 import numpy as np
 from rank_bm25 import BM25Okapi
 
+from . import guardrails
 from .config import settings
 
 log = logging.getLogger("claimlens.rag")
@@ -44,6 +45,8 @@ _vectors: dict[str, list[float]] = {}
 
 def _openai_embed(texts: list[str]) -> list[list[float]]:
     """Hosted vectors, each text paid for once: kept in memory, and on disk when AI_CACHE_DIR is set."""
+    mask = guardrails.Mask(stable=True)
+    texts = [mask.hide(t) for t in texts]
     folder = Path(settings.ai_cache_dir) if settings.ai_cache_dir else None
     keys = [hashlib.sha256(f"{settings.openai_base_url}|{settings.openai_embed_model}|{t}".encode()).hexdigest() for t in texts]
     missing: dict[str, str] = {}

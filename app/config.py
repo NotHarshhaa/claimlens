@@ -35,6 +35,10 @@ class Settings:
     extract_model: str = field(default_factory=lambda: os.getenv("EXTRACT_MODEL", "claude-haiku-5-5"))
     reasoning_model: str = field(default_factory=lambda: os.getenv("REASONING_MODEL", "claude-opus-5-5"))
     prompt_version: str = "extract-v2"
+    # Guardrails (app/guardrails.py).
+    mask_personal_data: bool = field(default_factory=lambda: os.getenv("MASK_PERSONAL_DATA", "1").strip().lower() not in ("0", "false", "no", "off"))
+    rate_limit: bool = field(default_factory=lambda: os.getenv("RATE_LIMIT", "1").strip().lower() not in ("0", "false", "no", "off"))
+    ai_daily_calls: int = field(default_factory=lambda: int(os.getenv("AI_DAILY_CALLS") or "1000"))  # 0 = no limit
     retry_backoff_s: float = field(default_factory=lambda: float(os.getenv("RETRY_BACKOFF_S", "2")))
     # How long a worker may hold a job before it is taken to have crashed. Longer than the slowest job (AI retries).
     job_lease_s: float = field(default_factory=lambda: float(os.getenv("JOB_LEASE_S", "900")))

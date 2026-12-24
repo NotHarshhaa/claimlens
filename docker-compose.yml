@@ -2,6 +2,8 @@
 # then open http://localhost:8000 (React UI, /docs for the API) or http://localhost:8501 (Streamlit dashboard)
 x-app: &app
   build: .
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
   environment:
     DATABASE_URL: postgresql+psycopg://claimlens:claimlens@db:5432/claimlens
     FILES_DIR: /data/files
@@ -16,6 +18,9 @@ x-app: &app
     AGENT_TEAM: ${AGENT_TEAM:-0}            # 1 = a team of agents investigates by default
     EMBEDDINGS: ${EMBEDDINGS:-local}        # "local" or "openai"
     OPENAI_EMBED_MODEL: ${OPENAI_EMBED_MODEL:-text-embedding-3-small}
+    MASK_PERSONAL_DATA: ${MASK_PERSONAL_DATA:-1}   # 0 = send emails, phone and bank numbers to the AI provider as they are
+    RATE_LIMIT: ${RATE_LIMIT:-1}            # 0 = no limit per person per minute
+    AI_DAILY_CALLS: ${AI_DAILY_CALLS:-1000} # AI calls a day for each container; 0 = no limit
     EMAIL_MODE: ${EMAIL_MODE:-off}          # "smtp" sends evidence requests and reminders as real email
     SMTP_HOST: ${SMTP_HOST:-}
     SMTP_PORT: ${SMTP_PORT:-587}
@@ -45,6 +50,8 @@ services:
     command: ["python", "-m", "app.worker"]
   dashboard:                                # the Streamlit investigation dashboard: http://localhost:8501
     build: .
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     environment:
       API_URL: http://app:8000
     command: ["streamlit", "run", "streamlit_app.py", "--server.port", "8501", "--server.address", "0.0.0.0",
