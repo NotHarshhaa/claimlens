@@ -5,6 +5,7 @@ by (file hash, prompt version, model), so re-running the demo makes no new calls
 (the default) makes no calls at all and uses a small regex extractor instead.
 """
 import base64
+import contextvars
 import hashlib
 import json
 import os
@@ -264,13 +265,20 @@ def agent_model() -> str:
     return settings.agent_model or settings.openai_model
 
 
+# Called with the provider's token counts after each completion, when somebody is measuring (the investigator does).
+ON_USAGE: contextvars.ContextVar = contextvars.ContextVar("on_usage", default=None)
+
+
 def complete(messages: list[dict], **options) -> dict:
     """One chat completion. Returns the assistant message exactly as the provider sent it."""
     with _openai_client() as http:
         r = _openai_post(http, "/chat/completions", {"model": agent_model(), "messages": messages, **options})
     if r.status_code >= 400:
         raise RuntimeError(f"OpenAI request failed ({r.status_code}): {r.text[:300]}")
-    return r.json()["choices"][0]["message"]
+    data = r.json()
+    if on_usage := ON_USAGE.get():
+        on_usage(data.get("usage") or {})
+    return data["choices"][0]["message"]
 
 
 def look(path: str, prompt: str, **options) -> str:

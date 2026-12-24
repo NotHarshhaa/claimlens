@@ -78,7 +78,7 @@ flowchart TB
 4. **6-Node LangGraph Investigation Engine (`app/agents.py`)**
    - Runs automatically after every extraction in a single pass:
      `evidence → contradiction → gap → hypotheses → policy → next_action`
-   - These six steps are fixed rules with no AI model. The model-driven agents (investigator and reviewer) are in `app/investigator.py`.
+   - These six steps are fixed rules with no AI model. The model-driven agents (investigator, reviewer, and the optional photo, document and timeline specialists) are in `app/investigator.py`.
    - Agents are **advisers only** — they record `AI_INFERENCE` events and cannot approve actions or make claim decisions.
 5. **Policy-as-Code & Exactly-Once Execution (`app/policy.yaml`, `app/worker.py`)**
    - Policy checks every proposed action: `auto`, `needs_approval` (Tier 1 or Tier 2), or `forbidden`.

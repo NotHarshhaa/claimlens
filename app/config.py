@@ -28,6 +28,9 @@ class Settings:
     openai_model: str = field(default_factory=lambda: os.getenv("OPENAI_MODEL", "gpt-4.1-mini"))
     # Model for photo analysis and the investigator. Empty = the same as OPENAI_MODEL.
     agent_model: str = field(default_factory=lambda: os.getenv("AGENT_MODEL", ""))
+    # "1" = the investigator leads a team of specialists unless a run says otherwise. Off by default: when measured, one agent found
+    # more with about half the calls (docs/agent-comparison.md).
+    agent_team: bool = field(default_factory=lambda: os.getenv("AGENT_TEAM", "0").strip().lower() in ("1", "true", "yes", "on"))
     openai_base_url: str = field(default_factory=lambda: os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"))
     extract_model: str = field(default_factory=lambda: os.getenv("EXTRACT_MODEL", "claude-haiku-5-5"))
     reasoning_model: str = field(default_factory=lambda: os.getenv("REASONING_MODEL", "claude-opus-5-5"))

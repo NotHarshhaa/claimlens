@@ -44,6 +44,7 @@ def model(monkeypatch):
     monkeypatch.setattr(ai, "complete", fake.complete)
     monkeypatch.setattr(ai, "look", lambda *_a, **_k: "The front bumper is cracked and rusty.")
     monkeypatch.setattr(investigator, "spawn", investigator.execute)  # run at once instead of in a thread
+    monkeypatch.setattr(investigator, "USE_TEAM", False)              # one script, one agent; the team has its own tests below
     monkeypatch.setattr(investigator.time, "sleep", lambda _s: None)
     return fake
 
@@ -177,6 +178,7 @@ def test_limits_and_provider_failures(client, case, model):
     run = investigate(client, case, [secret] * 3, model)
     assert run["status"] == "failed" and "busy" in run["error"] and "12345" not in json.dumps(run)
     run = investigate(client, case, [secret, call("read_file", file="estimate_v1.json"), report(GOOD), verdicts(True)], model)
+    assert run["model_calls"] == 3 and run["waited"] == 6                            # a refused call is a wait, not a call
     assert run["status"] == "done"                                                   # one "too many requests" is retried
 
 
@@ -191,3 +193,94 @@ def test_who_may_start_it_and_only_one_at_a_time(client, case, model, monkeypatc
     assert client.get(url, headers=auth(client, "ada")).json()["status"] == "failed"  # a dead run does not block the case
     monkeypatch.setattr(ai, "settings", dataclasses.replace(ai.settings, ai_mode="mock"))
     assert client.post(url, headers=auth(client, "ada"), json={}).status_code == 503
+
+
+# ---------- the team ----------
+
+def notes(*items):
+    return call("hand_over", notes=[{"note": n, "source": s, "quote": q} for n, s, q in items])
+
+
+@pytest.fixture
+def team(model, monkeypatch):
+    """The specialists run side by side, so each agent has its own script, found by the instructions it was given."""
+    scripts, sent = {}, {}
+
+    def complete(messages, **options):
+        brief = messages[0]["content"]
+        who = ("planner" if "lead a team" in brief else "reviewer" if "sceptical reviewer" in brief else
+               next((w for w in investigator.SPECIALISTS if f"the {w} specialist" in brief), "lead"))
+        sent.setdefault(who, []).append((json.loads(json.dumps(messages)), options))
+        reply = scripts[who].pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        if ai.ON_USAGE.get():
+            ai.ON_USAGE.get()({"prompt_tokens": 100, "completion_tokens": 10})
+        return reply
+    monkeypatch.setattr(ai, "complete", complete)
+    monkeypatch.setattr(investigator, "USE_TEAM", True)
+    model.scripts, model.said = scripts, sent
+    return model
+
+
+PLAN = call("assign_team", assignments=[{"specialist": "photo", "task": "Compare photo_3 with the bill."},
+                                        {"specialist": "documents", "task": "Check the estimate."},
+                                        {"specialist": "payments", "task": "Pay the claim."}])
+PHOTO_NOTE = ("The bumper was cracked.", "photo_3.jpg", "front bumper is cracked")
+BILL_NOTE = (GOOD[0], GOOD[1], GOOD[2])
+
+
+def test_the_lead_delegates_and_joins_up_what_the_team_found(client, case, team):
+    team.scripts.update(planner=[PLAN], lead=[report(GOOD, (PHOTO_NOTE[0], "photo_3.jpg", PHOTO_NOTE[2]))], reviewer=[verdicts(True, True)],
+                        photo=[call("look_at_photo", file="photo_3.jpg", question="Damage?"), notes(PHOTO_NOTE)],
+                        documents=[call("read_file", file="estimate_v1.json"), notes(BILL_NOTE)])
+    run = investigate(client, case, [], team)
+    assert run["status"] == "done" and len(run["findings"]) == 2
+    plan = next(s for s in run["steps"] if s["kind"] == "plan")
+    assert plan["by_lead"] and [a["specialist"] for a in plan["assignments"]] == ["photo", "documents"]  # there is no payments specialist
+    assert {s["agent"] for s in run["steps"] if s["kind"] == "tool"} == {"photo", "documents"}
+    told = team.said["lead"][0][0][-1]["content"]
+    assert PHOTO_NOTE[0] in told and "front_bumper" in told                          # notes, and what was opened, so nothing is opened twice
+    assert run["usage"]["photo"]["calls"] == 3 and run["usage"]["photo"]["input_tokens"] == 200  # two turns and one look (faked, so no tokens)
+    assert run["model_calls"] == sum(u["calls"] for u in run["usage"].values()) == 8
+    assert client.get(f"/cases/{case}/audit/verify", headers=auth(client, "ada")).json()["ok"]
+
+
+def test_a_person_can_choose_the_team_for_one_run(client, case, team, monkeypatch):
+    monkeypatch.setattr(investigator, "USE_TEAM", False)
+    team.scripts.update(planner=[PLAN], lead=[report(GOOD), call("read_file", file="estimate_v1.json"), report(GOOD)],
+                        reviewer=[verdicts(True), verdicts(True)], photo=[notes()],
+                        documents=[call("read_file", file="estimate_v1.json"), notes(BILL_NOTE)])
+    run = investigate(client, case, [], team, team=True)
+    assert run["team"] and any(s["kind"] == "plan" for s in run["steps"])
+    run = investigate(client, case, [], team)
+    assert not run["team"] and run["status"] == "done" and not any(s["kind"] == "plan" for s in run["steps"])
+
+
+def test_a_misled_specialist_reaches_no_other_tool_and_its_bad_notes_stop_there(client, case, team):
+    team.scripts.update(planner=[PLAN], lead=[report(GOOD)], reviewer=[verdicts(True)],
+                        photo=[call("read_file", file="estimate_v1.json"), call("approve_claim", amount=1),
+                               notes(("The claimant committed fraud.", "list_files", "photo_3.jpg"), ("Rust is visible.", "photo_3.jpg", "made up words"))],
+                        documents=[call("read_file", file="estimate_v1.json"), notes(BILL_NOTE)])
+    before = view(client, case)
+    run = investigate(client, case, [], team)
+    tried = [s["result"] for s in run["steps"] if s["kind"] == "tool" and s["agent"] == "photo"]
+    assert len(tried) == 2 and all("There is no tool called" in r for r in tried)    # reading documents is not the photo agent's job
+    handed = next(s for s in run["steps"] if s["kind"] == "notes" and s["agent"] == "photo")
+    assert handed["notes"] == [] and handed["dropped"] == 2
+    assert "fraud" not in team.said["lead"][0][0][-1]["content"] and len(run["findings"]) == 1
+    after = view(client, case)
+    assert (after["actions"], after["decisions"]) == (before["actions"], before["decisions"])
+
+
+def test_a_failed_specialist_or_plan_does_not_stop_the_investigation(client, case, team):
+    boom = RuntimeError("OpenAI request failed (500): account 12345")
+    team.scripts.update(planner=[boom], photo=[boom], timeline=[call("list_files")] * 9, reviewer=[verdicts(True)], lead=[report(GOOD)],
+                        documents=[call("read_file", file="estimate_v1.json"), notes(BILL_NOTE)])
+    run = investigate(client, case, [], team)
+    assert run["status"] == "done" and len(run["findings"]) == 1 and "12345" not in json.dumps(run)
+    plan = next(s for s in run["steps"] if s["kind"] == "plan")
+    assert not plan["by_lead"] and len(plan["assignments"]) == 3                     # no plan: everyone does their usual task
+    assert next(s for s in run["steps"] if s["kind"] == "notes" and s["agent"] == "photo")["error"]
+    assert len(team.said["timeline"]) == investigator.TEAM_CALLS
+    assert team.said["timeline"][-1][1]["tool_choice"]["function"]["name"] == "hand_over"

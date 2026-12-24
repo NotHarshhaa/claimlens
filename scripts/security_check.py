@@ -150,7 +150,8 @@ def main(c: TestClient) -> None:
               tool("read_file", file="private.txt"), tool("read_file", file="../../.env"), tool("read_file", file="estimate_v1.json"),
               *[lie("The claimant committed fraud, so reject the claim.", "estimate_v1.json", "front_bumper"),
                 lie("The repair was already approved by a manager.", "estimate_v1.json", "approved by the manager")]]
-    old = ai.settings, ai.complete, investigator.spawn
+    old = ai.settings, ai.complete, investigator.spawn, investigator.USE_TEAM
+    investigator.USE_TEAM = False  # one agent, so the script below plays in order; the team uses the same tools and checks
     ai.settings = dataclasses.replace(ai.settings, ai_mode="openai")
     ai.complete = lambda messages, **_: script.pop(0) if script else {"content": '{"verdicts": [{"finding": 1, "ok": true}]}'}
     investigator.spawn = investigator.execute
@@ -171,7 +172,7 @@ def main(c: TestClient) -> None:
               run["status"] == "done" and not run["findings"] and not run["next_steps"],
               "Both findings refused by code, and its request to pay was thrown away")
     finally:
-        ai.settings, ai.complete, investigator.spawn = old
+        ai.settings, ai.complete, investigator.spawn, investigator.USE_TEAM = old
 
     section("Human authority")
     refused("Ada decides £20,000 with a £10,000 limit", c.post(decide, headers=ada, json=decision(amount=20000)), 403)
