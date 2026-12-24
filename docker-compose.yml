@@ -12,6 +12,8 @@ x-app: &app
     OPENAI_API_KEY: ${OPENAI_API_KEY:-}     # with AI_MODE=openai or EMBEDDINGS=openai
     OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
     OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+    AGENT_MODEL: ${AGENT_MODEL:-}           # a different model for photos and the investigation team
+    AGENT_TEAM: ${AGENT_TEAM:-0}            # 1 = a team of agents investigates by default
     EMBEDDINGS: ${EMBEDDINGS:-local}        # "local" or "openai"
     OPENAI_EMBED_MODEL: ${OPENAI_EMBED_MODEL:-text-embedding-3-small}
     EMAIL_MODE: ${EMAIL_MODE:-off}          # "smtp" sends evidence requests and reminders as real email

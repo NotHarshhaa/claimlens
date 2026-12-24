@@ -13,6 +13,7 @@ truststore>=0.9
 chromadb>=1.0
 langgraph>=1.0
 langgraph-checkpoint-postgres>=3.0
+mcp>=2.0               # lets other AI agents read claims (scripts/mcp_server.py)
 rank-bm25>=0.2.2
 pymupdf>=1.24
 rapidocr>=3.8          # reads scans on this computer; its models come with the package

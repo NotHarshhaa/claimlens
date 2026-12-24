@@ -330,12 +330,13 @@ def ask_case(case_id: str, body: chat.ChatIn, as_of: str | None = None, user=Dep
 
 class InvestigateIn(BaseModel):
     goal: str = Field(investigator.DEFAULT_GOAL, min_length=5, max_length=300)
+    team: bool | None = Field(None, description="true: a lead and specialists. false: one agent. Left out: the AGENT_TEAM setting")
 
 
 @app.post("/cases/{case_id}/investigation", status_code=202)
 def investigate(case_id: str, body: InvestigateIn, user=Depends(require_role(*CASE_ROLES)), s: Session = Depends(get_session)):
     """Start the AI investigator. It plans its own steps with read-only tools; watch them with the GET below."""
-    return investigator.start(s, case_id, body.goal, user)
+    return investigator.start(s, case_id, body.goal, user, body.team)
 
 
 @app.get("/cases/{case_id}/investigation")

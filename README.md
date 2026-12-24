@@ -51,7 +51,12 @@ A file that cannot be read is never skipped quietly: the claim says which file a
 ![AI investigator: some of the steps it chose, what it saw in a photo, and two findings that passed review with their quotes](docs/screenshots/16-ai-investigator.png)
 
 **AI investigator.** An AI agent gets a goal and read-only tools, looks at the photos, and picks its own steps. A second agent challenges its
-findings, and code checks every quote. It has no tool to approve, decide or pay.
+findings, and code checks every quote. It has no tool to approve, decide or pay. The screen shows what each run cost in calls, tokens and seconds.
+
+**Or a team of agents.** Tick a box and a lead agent splits the goal between photo, document and timeline specialists, who work at the same time.
+We measured both and kept [the single agent as the default](docs/agent-comparison.md): it found more with about half the calls.
+
+**Open to other agents.** Claude Desktop or any other MCP client can read claims through a [read-only MCP server](docs/mcp.md).
 
 The screens below come from the synthetic sample case, in the order of the [3-minute demo](docs/demo-script.md).
 
@@ -222,6 +227,7 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
         │                  fixed rules, no model: dates, sums, GPS, and photo damage against the bill
         │
  AI investigator           LangGraph loop: investigator ⇄ tools → quote checks → reviewer → back, or report
+        │                  optional team first: lead plans → photo │ documents │ timeline, side by side
         │                  the model chooses its steps; every tool is read-only
         │
  Workflow and decisions    event log · approvals · retries · idempotency · audit trail · replay
@@ -229,12 +235,15 @@ Get a token with `POST /auth/token {"user_id": "ada"}`, then send it as `Authori
  Dashboards                React (`web/`) and Streamlit (`streamlit_app.py`), same API
 ```
 
-- **AI investigator** (`app/investigator.py`). `POST /cases/{id}/investigation` starts it and `GET` shows its steps live. The model gets a goal
-  and six read-only tools (list files, read a file, look at a photo, search, timeline, submit report). It is not told what the rules found.
+- **AI investigator** (`app/investigator.py`). One agent by default. With `"team": true` in the request, or `AGENT_TEAM=1` for every run, a lead picks the specialists the goal needs and writes each one a task; LangGraph runs them in
+  parallel (`Send`). Each specialist has only the tools its job needs, and code drops any note whose quote is not in what it opened. If one fails, the
+  others carry on. `POST /cases/{id}/investigation` starts it and `GET` shows its steps live. The model gets a goal
+  and up to six read-only tools (list files, read a file, look at a photo, search, timeline, submit report). It is not told what the rules found.
   Code refuses any finding that quotes something it did not open or that passes judgement; a second model call then tries to knock down the rest.
   Failed findings go back once, and what still fails is withheld. Suggested next steps go through the normal policy gate when a person proposes them.
-  Limits: 14 model calls and about 3 minutes. Every step is an event, so a run can be replayed. It needs `AI_MODE=openai` (OpenAI, Gemini or another compatible
+  Limits: 4 turns for each specialist, 14 for the investigator, and about 3 minutes in all. Every step is an event, so a run can be replayed. It needs `AI_MODE=openai` (OpenAI, Gemini or another compatible
   provider with vision and tool calling); `AGENT_MODEL` picks a different model for it.
+- **MCP server** (`scripts/mcp_server.py`). Eight tools for outside agents, over the same API and signed in as the read-only auditor. See [docs/mcp.md](docs/mcp.md).
 - **Photo analysis** (`ai.read_photo`). With `AI_MODE=openai`, a vision model reads each photo and names damaged parts from a fixed list. This is recorded as
   `AI_INFERENCE`. The rules compare it with the estimate and the camera date, for example a billed part that was already damaged before the crash.
 - **Policy step.** For each finding it asks the retrieval layer for the clause that bears on it (for example, pre-existing

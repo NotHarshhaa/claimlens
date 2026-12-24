@@ -214,6 +214,10 @@ Close:
 - **Which parts are really agentic?** The investigator and the reviewer (`app/investigator.py`). The investigator is a model in a loop: it picks a
   tool, reads the result and picks again, up to 14 model calls. The reviewer is a separate model call that can send it back. The 6-step rule pipeline is
   LangGraph too, but it is fixed code with no model, on purpose: dates and sums should give the same answer every time.
+- **Why not a team of agents?** We built one: tick **Work as a team** and a lead splits the goal between three specialists. Then we measured it. The single
+  agent found more with about half the calls, so it is the default (`docs/agent-comparison.md`).
+- **Why LangGraph and not another framework?** It already runs the rules, and it gives parallel agents and loops in plain Python. A second agent
+  framework would do the same job twice. MCP adds something new: agents built with any framework can read claims.
 - **How is it multimodal?** Gemini looks at the pixels of every photo (`ai.read_photo`), and the investigator can look again with its own question.
   Its readings are marked as inferences. They are compared with the bill, the camera date and the witness statements. Video gives file details only.
 - **Does the agent just repeat your rules?** No. It is never told what the rules found, so its report is an independent second look.
