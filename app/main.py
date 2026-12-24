@@ -2,6 +2,7 @@
 import json
 import logging
 import re
+import secrets
 import threading
 import time
 import uuid
@@ -17,9 +18,9 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from . import agents, ai, chat, guardrails, investigator, knowledge, mailer, nba, ocr, problem_claims, rag, reading, rules, sample, services, summary, worker, workqueue
+from . import agents, ai, chat, guardrails, investigator, knowledge, mailer, nba, ocr, problem_claims, public_demo, rag, reading, rules, sample, services, summary, worker, workqueue
 from .config import settings
-from .auth import USERS, current_user, issue_token, require_role
+from .auth import USERS, _bearer, current_user, issue_token, require_role
 from .db import get_session, init_db
 from .events import InvalidPayload, load_events, to_dict, verify_chain
 from .models import ActionExecution, Case, EvidenceVersion, FaultInjection, Job, MockDelivery
@@ -47,11 +48,11 @@ async def lifespan(_app):
         thread.join(timeout=5)
 
 
-app = FastAPI(title="ClaimLens — Enterprise AI-Powered Insurance Claims Intelligence Platform", version="0.1.0", lifespan=lifespan,
-              **({"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.is_production else {}),
+app = FastAPI(title="ClaimLens — Enterprise AI-Powered Insurance Claims Intelligence Platform", version="0.1.0", lifespan=lifespan, dependencies=[Depends(public_demo.guard)],
+              **({"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.is_production or settings.public_demo else {}),
               description="Multimodal claims investigation. Coverage, liability, settlement and fraud "
                           "decisions are human-owned.")
-app.add_middleware(guardrails.BodyLimit)
+app.add_middleware(guardrails.BodyLimit, **({"small": 64 * 1024, "upload": 64 * 1024} if settings.public_demo else {}))
 METRICS: Counter = Counter()
 CASE_ROLES = ("adjuster", "senior_adjuster", "siu")
 READ_ROLES = CASE_ROLES + ("auditor",)
@@ -65,6 +66,9 @@ SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; font-src 'self' data:; "
                                "style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; "
                                "frame-ancestors 'none'"}
+if settings.public_demo:  # Hugging Face shows a Space inside its own page
+    del SECURITY_HEADERS["X-Frame-Options"]
+    SECURITY_HEADERS["Content-Security-Policy"] = SECURITY_HEADERS["Content-Security-Policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self' https://huggingface.co")
 
 
 @app.exception_handler(InvalidPayload)
@@ -90,7 +94,7 @@ async def _count(request, call_next):
 
 def demo_only() -> None:
     """Sample claims, broken partners and the manual worker are for demos. In production they do not exist."""
-    if settings.is_production:
+    if settings.is_production and not settings.public_demo:
         raise HTTPException(404, "not available in production")
 
 
@@ -101,15 +105,15 @@ class TokenIn(BaseModel):
 
 
 @app.post("/auth/token")
-def token(body: TokenIn):
-    return {"access_token": issue_token(body.user_id), "token_type": "bearer", "user": USERS[body.user_id]}
+def token(body: TokenIn, cred=Depends(_bearer)):
+    return {"access_token": issue_token(body.user_id, cred and cred.credentials), "token_type": "bearer", "user": USERS[body.user_id]}
 
 
 @app.get("/health")
 def health(s: Session = Depends(get_session)):
     s.execute(select(1))
     return {"ok": True, "api_level": API_LEVEL, "ai": "live" if settings.ai_mode in ("claude", "openai") else "offline",
-            "email": mailer.mode()}
+            "email": mailer.mode(), **({"public_demo": True} if settings.public_demo else {})}
 
 
 @app.get("/metrics", response_class=PlainTextResponse)
@@ -164,14 +168,15 @@ def create_case(body: FnolIn, user=Depends(require_role(*CASE_ROLES)), s: Sessio
 
 @app.get("/cases")
 def list_cases(user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
-    return [{"case_id": c.id, "claim_number": c.claim_number} for c in s.execute(select(Case)).scalars()]
+    own = public_demo.own_cases(s, user)
+    return [{"case_id": c.id, "claim_number": c.claim_number} for c in s.execute(select(Case)).scalars() if own is None or c.id in own]
 
 
 @app.get("/queue")
 def work_queue(scope: str = Query("mine", pattern="^(mine|unassigned|all)$"), find: str = Query("", max_length=64),
                limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0), user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
     """Claims in the order to work on them, with what to do on each and why."""
-    return workqueue.build(s, user, scope, find, limit, offset)
+    return workqueue.build(s, user, scope, find, limit, offset, only=public_demo.own_cases(s, user))
 
 
 @app.get("/owners")
@@ -562,11 +567,14 @@ def guardrail_status(_user=Depends(require_role(*READ_ROLES))):
 @app.get("/admin/deliveries")
 def deliveries(user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
     """What the mock external systems received, and the gateway ledger: proves no duplicate actions."""
+    own = public_demo.own_cases(s, user)
+    ledger = [x for x in s.execute(select(ActionExecution)).scalars() if own is None or x.case_id in own]
+    keys = {x.idempotency_key for x in ledger}
     return {
         "deliveries": [{"system": d.system, "idempotency_key": d.idempotency_key, "ref": d.body.get("ref")}
-                       for d in s.execute(select(MockDelivery)).scalars()],
+                       for d in s.execute(select(MockDelivery)).scalars() if own is None or d.idempotency_key in keys],
         "ledger": [{"action_id": l.action_id, "status": l.status, "attempts": l.attempts, "ref": l.external_ref}
-                   for l in s.execute(select(ActionExecution)).scalars()],
+                   for l in ledger],
     }
 
 
@@ -583,10 +591,10 @@ def evidence_file(evidence_id: str, preview: bool = False, user=Depends(require_
 @app.get("/approvals")
 def approvals_inbox(user=Depends(require_role(*READ_ROLES)), s: Session = Depends(get_session)):
     """Actions waiting for approval across all cases."""
-    out = []
+    out, own = [], public_demo.own_cases(s, user)
     waiting = {c for c, q in workqueue.summaries(s).items() if any(t["kind"] in ("approval", "broken") for t in q["todos"])}
     for c in s.execute(select(Case).order_by(Case.created_at)).scalars():
-        if c.id not in waiting:
+        if c.id not in waiting or (own is not None and c.id not in own):
             continue
         for a in services.state(s, c.id)["actions"].values():
             if a["status"] == "pending_approval":
@@ -618,7 +626,7 @@ def load_sample(name: str | None = None, user=Depends(require_role(*CASE_ROLES))
     number, n = fnol["claim_number"], 1
     while s.execute(select(Case.id).where(Case.claim_number == fnol["claim_number"])).first():
         n += 1
-        fnol["claim_number"] = f"{number}-{n}"
+        fnol["claim_number"] = f"{number}-{secrets.token_hex(2) if settings.public_demo else n}"  # a count would tell how many visitors there are
     case_id = services.create_case(s, fnol, user)
     for kind, name in uploads:
         if kind == "photo_damage_tags" and ai.can_see():

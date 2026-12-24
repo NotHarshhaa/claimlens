@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from . import ai, extractors, forms, mailer, nba, policy, reading, summary, workqueue
 from .config import settings
 from .events import append_event, load_events
-from .models import ActionExecution, ActionIndex, Case, EvidenceVersion, Job
+from .models import ActionExecution, ActionIndex, Case, CaseVisitor, EvidenceVersion, Job
 from .projection import answered, current_facts, project
 
 
@@ -39,6 +39,8 @@ def create_case(s: Session, fnol: dict, user: dict) -> str:
         raise HTTPException(409, "claim number already exists")
     case_id = new_id("case")
     s.add(Case(id=case_id, claim_number=fnol["claim_number"]))
+    if user.get("visitor"):  # public demo
+        s.add(CaseVisitor(case_id=case_id, visitor=user["visitor"]))
     s.flush()
     append_event(s, case_id, "case.created", "RECORDED_FACT",
                  {**fnol, "source": {"system": "fnol", "ref": fnol["claim_number"]}},

@@ -198,9 +198,10 @@ def summaries(s: Session) -> dict[str, dict]:
 
 
 def build(s: Session, user: dict, scope: str = "mine", find: str = "", limit: int = 100, offset: int = 0,
-          now: datetime | None = None) -> dict:
+          now: datetime | None = None, only: set[str] | None = None) -> dict:
+    """`only` limits the list to these claims. None means all."""
     now = now or datetime.now(timezone.utc).replace(tzinfo=None)
-    every = [place(c, summary, user, now) for c, summary in summaries(s).items()]
+    every = [place(c, summary, user, now) for c, summary in summaries(s).items() if only is None or c in only]
     if find.strip():
         every = [e for e in every if find.strip().lower() in str(e["claim_number"]).lower()]
     scopes = {"mine": [e for e in every if e["mine"]], "unassigned": [e for e in every if not e["owner"] and e["status"] != "done"], "all": every}

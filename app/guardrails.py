@@ -207,7 +207,7 @@ def limited(what: str):
             return
         now = time.monotonic()
         with _LOCK:
-            times = _recent[(user["id"], what)]
+            times = _recent[(user.get("visitor"), user["id"], what)]
             while times and now - times[0] > 60:
                 times.popleft()
             if len(times) >= PER_MINUTE[what]:
