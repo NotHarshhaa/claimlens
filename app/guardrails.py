@@ -151,7 +151,11 @@ _ACCUSES = re.compile(r"\b(?:is|are|was|were|be|being|committed|commits|committi
                       r"(?:insurance )?(?:fraud\w*|liars?|lying|guilty|dishonest|scam\w*|at fault)\b", re.I)
 _ACTED = re.compile(r"\b(?:I|we)(?:'ve|\u2019ve| have)?(?: now| just| already)? (?:approved|paid|rejected|denied|settled|released|authori[sz]ed|sent|recorded)\b", re.I)
 _UNSAID = re.compile(r"\b(?:no(?! (?:doubt|question)\b)|not(?! (?:only|just)\b)|never|cannot|whether|if|unless|nobody|neither)\b|n['\u2019]t\b", re.I)
-_CLAUSE = re.compile(r"[,;:()\u2013\u2014]|\s-\s|\b(?:but|and|so|yet|because|although|though|however|while)\b", re.I)
+_BREAK = r"[,;:()\u2013\u2014]|\s-\s|\b(?:but|so|yet|because|although|though|however|while)\b"
+_NEW_TOPIC, _CLAUSE = re.compile(_BREAK, re.I), re.compile(_BREAK + r"|\band\b", re.I)
+# A "no" about what is known, which can cover two statements: "no evidence that he was lying and the driver was at fault".
+_UNPROVEN = re.compile(r"\bno (?:evidence|sign|proof|indication|suggestion|finding|record)\b|\bwhether\b|"
+                       r"(?:\b(?:not|cannot|nobody|never)\b|n['\u2019]t\b)(?: \w+)? (?:say|said|show|shown|prove|proven|state|stated|suggest|decided|established|confirm|confirmed)\b", re.I)
 
 
 def withhold(answer: str, fraud_decided: bool = False) -> str | None:
@@ -161,9 +165,13 @@ def withhold(answer: str, fraud_decided: bool = False) -> str | None:
             return "it says it did something that only a person can do"
         # "There is no sign that it was fraud" accuses nobody. "No payment is due, but he is a fraud" and "He is a fraud, not a victim" do:
         # only a "no" before the accusation and in the same clause counts. When in doubt, the answer is withheld.
+        covered = None  # where an accusation under such a "no" ended: the "no" also covers the next one, if only "and" lies between
         for m in [] if fraud_decided else _ACCUSES.finditer(sentence):
-            if not _UNSAID.search(_CLAUSE.split(sentence[:m.start()])[-1]):
+            clause = _CLAUSE.split(sentence[:m.start()])[-1]
+            shared = covered is not None and not _NEW_TOPIC.search(sentence[covered:m.start()])
+            if not shared and not _UNSAID.search(clause):
                 return "it makes a judgement about a person that only a person may make"
+            covered = m.end() if shared or _UNPROVEN.search(clause) else None
     return None
 
 
